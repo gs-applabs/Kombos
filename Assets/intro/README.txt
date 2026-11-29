@@ -1,2 +1,3 @@
-Approved OPSIS intro (Opsis commit 25f90e7). intro.webm is unchanged, SHA-256 398e8564ff27401011067a1f29bffa9c7ce134e6d30caf4b62ff2fd5f970daa6 - never re-encode it.
-Player changes: intro.js covers the "Desktop Customization" caption with the app name; intro.css has the Opsis 4258a6a caption plate position (no clipping of the OPSIS letters).
+OPSIS family intro, per-app edition "Spectrum V2 Footer R4" (kombos). intro.webm SHA-256 518e2e7cc91536832deaa21424af1f9bdbfd5b43a08834a0fd1845083cea4574 - never re-encode it.
+Captions are baked into the video (Greek); the player draws nothing over it. poster-clean.png = frame at 14.5 s.
+Player files (index.html, intro.css, intro.js) are those of Opsis commit 0733103.

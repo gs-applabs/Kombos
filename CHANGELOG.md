@@ -5,7 +5,7 @@ languages (Greek, English, French, German) - is always available inside the app 
 "Version history" tab.
 
 ## Unreleased
-- Optional, skippable OPSIS family introduction offered after installation (`--installer-intro`, WebView2): approved video unchanged, the "Desktop Customization" caption covered with the app name; skipped in silent installs, closes by itself after 22 s, a missing WebView2 never blocks setup. NOT VERIFIED on real Windows (playback not watched).
+- Optional, skippable OPSIS family introduction offered after installation (`--installer-intro`, WebView2): per-app video (Spectrum V2 Footer R4, Greek captions baked in, nothing drawn over it); skipped in silent installs, closes by itself after 22 s, a missing WebView2 never blocks setup. NOT VERIFIED on real Windows (playback not watched).
 
 ## v4.9.9 — Migration to .NET 11
 
