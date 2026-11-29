@@ -4,6 +4,9 @@ All notable changes to Kombos, summarized here for GitHub. The full changelog - 
 languages (Greek, English, French, German) - is always available inside the app itself, via the Help panel's
 "Version history" tab.
 
+## Unreleased
+- Optional, skippable OPSIS family introduction offered after installation (`--installer-intro`, WebView2): approved video unchanged, the "Desktop Customization" caption covered with the app name; skipped in silent installs, closes by itself after 22 s, a missing WebView2 never blocks setup. NOT VERIFIED on real Windows (playback not watched).
+
 ## v4.9.9 — Migration to .NET 11
 
 **Runtime**: Kombos (and the bundled plugin projects) now target `net11.0-windows` and require the **.NET 11 Desktop Runtime** (framework-dependent installer). Build SDK pinned via `global.json` (11.0.100); CI uses `dotnet-version: 11.0.x`; `System.Speech` 11.0.0; the plugin scaffolder now generates `net11.0-windows` projects. No functional changes.
