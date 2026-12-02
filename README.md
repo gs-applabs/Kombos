@@ -18,8 +18,8 @@
 
 <table>
 <tr>
-<td width="50%" valign="top"><a href="docs/SHOWCASE.md"><img src="docs/product-snapshots/0-catalog-agents.png" alt="Theme 0 · agents" width="100%"/></a><br/><sub>Theme 0 · agents</sub></td>
-<td width="50%" valign="top"><a href="docs/SHOWCASE.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/product-snapshots/1-catalog-text.png"/><source media="(prefers-color-scheme: light)" srcset="docs/product-snapshots/0-catalog-text.png"/><img src="docs/product-snapshots/0-catalog-text.png" alt="Kombos — original theme-matched preview" width="100%"/></picture></a><br/><sub>Theme 1 · text</sub></td>
+<td width="50%" valign="top"><a href="docs/SHOWCASE.md"><img src="docs/product-snapshots/0-catalog-agents.webp" alt="Theme 0 · agents" width="100%"/></a><br/><sub>Theme 0 · agents</sub></td>
+<td width="50%" valign="top"><a href="docs/SHOWCASE.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/product-snapshots/1-catalog-text.webp"/><source media="(prefers-color-scheme: light)" srcset="docs/product-snapshots/0-catalog-text.webp"/><img src="docs/product-snapshots/0-catalog-text.webp" alt="Kombos — original theme-matched preview" width="100%"/></picture></a><br/><sub>Theme 1 · text</sub></td>
 </tr>
 </table>
 
@@ -50,7 +50,7 @@ See the [published release](https://github.com/gs-applabs/Kombos/releases/tag/v4
 
 ## Full documentation / Αναλυτική τεκμηρίωση
 
-<p align="center"><img src="docs/img/icon.png" alt="Kombos" width="120"/></p>
+<p align="center"><img src="docs/img/icon.webp" alt="Kombos" width="120"/></p>
 
 <h1 align="center">Κόμβος (Kombos)</h1>
 
@@ -104,16 +104,16 @@ tray icon με λειτουργία στο παρασκήνιο, και αυτό
 
 <table>
 <tr>
-<td><img src="docs/img/main-dark.png" width="400"/><br/><sub>Κύρια οθόνη, σκούρο θέμα / Main window, dark</sub></td>
-<td><img src="docs/img/main-light.png" width="400"/><br/><sub>Κύρια οθόνη, φωτεινό θέμα / Main window, light</sub></td>
+<td><img src="docs/img/main-dark.webp" width="400"/><br/><sub>Κύρια οθόνη, σκούρο θέμα / Main window, dark</sub></td>
+<td><img src="docs/img/main-light.webp" width="400"/><br/><sub>Κύρια οθόνη, φωτεινό θέμα / Main window, light</sub></td>
 </tr>
 <tr>
-<td><img src="docs/img/family-dark.png" width="400"/><br/><sub>Η οικογένεια Opsis (πραγματικά εικονίδια, κατάσταση εγκατάστασης) / The Opsis family</sub></td>
-<td><img src="docs/img/family-light.png" width="400"/><br/><sub>Η οικογένεια Opsis, φωτεινό / The Opsis family, light</sub></td>
+<td><img src="docs/img/family-dark.webp" width="400"/><br/><sub>Η οικογένεια Opsis (πραγματικά εικονίδια, κατάσταση εγκατάστασης) / The Opsis family</sub></td>
+<td><img src="docs/img/family-light.webp" width="400"/><br/><sub>Η οικογένεια Opsis, φωτεινό / The Opsis family, light</sub></td>
 </tr>
 <tr>
-<td><img src="docs/img/guide-dark.png" width="400"/><br/><sub>Οδηγός καλωσορίσματος / Welcome guide</sub></td>
-<td><img src="docs/img/settings-dark.png" width="300"/><br/><sub>Ρυθμίσεις / Settings</sub></td>
+<td><img src="docs/img/guide-dark.webp" width="400"/><br/><sub>Οδηγός καλωσορίσματος / Welcome guide</sub></td>
+<td><img src="docs/img/settings-dark.webp" width="300"/><br/><sub>Ρυθμίσεις / Settings</sub></td>
 </tr>
 </table>
 
@@ -205,12 +205,12 @@ No telemetry. Only: (1) `GET api.github.com/repos/gs-applabs/Kombos/releases/lat
 
 <table>
 <tr>
-<td><img src="docs/img/main-dark.png" width="400"/><br/><sub>Main window, dark</sub></td>
-<td><img src="docs/img/family-dark.png" width="400"/><br/><sub>The Opsis family (real icons, install state)</sub></td>
+<td><img src="docs/img/main-dark.webp" width="400"/><br/><sub>Main window, dark</sub></td>
+<td><img src="docs/img/family-dark.webp" width="400"/><br/><sub>The Opsis family (real icons, install state)</sub></td>
 </tr>
 <tr>
-<td><img src="docs/img/guide-dark.png" width="400"/><br/><sub>Welcome guide</sub></td>
-<td><img src="docs/img/main-light.png" width="400"/><br/><sub>Main window, light</sub></td>
+<td><img src="docs/img/guide-dark.webp" width="400"/><br/><sub>Welcome guide</sub></td>
+<td><img src="docs/img/main-light.webp" width="400"/><br/><sub>Main window, light</sub></td>
 </tr>
 </table>
 

@@ -14,12 +14,12 @@ These are development-source previews, not guaranteed to match the currently pub
 
 <table>
 <tr>
-<td width="50%" valign="top"><a href="product-snapshots/0-focus.png"><img src="product-snapshots/0-focus.png" alt="Theme 0 · Focus" width="100%"/></a><br/><sub>Theme 0 · Focus</sub></td>
-<td width="50%" valign="top"><a href="product-snapshots/00-welcome.png"><img src="product-snapshots/00-welcome.png" alt="welcome" width="100%"/></a><br/><sub>welcome</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/0-focus.webp"><img src="product-snapshots/0-focus.webp" alt="Theme 0 · Focus" width="100%"/></a><br/><sub>Theme 0 · Focus</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/00-welcome.webp"><img src="product-snapshots/00-welcome.webp" alt="welcome" width="100%"/></a><br/><sub>welcome</sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="product-snapshots/01-suite.png"><img src="product-snapshots/01-suite.png" alt="suite" width="100%"/></a><br/><sub>suite</sub></td>
-<td width="50%" valign="top"><a href="product-snapshots/1-focus.png"><img src="product-snapshots/1-focus.png" alt="Theme 1 · Focus" width="100%"/></a><br/><sub>Theme 1 · Focus</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/01-suite.webp"><img src="product-snapshots/01-suite.webp" alt="suite" width="100%"/></a><br/><sub>suite</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/1-focus.webp"><img src="product-snapshots/1-focus.webp" alt="Theme 1 · Focus" width="100%"/></a><br/><sub>Theme 1 · Focus</sub></td>
 </tr>
 </table>
 
@@ -27,36 +27,36 @@ These are development-source previews, not guaranteed to match the currently pub
 
 <table>
 <tr>
-<td width="50%" valign="top"><a href="product-snapshots/0-catalog-agents.png"><img src="product-snapshots/0-catalog-agents.png" alt="Theme 0 · agents" width="100%"/></a><br/><sub>Theme 0 · agents</sub></td>
-<td width="50%" valign="top"><a href="product-snapshots/0-catalog-audio.png"><img src="product-snapshots/0-catalog-audio.png" alt="Theme 0 · audio" width="100%"/></a><br/><sub>Theme 0 · audio</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/0-catalog-agents.webp"><img src="product-snapshots/0-catalog-agents.webp" alt="Theme 0 · agents" width="100%"/></a><br/><sub>Theme 0 · agents</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/0-catalog-audio.webp"><img src="product-snapshots/0-catalog-audio.webp" alt="Theme 0 · audio" width="100%"/></a><br/><sub>Theme 0 · audio</sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="product-snapshots/0-catalog-code.png"><img src="product-snapshots/0-catalog-code.png" alt="Theme 0 · code" width="100%"/></a><br/><sub>Theme 0 · code</sub></td>
-<td width="50%" valign="top"><a href="product-snapshots/0-catalog-design.png"><img src="product-snapshots/0-catalog-design.png" alt="Theme 0 · design" width="100%"/></a><br/><sub>Theme 0 · design</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/0-catalog-code.webp"><img src="product-snapshots/0-catalog-code.webp" alt="Theme 0 · code" width="100%"/></a><br/><sub>Theme 0 · code</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/0-catalog-design.webp"><img src="product-snapshots/0-catalog-design.webp" alt="Theme 0 · design" width="100%"/></a><br/><sub>Theme 0 · design</sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="product-snapshots/0-catalog-image.png"><img src="product-snapshots/0-catalog-image.png" alt="Theme 0 · image" width="100%"/></a><br/><sub>Theme 0 · image</sub></td>
-<td width="50%" valign="top"><a href="product-snapshots/0-catalog-research.png"><img src="product-snapshots/0-catalog-research.png" alt="Theme 0 · research" width="100%"/></a><br/><sub>Theme 0 · research</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/0-catalog-image.webp"><img src="product-snapshots/0-catalog-image.webp" alt="Theme 0 · image" width="100%"/></a><br/><sub>Theme 0 · image</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/0-catalog-research.webp"><img src="product-snapshots/0-catalog-research.webp" alt="Theme 0 · research" width="100%"/></a><br/><sub>Theme 0 · research</sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="product-snapshots/0-catalog-text.png"><img src="product-snapshots/0-catalog-text.png" alt="Theme 0 · text" width="100%"/></a><br/><sub>Theme 0 · text</sub></td>
-<td width="50%" valign="top"><a href="product-snapshots/0-catalog-video.png"><img src="product-snapshots/0-catalog-video.png" alt="Theme 0 · video" width="100%"/></a><br/><sub>Theme 0 · video</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/0-catalog-text.webp"><img src="product-snapshots/0-catalog-text.webp" alt="Theme 0 · text" width="100%"/></a><br/><sub>Theme 0 · text</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/0-catalog-video.webp"><img src="product-snapshots/0-catalog-video.webp" alt="Theme 0 · video" width="100%"/></a><br/><sub>Theme 0 · video</sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="product-snapshots/1-catalog-agents.png"><img src="product-snapshots/1-catalog-agents.png" alt="Theme 1 · agents" width="100%"/></a><br/><sub>Theme 1 · agents</sub></td>
-<td width="50%" valign="top"><a href="product-snapshots/1-catalog-audio.png"><img src="product-snapshots/1-catalog-audio.png" alt="Theme 1 · audio" width="100%"/></a><br/><sub>Theme 1 · audio</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/1-catalog-agents.webp"><img src="product-snapshots/1-catalog-agents.webp" alt="Theme 1 · agents" width="100%"/></a><br/><sub>Theme 1 · agents</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/1-catalog-audio.webp"><img src="product-snapshots/1-catalog-audio.webp" alt="Theme 1 · audio" width="100%"/></a><br/><sub>Theme 1 · audio</sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="product-snapshots/1-catalog-code.png"><img src="product-snapshots/1-catalog-code.png" alt="Theme 1 · code" width="100%"/></a><br/><sub>Theme 1 · code</sub></td>
-<td width="50%" valign="top"><a href="product-snapshots/1-catalog-design.png"><img src="product-snapshots/1-catalog-design.png" alt="Theme 1 · design" width="100%"/></a><br/><sub>Theme 1 · design</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/1-catalog-code.webp"><img src="product-snapshots/1-catalog-code.webp" alt="Theme 1 · code" width="100%"/></a><br/><sub>Theme 1 · code</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/1-catalog-design.webp"><img src="product-snapshots/1-catalog-design.webp" alt="Theme 1 · design" width="100%"/></a><br/><sub>Theme 1 · design</sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="product-snapshots/1-catalog-image.png"><img src="product-snapshots/1-catalog-image.png" alt="Theme 1 · image" width="100%"/></a><br/><sub>Theme 1 · image</sub></td>
-<td width="50%" valign="top"><a href="product-snapshots/1-catalog-research.png"><img src="product-snapshots/1-catalog-research.png" alt="Theme 1 · research" width="100%"/></a><br/><sub>Theme 1 · research</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/1-catalog-image.webp"><img src="product-snapshots/1-catalog-image.webp" alt="Theme 1 · image" width="100%"/></a><br/><sub>Theme 1 · image</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/1-catalog-research.webp"><img src="product-snapshots/1-catalog-research.webp" alt="Theme 1 · research" width="100%"/></a><br/><sub>Theme 1 · research</sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="product-snapshots/1-catalog-text.png"><img src="product-snapshots/1-catalog-text.png" alt="Theme 1 · text" width="100%"/></a><br/><sub>Theme 1 · text</sub></td>
-<td width="50%" valign="top"><a href="product-snapshots/1-catalog-video.png"><img src="product-snapshots/1-catalog-video.png" alt="Theme 1 · video" width="100%"/></a><br/><sub>Theme 1 · video</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/1-catalog-text.webp"><img src="product-snapshots/1-catalog-text.webp" alt="Theme 1 · text" width="100%"/></a><br/><sub>Theme 1 · text</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/1-catalog-video.webp"><img src="product-snapshots/1-catalog-video.webp" alt="Theme 1 · video" width="100%"/></a><br/><sub>Theme 1 · video</sub></td>
 </tr>
 </table>
 
@@ -64,8 +64,8 @@ These are development-source previews, not guaranteed to match the currently pub
 
 <table>
 <tr>
-<td width="50%" valign="top"><a href="product-snapshots/analytics-AnalyticsWindow.png"><img src="product-snapshots/analytics-AnalyticsWindow.png" alt="analytics Analytics Window" width="100%"/></a><br/><sub>analytics Analytics Window</sub></td>
-<td width="50%" valign="top"><a href="product-snapshots/settings-SettingsWindow.png"><img src="product-snapshots/settings-SettingsWindow.png" alt="settings Settings Window" width="100%"/></a><br/><sub>settings Settings Window</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/analytics-AnalyticsWindow.webp"><img src="product-snapshots/analytics-AnalyticsWindow.webp" alt="analytics Analytics Window" width="100%"/></a><br/><sub>analytics Analytics Window</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/settings-SettingsWindow.webp"><img src="product-snapshots/settings-SettingsWindow.webp" alt="settings Settings Window" width="100%"/></a><br/><sub>settings Settings Window</sub></td>
 </tr>
 </table>
 
