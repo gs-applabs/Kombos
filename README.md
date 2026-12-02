@@ -10,6 +10,10 @@
 
 <p align="center"><a href="#at-a-glance--με-μια-ματιά">Overview / Επισκόπηση</a> · <a href="#full-documentation--αναλυτική-τεκμηρίωση">Full documentation / Τεκμηρίωση</a> · <a href="https://github.com/gs-applabs/Kombos/issues">Support / Υποστήριξη</a> · <a href="https://github.com/gs-applabs">GS App Labs</a></p>
 
+<p align="center"><a href="docs/PRODUCT-EL.md">Ελληνικά</a> · <a href="docs/PRODUCT-EN.md">English</a> · <a href="https://github.com/gs-applabs/Kombos/releases">Release history / Ιστορικό εκδόσεων</a></p>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/features-dark.svg"/><source media="(prefers-color-scheme: light)" srcset="docs/features-light.svg"/><img src="docs/features-light.svg" alt="AI tool catalogue, Agent workflows, Projects &amp; providers" width="100%"/></picture>
+
 ## Visual showcase / Οπτική παρουσίαση
 
 <table>
