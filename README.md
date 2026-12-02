@@ -19,7 +19,7 @@
 <table>
 <tr>
 <td width="50%" valign="top"><a href="docs/SHOWCASE.md"><img src="docs/product-snapshots/0-catalog-agents.png" alt="Theme 0 · agents" width="100%"/></a><br/><sub>Theme 0 · agents</sub></td>
-<td width="50%" valign="top"><a href="docs/SHOWCASE.md"><img src="docs/product-snapshots/1-catalog-text.png" alt="Theme 1 · text" width="100%"/></a><br/><sub>Theme 1 · text</sub></td>
+<td width="50%" valign="top"><a href="docs/SHOWCASE.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/product-snapshots/1-catalog-text.png"/><source media="(prefers-color-scheme: light)" srcset="docs/product-snapshots/0-catalog-text.png"/><img src="docs/product-snapshots/0-catalog-text.png" alt="Kombos — original theme-matched preview" width="100%"/></picture></a><br/><sub>Theme 1 · text</sub></td>
 </tr>
 </table>
 
