@@ -48,6 +48,9 @@
     <EmbeddedResource Include="Data/suite-apps.json" />
     <EmbeddedResource Include="Resources\suite\*.ico" />
     <PackageReference Include="System.Speech" Version="11.0.0" />
+    <!-- Optional post-install OPSIS introduction (IntroWindow.cs); the video is the approved master, never re-encode it. -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+    <None Include="Assets\intro\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
