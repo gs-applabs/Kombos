@@ -72,16 +72,7 @@ jobs:
           if ($installers.Count -ne 1) { throw 'Expected exactly one installer artifact' }
           $setup = $installers[0].FullName
           $manifest = (Get-Content -LiteralPath "$setup.sha256" -Raw).Trim()
-          if ($manifest -notmatch '^(?<hash>[0-9a-fA-F]{64})(?:\s+.+)?
-          ./tools/e2e-installer.ps1 -Scenario '${{ matrix.scenario }}' -NewSetup $setup -Repository '${{ github.repository }}' -Out "$env:RUNNER_TEMP/e2e"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: e2e-${{ matrix.os }}-${{ matrix.scenario }}
-          path: ${{ runner.temp }}/e2e
-          if-no-files-found: ignore
-          retention-days: 7
-) { throw 'Invalid installer checksum' }
+          if ($manifest -notmatch '^(?<hash>[0-9a-fA-F]{64})(?:\s+.+)?$') { throw 'Invalid installer checksum' }
           $expected = $Matches.hash
           $actual = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash
           if ($actual -ne $expected) { throw 'Installer SHA-256 mismatch' }
