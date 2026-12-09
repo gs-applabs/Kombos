@@ -34,8 +34,12 @@ namespace Kombos.Services
             var version = rel.Tag.TrimStart('v', 'V');
             if (!VersionComparer.IsNewer(rel.Tag, currentVersion)) return (null, "up-to-date");
 
-            var asset = rel.Assets.FirstOrDefault(a => a.Name == InstallerNameFor(version) && Uri.TryCreate(a.Url, UriKind.Absolute, out var u) && SuiteCatalog.IsAllowedHost(u));
-            if (asset == null) return (null, "no-asset");
+            var assets = rel.Assets.Where(a => a.Name == InstallerNameFor(version)).ToArray();
+            if (assets.Length != 1) return (null, "no-asset");
+            var asset = assets[0];
+            if (asset.Size <= 0 || !new[] { SuiteCatalog.Owner, SuiteCatalog.LegacyOwner }.Any(owner =>
+                asset.Url == $"https://github.com/{owner}/{Repo}/releases/download/{Uri.EscapeDataString(rel.Tag)}/{asset.Name}"))
+                return (null, "no-asset");
 
             var hash = await ReleaseDownloader.ResolveExpectedHashAsync(http, rel, asset, asset.Name + ".sha256", ct);
             if (hash == null) return (null, "no-checksum");

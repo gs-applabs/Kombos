@@ -445,6 +445,8 @@ namespace Kombos
         /// <summary>Εγκατάσταση της ενημέρωσης end-to-end: σχέδιο (σωστό asset + SHA-256) → επιβεβαίωση χρήστη → λήψη με timeout/ακύρωση και
         /// επαλήθευση → εκκίνηση του κανονικού installer (UAC) → έξοδος της εφαρμογής ΜΟΝΟ αν ξεκίνησε ο installer. Αν ο χρήστης πατήσει «Όχι» στο UAC
         /// η εφαρμογή μένει ανοιχτή.</summary>
+        internal void InstallPendingUpdate() => UpdateToastInstall_Click(this, new RoutedEventArgs());
+
         private async void UpdateToastInstall_Click(object sender, RoutedEventArgs e)
         {
             if (_updateInstalling) return;
@@ -491,7 +493,12 @@ namespace Kombos
                 {
                     SaveSettings();
                     FlushConversationSave(wait: true);
-                    Process.Start(UpdateInstaller.BuildStartInfo(path, UpdateInstaller.LogPath(plan.Version)));
+                    using var locked = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                    if (!string.Equals(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(locked)),
+                            plan.ExpectedSha256, StringComparison.OrdinalIgnoreCase))
+                        throw new System.IO.InvalidDataException("Installer SHA-256 changed before launch.");
+                    using var started = Process.Start(UpdateInstaller.BuildStartInfo(path, UpdateInstaller.LogPath(plan.Version)))
+                        ?? throw new System.IO.IOException("Installer did not start.");
                 }
                 catch (System.ComponentModel.Win32Exception)
                 {
