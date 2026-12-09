@@ -572,8 +572,9 @@ namespace Kombos
             CheckUpdateButton.IsEnabled = false;
             UpdateResultText.Text = L.CheckUpdateChecking;
             _lastUpdateReleaseUrl = null;
+            InstallUpdateButton.Visibility = UpdateNotesButton.Visibility = Visibility.Collapsed;
 
-            var result = await UpdateChecker.CheckAsync(_owner._updateCheckRepo, L.AppVersion);
+            var result = await UpdateChecker.CheckAsync("gs-applabs/Kombos", L.AppVersion);
 
             if (!result.Success)
             {
@@ -584,13 +585,28 @@ namespace Kombos
                 UpdateResultText.Text = L.CheckUpdateAvailable(result.LatestVersion!);
                 _lastUpdateReleaseUrl = result.ReleaseUrl;
                 if (!string.IsNullOrEmpty(result.LatestVersion) && !string.IsNullOrEmpty(result.ReleaseUrl))
+                {
                     _owner.ShowUpdateToast(new Kombos.Services.ReleaseInfo("v" + result.LatestVersion, result.LatestVersion, result.ReleaseUrl));
+                    InstallUpdateButton.Visibility = UpdateNotesButton.Visibility = Visibility.Visible;
+                }
             }
             else
             {
                 UpdateResultText.Text = L.CheckUpdateLatest;
             }
             CheckUpdateButton.IsEnabled = true;
+        }
+
+        private void InstallUpdateButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_lastUpdateReleaseUrl == null) return;
+            Close();
+            _owner.InstallPendingUpdate();
+        }
+
+        private void UpdateNotesButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_lastUpdateReleaseUrl != null) _owner.OpenUrl(_lastUpdateReleaseUrl);
         }
 
         private void UpdateResultText_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
