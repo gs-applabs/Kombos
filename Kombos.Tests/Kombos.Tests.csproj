@@ -22,7 +22,8 @@
     <OpsisWpfDll Condition="'$(OpsisWpfDll)' == ''">$(MSBuildProjectDirectory)/../libs/Opsis.UI.Wpf.dll</OpsisWpfDll>
   </PropertyGroup>
   <ItemGroup>
-    <Reference Include="Opsis.UI.Wpf"><HintPath>$(OpsisWpfDll)</HintPath><Private>true</Private></Reference>
+    <!-- Resolve the explicitly selected file, not a simple-name match from another search location. -->
+    <Reference Include="$(OpsisWpfDll)"><HintPath>$(OpsisWpfDll)</HintPath><Private>true</Private></Reference>
   </ItemGroup>
   <Target Name="RequireTestWpfDll" BeforeTargets="ResolveReferences">
     <Error Condition="!Exists('$(OpsisWpfDll)')" Text="The same Opsis.UI.Wpf candidate is required for the WPF test host." />
