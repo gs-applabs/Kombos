@@ -83,6 +83,11 @@ Name: "french"; MessagesFile: "compiler:Languages\French.isl"
 Name: "german"; MessagesFile: "compiler:Languages\German.isl"
 
 [CustomMessages]
+greek.IntroDescription=Προβολή της εισαγωγής OPSIS (15 δευτ.)
+english.IntroDescription=Watch the OPSIS introduction (15 s)
+french.IntroDescription=Voir l'introduction OPSIS (15 s)
+german.IntroDescription=OPSIS-Einführung ansehen (15 s)
+
 greek.StartWithWindowsTask=Εκκίνηση του %1 μαζί με τα Windows
 english.StartWithWindowsTask=Start %1 with Windows
 french.StartWithWindowsTask=Démarrer %1 avec Windows
@@ -114,6 +119,8 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#MyAppNameAscii}"; ValueData: """{app}\{#MyAppExeName}"""; Tasks: startupicon; Flags: uninsdeletevalue
 
 [Run]
+; Optional OPSIS introduction: no nowait, so it finishes (or is skipped, 22 s at most) before the app starts.
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--installer-intro {language}"; Description: "{cm:IntroDescription}"; Flags: postinstall skipifsilent runasoriginaluser
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
 [Code]
