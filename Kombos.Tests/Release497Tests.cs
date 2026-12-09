@@ -61,6 +61,31 @@ namespace Kombos.Tests
         }
 
         [Fact]
+        public async Task RejectsDuplicateForeignAndEmptyInstallerAssets()
+        {
+            const string asset = "KombosSetup-4.9.8.exe";
+            var duplicate = ReleaseJson("v4.9.8", (asset, Hash), (asset, Hash));
+            Assert.Equal("no-asset", (await UpdateInstaller.PlanAsync(Client(duplicate), "4.9.7")).Reason);
+            var valid = ReleaseJson("v4.9.8", (asset, Hash));
+            var foreign = valid.Replace("/Kombos/releases/download/", "/Other/releases/download/");
+            Assert.Equal("no-asset", (await UpdateInstaller.PlanAsync(Client(foreign), "4.9.7")).Reason);
+            var empty = valid.Replace("\"size\":1000", "\"size\":0");
+            Assert.Equal("no-asset", (await UpdateInstaller.PlanAsync(Client(empty), "4.9.7")).Reason);
+            var otherRelease = valid.Replace("/Kombos/releases/tag/", "/Other/releases/tag/");
+            Assert.Equal("no-release", (await UpdateInstaller.PlanAsync(Client(otherRelease), "4.9.7")).Reason);
+        }
+
+        [Theory]
+        [InlineData("https://github.com/gs-applabs/Kombos/releases/tag/v4.9.8", true)]
+        [InlineData("https://github.com/giorstergiopoulos-design/Kombos/releases/tag/v4.9.8", true)]
+        [InlineData("https://github.com/gs-applabs/Other/releases/tag/v4.9.8", false)]
+        [InlineData("https://github.com/gs-applabs/Kombos/releases/tag/v4.9.9", false)]
+        [InlineData("https://github.com/gs-applabs/Kombos/releases/tag/v4.9.8?x=1", false)]
+        [InlineData("https://evil.example/gs-applabs/Kombos/releases/tag/v4.9.8", false)]
+        public void OfficialReleaseLinkMustMatchProductAndTag(string url, bool accepted) =>
+            Assert.Equal(accepted, UpdateInstaller.IsOfficialReleaseUrl(url, "v4.9.8"));
+
+        [Fact]
         public async Task ApiFailure_IsAReason_NotAnException()
         {
             var http = new HttpClient(new FakeHandler { Respond = _ => new HttpResponseMessage(HttpStatusCode.Forbidden) });

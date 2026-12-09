@@ -339,14 +339,14 @@
                                 <TextBox x:Name="UpdateRepoBox" Padding="5" FontSize="10.5" Margin="0,0,0,6"
                                          Background="{DynamicResource PaperBrush}" Foreground="{DynamicResource InkBrush}"
                                          BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
-                                         LostFocus="UpdateRepoBox_LostFocus"/>
+                                         IsReadOnly="True"/>
                                 <Button x:Name="CheckUpdateButton" Padding="8,6" FontWeight="Normal"
                                         HorizontalContentAlignment="Left" HorizontalAlignment="Left"
                                         Background="Transparent" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
                                         Foreground="{DynamicResource InkBrush}" Cursor="Hand" Click="CheckUpdateButton_Click"/>
                                 <WrapPanel Margin="0,6,0,0">
-                                    <Button x:Name="InstallUpdateButton" Content="Λήψη και εγκατάσταση / Install" Visibility="Collapsed" Click="InstallUpdateButton_Click" Padding="8,6" Margin="0,0,8,4"/>
-                                    <Button x:Name="UpdateNotesButton" Content="Τι νέο υπάρχει / What's new" Visibility="Collapsed" Click="UpdateNotesButton_Click" Padding="8,6" Margin="0,0,0,4"/>
+                                    <Button x:Name="InstallUpdateButton" Background="Transparent" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" Foreground="{DynamicResource InkBrush}" Cursor="Hand" Visibility="Collapsed" Click="InstallUpdateButton_Click" Padding="8,6" Margin="0,0,8,4"/>
+                                    <Button x:Name="UpdateNotesButton" Background="Transparent" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" Foreground="{DynamicResource InkBrush}" Cursor="Hand" Visibility="Collapsed" Click="UpdateNotesButton_Click" Padding="8,6" Margin="0,0,0,4"/>
                                 </WrapPanel>
                                 <TextBlock x:Name="UpdateResultText" TextWrapping="Wrap" FontSize="10" FontWeight="Normal" Margin="0,8,0,0"
                                            Foreground="{DynamicResource InkSoftBrush}" Cursor="Hand" MouseLeftButtonUp="UpdateResultText_MouseLeftButtonUp"/>

@@ -655,10 +655,26 @@ namespace Kombos.Localization
 
         public static string UpdatesHint => Current switch
         {
-            Lang.EL => "Προαιρετικό: γράψε \"owner/repo\" ενός GitHub repo με δημόσια releases για να μπορείς να ελέγχεις χειροκίνητα για νέα έκδοση. Ποτέ αυτόματος έλεγχος στο παρασκήνιο, ποτέ σιωπηλή λήψη/εγκατάσταση - μόνο ειδοποίηση + link.",
-            Lang.EN => "Optional: enter a GitHub repo's \"owner/repo\" with public releases so you can manually check for a new version. Never checks automatically in the background, never silently downloads/installs - notification + link only.",
-            Lang.FR => "Optionnel : indique le \"owner/repo\" d'un dépôt GitHub avec des releases publiques pour vérifier manuellement une nouvelle version. Jamais de vérification automatique en arrière-plan, jamais de téléchargement/installation silencieux - juste une notification + un lien.",
-            _ => "Optional: Gib das \"owner/repo\" eines GitHub-Repos mit öffentlichen Releases ein, um manuell auf eine neue Version zu prüfen. Nie automatische Prüfung im Hintergrund, nie stilles Herunterladen/Installieren - nur Benachrichtigung + Link."
+            Lang.EL => "Οι ενημερώσεις προέρχονται από το επίσημο αποθετήριο του Κόμβου. Η εγκατάσταση απαιτεί επιβεβαίωση και επαλήθευση SHA-256.",
+            Lang.EN => "Updates come from the official Kombos repository. Installation requires confirmation and SHA-256 verification.",
+            Lang.FR => "Les mises à jour proviennent du dépôt officiel de Kombos. L'installation nécessite une confirmation et une vérification SHA-256.",
+            _ => "Updates stammen aus dem offiziellen Kombos-Repository. Die Installation erfordert Bestätigung und SHA-256-Prüfung."
+        };
+
+        public static string InstallUpdateAction => Current switch
+        {
+            Lang.EL => "Λήψη και εγκατάσταση",
+            Lang.EN => "Download and install",
+            Lang.FR => "Télécharger et installer",
+            _ => "Herunterladen und installieren"
+        };
+
+        public static string UpdateNotesAction => Current switch
+        {
+            Lang.EL => "Τι νέο υπάρχει",
+            Lang.EN => "What's new",
+            Lang.FR => "Nouveautés",
+            _ => "Was ist neu"
         };
 
         public static string CheckUpdateButton => Current switch

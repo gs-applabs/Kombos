@@ -165,8 +165,10 @@ namespace Kombos
             NotifyNewVersionsCheckBox.Unchecked += NotifyNewVersionsCheckBox_Changed;
             UpdatesExpander.Header = L.UpdatesHeader;
             UpdatesHintText.Text = L.UpdatesHint;
-            UpdateRepoBox.Text = _owner._updateCheckRepo;
+            UpdateRepoBox.Text = UpdateInstaller.OfficialRepository;
             CheckUpdateButton.Content = L.CheckUpdateButton;
+            InstallUpdateButton.Content = L.InstallUpdateAction;
+            UpdateNotesButton.Content = L.UpdateNotesAction;
             UpdateResultText.Text = "";
             HistoryExpander.Header = L.HistoryHeader;
             HistoryBodyText.Text = L.VersionHistoryText;
@@ -558,12 +560,6 @@ namespace Kombos
 
         private string? _lastUpdateReleaseUrl;
 
-        private void UpdateRepoBox_LostFocus(object sender, RoutedEventArgs e)
-        {
-            _owner._updateCheckRepo = UpdateRepoBox.Text.Trim();
-            _owner.SaveSettings();
-        }
-
         /// <summary>Έλεγχος νέας έκδοσης (v4.5.0) - ΜΟΝΟ όταν ο χρήστης πατήσει ρητά αυτό το κουμπί, ΠΟΤΕ
         /// αυτόματα στο παρασκήνιο. Ένα HTTP GET στο δημόσιο GitHub Releases API - καμία σιωπηλή λήψη ή
         /// εγκατάσταση, μόνο ειδοποίηση + link.</summary>
@@ -574,7 +570,7 @@ namespace Kombos
             _lastUpdateReleaseUrl = null;
             InstallUpdateButton.Visibility = UpdateNotesButton.Visibility = Visibility.Collapsed;
 
-            var result = await UpdateChecker.CheckAsync("gs-applabs/Kombos", L.AppVersion);
+            var result = await UpdateChecker.CheckAsync(UpdateInstaller.OfficialRepository, L.AppVersion);
 
             if (!result.Success)
             {

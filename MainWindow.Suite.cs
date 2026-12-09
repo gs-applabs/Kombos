@@ -534,7 +534,7 @@ namespace Kombos
         /// <summary>Πρώτος έλεγχος ~30 s μετά την εκκίνηση, μετά κάθε 24 ώρες όσο τρέχει η εφαρμογή. Δεν μπλοκάρει ποτέ.</summary>
         private void StartUpdateWatcher()
         {
-            var repo = string.IsNullOrWhiteSpace(_updateCheckRepo) ? SuiteCatalog.Owner + "/Kombos" : _updateCheckRepo.Trim();
+            var repo = UpdateInstaller.OfficialRepository;
             // Δοκιμαστικοί διακόπτες (μόνο μεταβλητές περιβάλλοντος, ποτέ UI): ψεύτικη "τρέχουσα" έκδοση και σύντομος πρώτος έλεγχος.
             var testCurrent = Environment.GetEnvironmentVariable("KOMBOS_TEST_CURRENT_VERSION");
             _updateNotifier = new UpdateNotifier(SuiteHttp, new UpdateNoticeStore(), repo, CurrentVersionForUpdates);

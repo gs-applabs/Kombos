@@ -18,6 +18,11 @@ namespace Kombos.Services
     public static class UpdateInstaller
     {
         public const string Repo = "Kombos";
+        public const string OfficialRepository = SuiteCatalog.Owner + "/" + Repo;
+
+        public static bool IsOfficialReleaseUrl(string? url, string tag) =>
+            !string.IsNullOrWhiteSpace(tag) && new[] { SuiteCatalog.Owner, SuiteCatalog.LegacyOwner }.Any(owner =>
+                string.Equals(url, $"https://github.com/{owner}/{Repo}/releases/tag/{Uri.EscapeDataString(tag)}", StringComparison.Ordinal));
         private static readonly Regex SetupNameRx = new(@"^KombosSetup-\d+\.\d+\.\d+\.exe$", RegexOptions.CultureInvariant);
 
         public static string InstallerNameFor(string version) => $"KombosSetup-{version.TrimStart('v', 'V')}.exe";
@@ -33,6 +38,7 @@ namespace Kombos.Services
             if (rel == null) return (null, "no-release");
             var version = rel.Tag.TrimStart('v', 'V');
             if (!VersionComparer.IsNewer(rel.Tag, currentVersion)) return (null, "up-to-date");
+            if (!IsOfficialReleaseUrl(rel.HtmlUrl, rel.Tag)) return (null, "no-release");
 
             var assets = rel.Assets.Where(a => a.Name == InstallerNameFor(version)).ToArray();
             if (assets.Length != 1) return (null, "no-asset");
