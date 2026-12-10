@@ -180,6 +180,16 @@ namespace Kombos.Services
                 }
 
                 // Προστασία από CSRF/κατάχρηση: μια ιστοσελίδα του browser δεν πρέπει να μπορεί να ξοδέψει τα αποθηκευμένα κλειδιά.
+                // Browser fetch metadata is another explicit browser signal even
+                // if an intermediary omitted Origin. Native loopback clients are
+                // still allowed; this does not authenticate local processes.
+                if (ctx.Request.Headers["Sec-Fetch-Site"] != null ||
+                    ctx.Request.Headers["Sec-Fetch-Mode"] != null)
+                {
+                    ctx.Response.StatusCode = 403;
+                    await WriteJsonAsync(ctx,new {error="Browser requests are not allowed."});
+                    return;
+                }
                 if (CheckRequestSafety(ctx.Request.Headers["Origin"], ctx.Request.ContentType, ctx.Request.ContentLength64) is { } unsafeRequest)
                 {
                     ctx.Response.StatusCode = unsafeRequest.Status;
@@ -202,6 +212,7 @@ namespace Kombos.Services
                 }
                 using var doc = JsonDocument.Parse(bodyText);
                 var root = doc.RootElement;
+                RejectDuplicateFields(root);
                 if (root.ValueKind != JsonValueKind.Object)
                     throw new JsonException("Expected object.");
 
@@ -315,6 +326,21 @@ namespace Kombos.Services
             if (contentLength > MaxBodyBytes)
                 return (413, "Το αίτημα είναι υπερβολικά μεγάλο.");
             return null;
+        }
+
+        private static void RejectDuplicateFields(JsonElement element)
+        {
+            if(element.ValueKind==JsonValueKind.Object)
+            {
+                var names=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach(var field in element.EnumerateObject())
+                {
+                    if(!names.Add(field.Name))throw new JsonException("Ambiguous request field.");
+                    RejectDuplicateFields(field.Value);
+                }
+            }
+            else if(element.ValueKind==JsonValueKind.Array)
+                foreach(var item in element.EnumerateArray())RejectDuplicateFields(item);
         }
 
         private static async Task WriteJsonAsync(HttpListenerContext ctx, object payload)

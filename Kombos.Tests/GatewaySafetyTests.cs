@@ -190,5 +190,33 @@ namespace Kombos.Tests
             Assert.Equal(1,calls);Assert.Equal(1,writes);
             Assert.DoesNotContain("synthetic response failure",await response.Content.ReadAsStringAsync());
         }
+        [Fact]
+        public async Task BrowserAdmissionCannotSpendProviderCallsButNativeClientCanFallback()
+        {
+            var calls=new List<string>();
+            using var server=new GatewayServer(TestAgents,_=>{},(agent,_,_,_)=>{
+                calls.Add(agent.Name);
+                if(agent.Name=="first")throw new InvalidOperationException("synthetic");
+                return Task.FromResult(new ClaudeResult{ReplyText="native-ok"});
+            },TimeSpan.FromSeconds(5));
+            Assert.True(server.TryStart(28439,out _));
+            const string url="http://127.0.0.1:28439/v1/chat/completions";
+            using var http=new HttpClient {Timeout=TimeSpan.FromSeconds(10)};
+            foreach(var header in new[]{"Origin","Sec-Fetch-Site","Sec-Fetch-Mode"})
+            {
+                using var request=new HttpRequestMessage(HttpMethod.Post,url){Content=ValidMessage()};
+                request.Headers.TryAddWithoutValidation(header,header=="Origin"?"https://example.invalid":"cross-site");
+                using var rejected=await http.SendAsync(request);
+                Assert.Equal(HttpStatusCode.Forbidden,rejected.StatusCode);
+                Assert.Empty(calls);
+            }
+            using var duplicate=await http.PostAsync(url,new StringContent(
+                "{\"messages\":[{\"role\":\"user\",\"content\":\"first\",\"CONTENT\":\"second\"}]}",Encoding.UTF8,"application/json"));
+            Assert.Equal(HttpStatusCode.BadRequest,duplicate.StatusCode);Assert.Empty(calls);
+            using var allowed=await http.PostAsync(url,ValidMessage());
+            Assert.Equal(HttpStatusCode.OK,allowed.StatusCode);
+            Assert.Contains("native-ok",await allowed.Content.ReadAsStringAsync());
+            Assert.Equal(new[]{"first","second"},calls);
+        }
     }
 }
