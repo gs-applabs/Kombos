@@ -33,6 +33,9 @@ namespace Kombos.Tests
         [InlineData(null)]
         [InlineData("")]
         [InlineData("text/plain")]
+        [InlineData("application/jsonp")]
+        [InlineData("application/json-invalid")]
+        [InlineData("application/json; invalid")]
         [InlineData("application/x-www-form-urlencoded")]
         [InlineData("multipart/form-data; boundary=x")]
         public void CheckRequestSafety_RejectsNonJsonContentType(string? contentType)
@@ -97,6 +100,39 @@ namespace Kombos.Tests
                 Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
             }
             finally { server.Stop(); }
+        }
+        [Theory]
+        [InlineData("[]")]
+        [InlineData("{\"messages\":[null]}")]
+        [InlineData("{\"messages\":[{\"role\":\"tool\",\"content\":\"x\"}]}")]
+        [InlineData("{\"messages\":[{\"role\":\"user\",\"content\":42}]}")]
+        [InlineData("{\"messages\":[{\"role\":\"assistant\",\"content\":\"x\"}]}")]
+        public async Task InvalidMessageShape_NeverReachesProvider(string json)
+        {
+            int calls = 0;
+            using var server = new GatewayServer(() => { calls++; return new List<GatewayAgentEntry>(); }, _ => { });
+            Assert.True(server.TryStart(28434, out _));
+            using var http = new HttpClient();
+            var response = await http.PostAsync("http://127.0.0.1:28434/v1/chat/completions",
+                new StringContent(json, Encoding.UTF8, "application/json"));
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Equal(0, calls);
+        }
+
+        [Fact]
+        public async Task Restart_PreservesRequestAdmission()
+        {
+            using var server = new GatewayServer(() => new List<GatewayAgentEntry>(), _ => { });
+            for (int i = 0; i < 10; i++)
+            {
+                Assert.True(server.TryStart(28435, out _));
+                server.Stop();
+            }
+            Assert.True(server.TryStart(28435, out _));
+            using var http = new HttpClient();
+            var response = await http.PostAsync("http://127.0.0.1:28435/v1/chat/completions",
+                new StringContent("{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}", Encoding.UTF8, "application/json"));
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         }
     }
 }

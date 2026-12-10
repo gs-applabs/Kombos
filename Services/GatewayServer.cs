@@ -37,6 +37,7 @@ namespace Kombos.Services
     {
         private readonly Func<List<GatewayAgentEntry>> _getPriorityAgents;
         private readonly Action<GatewayRequestLogEntry> _onRequestLogged;
+        private readonly object _lifecycle = new();
         private HttpListener? _listener;
         private CancellationTokenSource? _cts;
 
@@ -56,48 +57,71 @@ namespace Kombos.Services
 
         public bool TryStart(int port, out string? error)
         {
-            Stop();
-            try
+            lock (_lifecycle)
             {
-                Port = port;
-                _listener = new HttpListener();
-                _listener.Prefixes.Add($"http://127.0.0.1:{port}/");
-                _listener.Start();
-                _cts = new CancellationTokenSource();
-                _ = Task.Run(() => AcceptLoopAsync(_cts.Token));
-                error = null;
-                return true;
-            }
-            catch (Exception ex)
-            {
-                error = ex.Message; // π.χ. η θύρα χρησιμοποιείται ήδη από άλλη εφαρμογή
-                _listener = null;
-                return false;
+                Stop();
+                if (port is < 1 or > 65535) { error = "Invalid port."; return false; }
+                var listener = new HttpListener();
+                try
+                {
+                    listener.Prefixes.Add($"http://127.0.0.1:{port}/");
+                    listener.Start();
+                    var cts = new CancellationTokenSource();
+                    _listener = listener;
+                    _cts = cts;
+                    Port = port;
+                    var token = cts.Token;
+                    _ = Task.Run(() => AcceptLoopAsync(listener, token));
+                    error = null;
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    listener.Close();
+                    error = ex.Message;
+                    return false;
+                }
             }
         }
 
         public void Stop()
         {
-            _cts?.Cancel();
-            try { _listener?.Stop(); _listener?.Close(); } catch { /* ήδη σταματημένο */ }
-            _listener = null;
+            lock (_lifecycle)
+            {
+                var listener = _listener;
+                var cts = _cts;
+                _listener = null;
+                _cts = null;
+                Port = 0;
+                try { cts?.Cancel(); } finally
+                {
+                    try { listener?.Close(); } catch { }
+                    cts?.Dispose();
+                }
+            }
         }
 
         public void Dispose() => Stop();
 
-        private async Task AcceptLoopAsync(CancellationToken ct)
+        private async Task AcceptLoopAsync(HttpListener listener, CancellationToken ct)
         {
-            while (!ct.IsCancellationRequested && _listener is { IsListening: true } listener)
+            while (!ct.IsCancellationRequested && listener.IsListening)
             {
                 HttpListenerContext ctx;
                 try { ctx = await listener.GetContextAsync(); }
                 catch { break; } // ο listener σταμάτησε (Stop() κλήθηκε)
                 if (!_slots.Wait(0))
                 {
-                    _ = Task.Run(() => RejectBusyAsync(ctx), ct); // πολλά ταυτόχρονα requests: άμεση απάντηση 503, χωρίς δουλειά
+                    await RejectBusyAsync(ctx); // πολλά ταυτόχρονα requests: άμεση απάντηση 503, χωρίς δουλειά
                     continue;
                 }
-                _ = Task.Run(async () => { try { await HandleRequestAsync(ctx); } finally { _slots.Release(); } }, ct);
+                // Never pass the cancellation token to Task.Run: a cancelled queued
+                // delegate would skip finally and leak the concurrency permit.
+                _ = Task.Run(async () =>
+                {
+                    try { await HandleRequestAsync(ctx, ct); }
+                    finally { try { ctx.Response.Close(); } catch { } _slots.Release(); }
+                });
             }
         }
 
@@ -112,21 +136,24 @@ namespace Kombos.Services
         }
 
         /// <summary>Διαβάζει το body με άνω όριο· επιστρέφει null αν το ξεπερνά (δεν φορτώνεται ποτέ ολόκληρο στη μνήμη).</summary>
-        internal static async Task<string?> ReadBodyLimitedAsync(Stream input, int maxBytes)
+        internal static async Task<string?> ReadBodyLimitedAsync(Stream input, int maxBytes, CancellationToken ct = default)
         {
             using var ms = new MemoryStream();
             var buffer = new byte[16 * 1024];
             int n;
-            while ((n = await input.ReadAsync(buffer)) > 0)
+            while ((n = await input.ReadAsync(buffer.AsMemory(), ct)) > 0)
             {
                 if (ms.Length + n > maxBytes) return null;
                 ms.Write(buffer, 0, n);
             }
-            return Encoding.UTF8.GetString(ms.ToArray());
+            return new UTF8Encoding(false, true).GetString(ms.ToArray());
         }
 
-        private async Task HandleRequestAsync(HttpListenerContext ctx)
+        private async Task HandleRequestAsync(HttpListenerContext ctx, CancellationToken shutdown)
         {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(shutdown);
+            deadline.CancelAfter(TimeSpan.FromSeconds(90));
+            var ct = deadline.Token;
             try
             {
                 if (ctx.Request.Url?.AbsolutePath != "/v1/chat/completions" || ctx.Request.HttpMethod != "POST")
@@ -150,7 +177,7 @@ namespace Kombos.Services
                     await WriteJsonAsync(ctx, new { error = $"Request body too large (max {MaxBodyBytes} bytes)." });
                     return;
                 }
-                var bodyText = await ReadBodyLimitedAsync(ctx.Request.InputStream, MaxBodyBytes);
+                var bodyText = await ReadBodyLimitedAsync(ctx.Request.InputStream, MaxBodyBytes, ct);
                 if (bodyText == null)
                 {
                     ctx.Response.StatusCode = 413;
@@ -159,21 +186,29 @@ namespace Kombos.Services
                 }
                 using var doc = JsonDocument.Parse(bodyText);
                 var root = doc.RootElement;
+                if (root.ValueKind != JsonValueKind.Object)
+                    throw new JsonException("Expected object.");
 
                 var history = new List<ChatTurn>();
                 var systemPrompt = "You are a helpful assistant.";
                 if (root.TryGetProperty("messages", out var messagesEl) && messagesEl.ValueKind == JsonValueKind.Array)
                 {
+                    if (messagesEl.GetArrayLength() > 256) throw new JsonException("Too many messages.");
                     foreach (var m in messagesEl.EnumerateArray())
                     {
-                        var role = m.TryGetProperty("role", out var r) ? r.GetString() ?? "user" : "user";
-                        var content = m.TryGetProperty("content", out var c) ? c.GetString() ?? "" : "";
+                        if (m.ValueKind != JsonValueKind.Object ||
+                            !m.TryGetProperty("role", out var r) || r.ValueKind != JsonValueKind.String ||
+                            !m.TryGetProperty("content", out var c) || c.ValueKind != JsonValueKind.String)
+                            throw new JsonException("Invalid message.");
+                        var role = r.GetString();
+                        var content = c.GetString()!;
                         if (role == "system") { systemPrompt = content; continue; }
-                        history.Add(new ChatTurn { Role = role == "assistant" ? "assistant" : "user", Content = content });
+                        if (role is not ("user" or "assistant")) throw new JsonException("Unsupported role.");
+                        history.Add(new ChatTurn { Role = role, Content = content });
                     }
                 }
 
-                if (history.Count == 0)
+                if (!history.Exists(m => m.Role == "user"))
                 {
                     ctx.Response.StatusCode = 400;
                     await WriteJsonAsync(ctx, new { error = "Λείπει τουλάχιστον ένα μήνυμα χρήστη." });
@@ -188,16 +223,17 @@ namespace Kombos.Services
                     return;
                 }
 
-                Exception? lastError = null;
                 foreach (var agent in agents)
                 {
                     try
                     {
+                        ct.ThrowIfCancellationRequested();
                         var result = agent.BaseUrl == null
-                            ? await new ClaudeClient { ApiKey = agent.ApiKey }.SendAsync(systemPrompt, history)
-                            : await OpenAiCompatibleClient.SendAsync(agent.BaseUrl, agent.Model!, agent.ApiKey, systemPrompt, history);
+                            ? await new ClaudeClient { ApiKey = agent.ApiKey }.SendAsync(systemPrompt, history, cancellationToken: ct)
+                            : await OpenAiCompatibleClient.SendAsync(agent.BaseUrl, agent.Model!, agent.ApiKey, systemPrompt, history, ct);
+                        ct.ThrowIfCancellationRequested();
 
-                        _onRequestLogged(new GatewayRequestLogEntry { Agent = agent.Name, Success = true, Note = $"{history.Count} μηνύματα" });
+                        LogSafely(new GatewayRequestLogEntry { Agent = agent.Name, Success = true, Note = $"{history.Count} μηνύματα" });
 
                         await WriteJsonAsync(ctx, new
                         {
@@ -209,17 +245,21 @@ namespace Kombos.Services
                         });
                         return;
                     }
-                    catch (Exception ex)
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                    catch (Exception)
                     {
-                        lastError = ex;
-                        _onRequestLogged(new GatewayRequestLogEntry { Agent = agent.Name, Success = false, Note = ex.Message });
+                        LogSafely(new GatewayRequestLogEntry { Agent = agent.Name, Success = false, Note = "Provider request failed." });
                     }
                 }
 
                 ctx.Response.StatusCode = 502;
-                await WriteJsonAsync(ctx, new { error = $"Όλα τα ρυθμισμένα agents απέτυχαν. Τελευταίο σφάλμα: {lastError?.Message}" });
+                await WriteJsonAsync(ctx, new { error = "All configured providers failed." });
             }
-            catch (JsonException)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                try { ctx.Response.StatusCode = 504; await WriteJsonAsync(ctx, new { error = "Request cancelled or timed out." }); } catch { }
+            }
+            catch (Exception ex) when (ex is JsonException or DecoderFallbackException)
             {
                 try
                 {
@@ -228,12 +268,12 @@ namespace Kombos.Services
                 }
                 catch { /* η σύνδεση μπορεί να έχει ήδη κλείσει */ }
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 try
                 {
                     ctx.Response.StatusCode = 500;
-                    await WriteJsonAsync(ctx, new { error = ex.Message });
+                    await WriteJsonAsync(ctx, new { error = "Internal gateway error." });
                 }
                 catch { /* η σύνδεση μπορεί να έχει ήδη κλείσει */ }
             }
@@ -243,11 +283,17 @@ namespace Kombos.Services
         /// • Origin: οι browsers το στέλνουν σε κάθε cross-origin αίτημα· οι πελάτες API (curl, SDK, Open WebUI server-side) όχι. Αν υπάρχει → 403
         ///   (μια ιστοσελίδα δεν πρέπει να χρησιμοποιεί την τοπική πύλη). • Content-Type: μόνο application/json (οι OpenAI-συμβατοί πελάτες
         ///   το στέλνουν πάντα) - αναγκάζει τον browser σε preflight, που η πύλη δεν εγκρίνει ποτέ. • Content-Length: αν δηλώνεται, ≤ MaxBodyBytes.</summary>
+        private void LogSafely(GatewayRequestLogEntry entry)
+        {
+            try { _onRequestLogged(entry); } catch { /* diagnostics must not retry a paid request */ }
+        }
+
         public static (int Status, string Error)? CheckRequestSafety(string? origin, string? contentType, long contentLength)
         {
             if (!string.IsNullOrEmpty(origin))
                 return (403, "Αιτήματα από σελίδες browser (κεφαλίδα Origin) δεν επιτρέπονται στην τοπική πύλη.");
-            if (contentType == null || !contentType.TrimStart().StartsWith("application/json", StringComparison.OrdinalIgnoreCase))
+            if (contentType == null || !System.Net.Http.Headers.MediaTypeHeaderValue.TryParse(contentType, out var media) ||
+                !string.Equals(media.MediaType, "application/json", StringComparison.OrdinalIgnoreCase))
                 return (415, "Απαιτείται Content-Type: application/json.");
             if (contentLength > MaxBodyBytes)
                 return (413, "Το αίτημα είναι υπερβολικά μεγάλο.");
