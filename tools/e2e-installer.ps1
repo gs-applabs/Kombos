@@ -87,8 +87,18 @@ if ($Scenario -ne 'fresh') {
     if ($oldSetups.Count -ne 1) { throw "Missing or ambiguous baseline setup: $tag" }
     $oldSetup = $oldSetups[0]
     $sumFile = "$($oldSetup.FullName).sha256"
-    if (!(Test-Path -LiteralPath $sumFile)) { throw "Missing baseline SHA-256: $tag" }
-    $expected = ((Get-Content $sumFile -Raw).Trim() -split '\s+')[0]
+    # v4.9.1 predates checksum sidecars. Pin the exact published GitHub asset digest
+    # (asset 680771071); never infer trust from the downloaded file itself.
+    $legacyDigest = ''
+    if ($Repository -eq 'gs-applabs/Kombos' -and $tag -eq 'v4.9.1' -and $oldSetup.Name -eq 'KombosSetup-4.9.1.exe') {
+        $legacyDigest = 'cda9b3aad8b37c44805d4821dc9c3ae892ab7653c876e7b56bb2f0613a009f7f'
+    }
+    if (Test-Path -LiteralPath $sumFile) {
+        $expected = ((Get-Content $sumFile -Raw).Trim() -split '\s+')[0]
+        if ($legacyDigest -and $expected -ne $legacyDigest) { throw 'Legacy baseline sidecar differs from pinned release digest' }
+    } elseif ($legacyDigest) {
+        $expected = $legacyDigest
+    } else { throw "Missing baseline SHA-256: $tag" }
     if ($expected -notmatch '^[a-fA-F0-9]{64}$' -or (Get-FileHash $oldSetup.FullName -Algorithm SHA256).Hash -ne $expected) { throw "Baseline SHA-256 mismatch: $tag" }
     Check $true "the downloaded $tag setup matches its published SHA-256"
     # the user's own settings must survive every upgrade
