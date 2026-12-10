@@ -16,6 +16,8 @@ namespace Kombos
     {
         private readonly MainWindow _owner;
         private CancellationTokenSource? _cts;
+        private bool _closed;
+        private bool _hasReply;
         private string _lastPrompt = "";
         private string _lastReply = "";
 
@@ -34,7 +36,18 @@ namespace Kombos
             Loaded += (s, e) => AnywhereInputBox.Focus();
         }
 
-        private void AnywhereBarWindow_Deactivated(object sender, EventArgs e) => Close();
+        protected override void OnClosed(EventArgs e)
+        {
+            _closed = true;
+            _hasReply = false;
+            try { _cts?.Cancel(); }
+            finally { base.OnClosed(e); }
+        }
+
+        private void AnywhereBarWindow_Deactivated(object sender, EventArgs e)
+        {
+            if (!_closed) Close();
+        }
 
         private void AnywhereBarWindow_KeyDown(object sender, KeyEventArgs e)
         {
@@ -43,7 +56,7 @@ namespace Kombos
 
         private async void AnywhereInputBox_KeyDown(object sender, KeyEventArgs e)
         {
-            if (e.Key != Key.Enter) return;
+            if (e.Key != Key.Enter || _closed || _cts != null) return;
             var prompt = AnywhereInputBox.Text.Trim();
             if (string.IsNullOrEmpty(prompt)) return;
 
@@ -53,31 +66,43 @@ namespace Kombos
             AnywhereResultText.Text = L.AnywhereThinking;
             AnywhereAddToChatButton.Visibility = Visibility.Collapsed;
 
-            _cts = new CancellationTokenSource();
+            _hasReply = false;
+            _lastPrompt = _lastReply = "";
+            using var request = new CancellationTokenSource();
+            _cts = request;
             try
             {
-                var reply = await _owner.QuickAskAsync(prompt, _cts.Token);
+                var reply = await _owner.QuickAskAsync(prompt, request.Token);
+                if (_closed || request.IsCancellationRequested) return;
+                _hasReply = true;
                 _lastPrompt = prompt;
                 _lastReply = reply;
                 AnywhereResultText.Text = reply;
                 AnywhereAddToChatButton.Visibility = Visibility.Visible;
             }
-            catch (Exception ex)
+            catch (OperationCanceledException) when (_closed || request.IsCancellationRequested) { }
+            catch (Exception)
             {
-                AnywhereResultText.Text = L.SomethingWentWrong(ex.Message);
+                if (!_closed) AnywhereResultText.Text = L.SomethingWentWrong("");
             }
             finally
             {
-                AnywhereInputBox.IsEnabled = true;
-                AnywhereInputBox.Focus();
+                _cts = null;
+                if (!_closed)
+                {
+                    AnywhereInputBox.IsEnabled = true;
+                    AnywhereInputBox.Focus();
+                }
             }
         }
 
         private void AnywhereAddToChatButton_Click(object sender, RoutedEventArgs e)
         {
-            _owner.ShowAndActivate();
+            if (_closed || !_hasReply) return;
+            _hasReply = false;
             _owner.AppendQuickAskToConversation(_lastPrompt, _lastReply);
             Close();
+            _owner.ShowAndActivate();
         }
     }
 }
