@@ -8,7 +8,7 @@ name: installer-e2e
 on:
   workflow_dispatch:
   push:
-    branches: [main, master]
+    branches: [main, master, 'integration/opsis-wpf061-net11']
     paths-ignore: ['docs/**', '**/*.md']
 
 concurrency:
@@ -28,17 +28,21 @@ jobs:
         with:
           dotnet-version: 11.0.x
       - name: Inno Setup (free)
-        shell: pwsh
+        shell: powershell
         run: ./tools/ci-install-inno.ps1
       - name: Build the setup (tools/release.ps1)
-        shell: pwsh
-        run: ./tools/release.ps1
+        shell: powershell
+        run: |
+          ./tools/release.ps1
+          $hash = (Get-FileHash publish/Kombos.exe -Algorithm SHA256).Hash
+          Set-Content installer/output/candidate-exe.sha256 $hash -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
           name: setup
           path: |
             installer/output/KombosSetup-*.exe
             installer/output/KombosSetup-*.exe.sha256
+            installer/output/candidate-exe.sha256
           retention-days: 7
 
   e2e:
@@ -65,10 +69,16 @@ jobs:
           name: setup
           path: setup
       - name: Install, upgrade, smoke test, uninstall (${{ matrix.scenario }} on ${{ matrix.os }})
-        shell: pwsh
+        shell: powershell
         run: |
-          $setup = (Get-ChildItem "$PWD/setup" -Filter 'KombosSetup-*.exe' | Select-Object -First 1).FullName
-          ./tools/e2e-installer.ps1 -Scenario '${{ matrix.scenario }}' -NewSetup $setup -Repository '${{ github.repository }}' -Out "$env:RUNNER_TEMP/e2e"
+          $setups = @(Get-ChildItem "$PWD/setup" -Filter 'KombosSetup-*.exe')
+          if ($setups.Count -ne 1) { throw 'Expected one exact setup' }
+          $setup = $setups[0].FullName
+          $expected = ((Get-Content "$setup.sha256" -Raw).Trim() -split '\s+')[0]
+          if ($expected -notmatch '^[a-fA-F0-9]{64}$' -or (Get-FileHash $setup -Algorithm SHA256).Hash -ne $expected) { throw 'Candidate setup hash differs' }
+          $exeHash = (Get-Content "$PWD/setup/candidate-exe.sha256" -Raw).Trim()
+          $lateStartup = '${{ matrix.os }}' -eq 'windows-2025' -and '${{ matrix.scenario }}' -eq 'fresh'
+          ./tools/e2e-installer.ps1 -Scenario '${{ matrix.scenario }}' -NewSetup $setup -Repository '${{ github.repository }}' -Out "$env:RUNNER_TEMP/e2e" -ExpectedExeSha256 $exeHash -AllowSameVersionRepair -LateStartup:$lateStartup
       - uses: actions/upload-artifact@v4
         if: always()
         with:

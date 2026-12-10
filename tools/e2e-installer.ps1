@@ -12,12 +12,17 @@ param(
     [string]$Repository = 'gs-applabs/Kombos',
     [string]$PerUserTag = 'v4.9.1',
     [string]$Out = (Join-Path ([IO.Path]::GetTempPath()) 'kombos-e2e'),
+    [string]$ExpectedExeSha256 = '',
+    [switch]$AllowSameVersionRepair,
+    [switch]$LateStartup,
     [switch]$IAmADisposableMachine
 )
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -and -not $IAmADisposableMachine) {
     throw 'This script installs and uninstalls the program for real. Run it only on a GitHub-hosted runner or a disposable VM (-IAmADisposableMachine). Never on a PC that is in use.'
 }
+if ($ExpectedExeSha256 -and $ExpectedExeSha256 -notmatch '^[a-fA-F0-9]{64}$') { throw 'Invalid expected executable hash' }
+if ($LateStartup -and $Scenario -ne 'fresh') { throw 'Late startup requires a fresh install' }
 New-Item -ItemType Directory -Force $Out | Out-Null
 $AppId = '{B3D8F2A1-6C4E-4A9F-9D2B-1E7F5C8A3B60}_is1'
 $UninstallKey = "Software\Microsoft\Windows\CurrentVersion\Uninstall\$AppId"
@@ -78,18 +83,14 @@ if ($Scenario -ne 'fresh') {
     $oldDir = Join-Path $Out 'old'
     New-Item -ItemType Directory -Force $oldDir | Out-Null
     & gh release download $tag --repo $Repository --pattern 'KombosSetup-*.exe*' --dir $oldDir --clobber 2>&1 | Out-Host
-    $oldSetup = Get-ChildItem $oldDir -Filter 'KombosSetup-*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $oldSetup) {
-        $report.Add("- skipped: release $tag has no KombosSetup-*.exe (nothing to upgrade from)")
-        Write-Host "::notice::release $tag has no setup asset: scenario $Scenario skipped"
-        $report | Set-Content (Join-Path $Out 'report.md'); if ($env:GITHUB_STEP_SUMMARY) { $report | Add-Content $env:GITHUB_STEP_SUMMARY }
-        exit 0
-    }
+    $oldSetups = @(Get-ChildItem $oldDir -Filter 'KombosSetup-*.exe' -ErrorAction SilentlyContinue)
+    if ($oldSetups.Count -ne 1) { throw "Missing or ambiguous baseline setup: $tag" }
+    $oldSetup = $oldSetups[0]
     $sumFile = "$($oldSetup.FullName).sha256"
-    if (Test-Path $sumFile) {
-        $expected = ((Get-Content $sumFile -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
-        Check ((Get-FileHash $oldSetup.FullName -Algorithm SHA256).Hash.ToLowerInvariant() -eq $expected) "the downloaded $tag setup matches its published SHA-256"
-    }
+    if (!(Test-Path -LiteralPath $sumFile)) { throw "Missing baseline SHA-256: $tag" }
+    $expected = ((Get-Content $sumFile -Raw).Trim() -split '\s+')[0]
+    if ($expected -notmatch '^[a-fA-F0-9]{64}$' -or (Get-FileHash $oldSetup.FullName -Algorithm SHA256).Hash -ne $expected) { throw "Baseline SHA-256 mismatch: $tag" }
+    Check $true "the downloaded $tag setup matches its published SHA-256"
     # the user's own settings must survive every upgrade
     New-Item -ItemType Directory -Force $SettingsDir | Out-Null
     Set-Content (Join-Path $SettingsDir 'settings.json') '{"Language":"DE","ThemeMode":"Dark","OnboardingSeen":true}' -Encoding utf8
@@ -129,7 +130,7 @@ if ($Scenario -eq 'from-latest') {
 
 # ---- 2. the new setup ------------------------------------------------------------------------------------------------------------------
 $newArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
-if ($Scenario -eq 'fresh') { $newArgs += '/TASKS="startupicon"' }
+if ($Scenario -eq 'fresh') { if ($LateStartup) { $newArgs += '/TASKS=""' } else { $newArgs += '/TASKS="startupicon"' } }
 $code = Run-Setup $NewSetup $newArgs 'new-setup.log'
 Check ($code -eq 0) "the new setup finished (exit code $code)"
 Start-Sleep -Seconds 2
@@ -139,11 +140,18 @@ $version = Expected-Version
 Check ((Split-Path $NewSetup -Leaf) -match '^KombosSetup-\d+\.\d+\.\d+\.exe$') 'the setup file is named KombosSetup-<x.y.z>.exe (the name the in-app update looks for)'
 if ($version) { Check ((Split-Path $NewSetup -Leaf) -eq "KombosSetup-$version.exe") "the setup file name carries the program version ($version)" }
 if ($oldVersion) {
-    Check ([version]($version.Split('-')[0]) -gt [version]($oldVersion.Split('-')[0].Split('+')[0])) "the update really installed a NEWER version ($oldVersion -> $version)"
+    $newVersion = [version]($version.Split('-')[0])
+    $previousVersion = [version]($oldVersion.Split('-')[0].Split('+')[0])
+    if ($newVersion -eq $previousVersion -and $AllowSameVersionRepair -and $ExpectedExeSha256) {
+        Check $true "same-version repair ($oldVersion -> $version), not a newer-version upgrade; candidate executable hash required below"
+    } else {
+        Check ([version]($version.Split('-')[0]) -gt [version]($oldVersion.Split('-')[0].Split('+')[0])) "the update really installed a NEWER version ($oldVersion -> $version)"
+    }
     $leftOld = @(Get-Process Kombos -ErrorAction SilentlyContinue | Where-Object { $_.Id -eq $oldRunning.Id })
     Check ($leftOld.Count -eq 0) 'the old running program was closed by the setup (not left holding the old files)'
 }
 Check (Test-Path (Join-Path $MachineDir 'Kombos.exe')) 'the program is in Program Files'
+if ($ExpectedExeSha256) { Check ((Get-FileHash (Join-Path $MachineDir 'Kombos.exe') -Algorithm SHA256).Hash -eq $ExpectedExeSha256) 'installed executable matches exact candidate bytes' }
 if ($version) { Check (((Get-Item (Join-Path $MachineDir 'Kombos.exe')).VersionInfo.ProductVersion) -like "$version*") "the installed program is version $version" }
 Check (Reg-Key 'HKLM' $UninstallKey) 'the machine-wide uninstall entry exists (HKLM)'
 Check (-not (Reg-Key 'HKCU' $UninstallKey)) 'no per-user uninstall entry is left (HKCU)'
@@ -161,7 +169,9 @@ if ($Scenario -ne 'fresh') {
     Check ($config -like '*"Language":"DE"*') 'the settings (language) survived the upgrade'
 }
 $runValue = Reg-Value 'HKCU' $RunKey 'Kombos'
-if ($Scenario -eq 'fresh' -or $Scenario -eq 'from-per-user') {
+if ($LateStartup) {
+    Check ($null -eq $runValue) 'no startup value when install task is unselected'
+} elseif ($Scenario -eq 'fresh' -or $Scenario -eq 'from-per-user') {
     Check ($runValue -and $runValue -like '*Program Files*') "the wish 'start with Windows' ends as a Run value pointing into Program Files ($runValue)"
 }
 
@@ -182,9 +192,15 @@ Stop-Process -Id $smoke.Id -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 2
 
 # ---- 4. uninstall -----------------------------------------------------------------------------------------------------------------------
+if ($LateStartup) {
+    # Simulate the app enabling Start with Windows after installation, not an installer-selected task.
+    New-ItemProperty -Path "HKCU:\$RunKey" -Name 'Kombos' -Value ('"' + $exe + '"') -PropertyType String -Force | Out-Null
+    Check ((Reg-Value 'HKCU' $RunKey 'Kombos') -eq ('"' + $exe + '"')) 'late startup entry exists before uninstall'
+}
 $uninstaller = Join-Path $MachineDir 'unins000.exe'
 Check (Test-Path $uninstaller) 'the uninstaller is there'
 $code = Run-Setup $uninstaller @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') 'uninstall.log'
+Check ($code -eq 0) "uninstaller exit code $code"
 # the uninstaller hands over to a helper and returns early: wait until the whole folder (unins000.* included) is gone, at most 90 s
 for ($i = 0; $i -lt 90 -and (Test-Path $MachineDir); $i++) { Start-Sleep -Seconds 1 }
 Start-Sleep -Seconds 3                                                                                      # the helper's last registry clean-up
