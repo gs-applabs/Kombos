@@ -39,6 +39,7 @@ namespace Kombos.Services
         private readonly Action<GatewayRequestLogEntry> _onRequestLogged;
         private readonly Func<GatewayAgentEntry,string,List<ChatTurn>,CancellationToken,Task<ClaudeResult>> _send;
         private readonly TimeSpan _requestDeadline;
+        private readonly Func<HttpListenerContext,object,Task> _writeSuccess;
         private readonly object _lifecycle = new();
         private HttpListener? _listener;
         private CancellationTokenSource? _cts;
@@ -55,13 +56,15 @@ namespace Kombos.Services
             : this(getPriorityAgents,onRequestLogged,SendProviderAsync,TimeSpan.FromSeconds(90)) { }
 
         internal GatewayServer(Func<List<GatewayAgentEntry>> getPriorityAgents, Action<GatewayRequestLogEntry> onRequestLogged,
-            Func<GatewayAgentEntry,string,List<ChatTurn>,CancellationToken,Task<ClaudeResult>> send, TimeSpan requestDeadline)
+            Func<GatewayAgentEntry,string,List<ChatTurn>,CancellationToken,Task<ClaudeResult>> send, TimeSpan requestDeadline,
+            Func<HttpListenerContext,object,Task>? writeSuccess = null)
         {
             _getPriorityAgents = getPriorityAgents;
             _onRequestLogged = onRequestLogged;
             _send = send;
             if(requestDeadline <= TimeSpan.Zero)throw new ArgumentOutOfRangeException(nameof(requestDeadline));
             _requestDeadline = requestDeadline;
+            _writeSuccess = writeSuccess ?? WriteJsonAsync;
         }
         private static Task<ClaudeResult> SendProviderAsync(GatewayAgentEntry agent,string systemPrompt,List<ChatTurn> history,CancellationToken ct) =>
             agent.BaseUrl == null
@@ -254,7 +257,7 @@ namespace Kombos.Services
                     // A client disconnect or serialization error must not trigger
                     // a second paid request after the provider already succeeded.
                     LogSafely(new GatewayRequestLogEntry { Agent = agent.Name, Success = true, Note = $"{history.Count} μηνύματα" });
-                    await WriteJsonAsync(ctx, new
+                    await _writeSuccess(ctx, new
                     {
                         id = "kombos-" + Guid.NewGuid().ToString("N")[..12],
                         @object = "chat.completion",

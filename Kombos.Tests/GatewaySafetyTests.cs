@@ -172,5 +172,23 @@ namespace Kombos.Tests
             Assert.Equal(new[]{"first","second"},calls);
             Assert.All(notes,n=>Assert.DoesNotContain("secret-test-token",n));
         }
+        [Fact]
+        public async Task ResponseFailureAfterProviderSuccessDoesNotRepeatPaidRequest()
+        {
+            int calls=0,writes=0;
+            using var server=new GatewayServer(TestAgents,_=>{},(agent,_,_,_)=>{
+                Interlocked.Increment(ref calls);
+                return Task.FromResult(new ClaudeResult{ReplyText="completed"});
+            },TimeSpan.FromSeconds(5),(_,_)=>{
+                Interlocked.Increment(ref writes);
+                throw new System.IO.IOException("synthetic response failure");
+            });
+            Assert.True(server.TryStart(28438,out _));
+            using var http=new HttpClient {Timeout=TimeSpan.FromSeconds(10)};
+            using var response=await http.PostAsync("http://127.0.0.1:28438/v1/chat/completions",ValidMessage());
+            Assert.Equal(HttpStatusCode.InternalServerError,response.StatusCode);
+            Assert.Equal(1,calls);Assert.Equal(1,writes);
+            Assert.DoesNotContain("synthetic response failure",await response.Content.ReadAsStringAsync());
+        }
     }
 }
