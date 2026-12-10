@@ -225,31 +225,33 @@ namespace Kombos.Services
 
                 foreach (var agent in agents)
                 {
+                    ClaudeResult result;
                     try
                     {
                         ct.ThrowIfCancellationRequested();
-                        var result = agent.BaseUrl == null
+                        result = agent.BaseUrl == null
                             ? await new ClaudeClient { ApiKey = agent.ApiKey }.SendAsync(systemPrompt, history, cancellationToken: ct)
                             : await OpenAiCompatibleClient.SendAsync(agent.BaseUrl, agent.Model!, agent.ApiKey, systemPrompt, history, ct);
                         ct.ThrowIfCancellationRequested();
-
-                        LogSafely(new GatewayRequestLogEntry { Agent = agent.Name, Success = true, Note = $"{history.Count} μηνύματα" });
-
-                        await WriteJsonAsync(ctx, new
-                        {
-                            id = "kombos-" + Guid.NewGuid().ToString("N")[..12],
-                            @object = "chat.completion",
-                            model = agent.Name,
-                            choices = new object[] { new { index = 0, message = new { role = "assistant", content = result.ReplyText }, finish_reason = "stop" } },
-                            usage = new { prompt_tokens = result.InputTokens, completion_tokens = result.OutputTokens, total_tokens = result.InputTokens + result.OutputTokens }
-                        });
-                        return;
                     }
                     catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
                     catch (Exception)
                     {
                         LogSafely(new GatewayRequestLogEntry { Agent = agent.Name, Success = false, Note = "Provider request failed." });
+                        continue;
                     }
+                    // A client disconnect or serialization error must not trigger
+                    // a second paid request after the provider already succeeded.
+                    LogSafely(new GatewayRequestLogEntry { Agent = agent.Name, Success = true, Note = $"{history.Count} μηνύματα" });
+                    await WriteJsonAsync(ctx, new
+                    {
+                        id = "kombos-" + Guid.NewGuid().ToString("N")[..12],
+                        @object = "chat.completion",
+                        model = agent.Name,
+                        choices = new object[] { new { index = 0, message = new { role = "assistant", content = result.ReplyText }, finish_reason = "stop" } },
+                        usage = new { prompt_tokens = result.InputTokens, completion_tokens = result.OutputTokens, total_tokens = result.InputTokens + result.OutputTokens }
+                    });
+                    return;
                 }
 
                 ctx.Response.StatusCode = 502;
@@ -293,7 +295,8 @@ namespace Kombos.Services
             if (!string.IsNullOrEmpty(origin))
                 return (403, "Αιτήματα από σελίδες browser (κεφαλίδα Origin) δεν επιτρέπονται στην τοπική πύλη.");
             if (contentType == null || !System.Net.Http.Headers.MediaTypeHeaderValue.TryParse(contentType, out var media) ||
-                !string.Equals(media.MediaType, "application/json", StringComparison.OrdinalIgnoreCase))
+                !string.Equals(media.MediaType, "application/json", StringComparison.OrdinalIgnoreCase) ||
+                System.Linq.Enumerable.Any(media.Parameters, p => string.IsNullOrWhiteSpace(p.Value)))
                 return (415, "Απαιτείται Content-Type: application/json.");
             if (contentLength > MaxBodyBytes)
                 return (413, "Το αίτημα είναι υπερβολικά μεγάλο.");
