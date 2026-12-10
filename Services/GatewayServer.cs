@@ -37,6 +37,8 @@ namespace Kombos.Services
     {
         private readonly Func<List<GatewayAgentEntry>> _getPriorityAgents;
         private readonly Action<GatewayRequestLogEntry> _onRequestLogged;
+        private readonly Func<GatewayAgentEntry,string,List<ChatTurn>,CancellationToken,Task<ClaudeResult>> _send;
+        private readonly TimeSpan _requestDeadline;
         private readonly object _lifecycle = new();
         private HttpListener? _listener;
         private CancellationTokenSource? _cts;
@@ -50,10 +52,21 @@ namespace Kombos.Services
         public int Port { get; private set; }
 
         public GatewayServer(Func<List<GatewayAgentEntry>> getPriorityAgents, Action<GatewayRequestLogEntry> onRequestLogged)
+            : this(getPriorityAgents,onRequestLogged,SendProviderAsync,TimeSpan.FromSeconds(90)) { }
+
+        internal GatewayServer(Func<List<GatewayAgentEntry>> getPriorityAgents, Action<GatewayRequestLogEntry> onRequestLogged,
+            Func<GatewayAgentEntry,string,List<ChatTurn>,CancellationToken,Task<ClaudeResult>> send, TimeSpan requestDeadline)
         {
             _getPriorityAgents = getPriorityAgents;
             _onRequestLogged = onRequestLogged;
+            _send = send;
+            if(requestDeadline <= TimeSpan.Zero)throw new ArgumentOutOfRangeException(nameof(requestDeadline));
+            _requestDeadline = requestDeadline;
         }
+        private static Task<ClaudeResult> SendProviderAsync(GatewayAgentEntry agent,string systemPrompt,List<ChatTurn> history,CancellationToken ct) =>
+            agent.BaseUrl == null
+                ? new ClaudeClient { ApiKey = agent.ApiKey }.SendAsync(systemPrompt, history, cancellationToken: ct)
+                : OpenAiCompatibleClient.SendAsync(agent.BaseUrl, agent.Model!, agent.ApiKey, systemPrompt, history, ct);
 
         public bool TryStart(int port, out string? error)
         {
@@ -152,7 +165,7 @@ namespace Kombos.Services
         private async Task HandleRequestAsync(HttpListenerContext ctx, CancellationToken shutdown)
         {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(shutdown);
-            deadline.CancelAfter(TimeSpan.FromSeconds(90));
+            deadline.CancelAfter(_requestDeadline);
             var ct = deadline.Token;
             try
             {
@@ -229,9 +242,7 @@ namespace Kombos.Services
                     try
                     {
                         ct.ThrowIfCancellationRequested();
-                        result = agent.BaseUrl == null
-                            ? await new ClaudeClient { ApiKey = agent.ApiKey }.SendAsync(systemPrompt, history, cancellationToken: ct)
-                            : await OpenAiCompatibleClient.SendAsync(agent.BaseUrl, agent.Model!, agent.ApiKey, systemPrompt, history, ct);
+                        result = await _send(agent,systemPrompt,history,ct);
                         ct.ThrowIfCancellationRequested();
                     }
                     catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }

@@ -134,5 +134,43 @@ namespace Kombos.Tests
                 new StringContent("{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}", Encoding.UTF8, "application/json"));
             Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         }
+        private static List<GatewayAgentEntry> TestAgents()=>new() {new("first","fake",null,null),new("second","fake",null,null)};
+        private static StringContent ValidMessage()=>new("{\"messages\":[{\"role\":\"user\",\"content\":\"hello\"}]}",Encoding.UTF8,"application/json");
+
+        [Fact]
+        public async Task DeadlineCancelsProviderAndDoesNotFallback()
+        {
+            int calls=0;
+            using var server=new GatewayServer(TestAgents,_=>{},async (_,_,_,ct)=>{
+                Interlocked.Increment(ref calls);
+                await Task.Delay(Timeout.InfiniteTimeSpan,ct);
+                return new ClaudeResult();
+            },TimeSpan.FromMilliseconds(500));
+            Assert.True(server.TryStart(28436,out _));
+            using var http=new HttpClient { Timeout=TimeSpan.FromSeconds(10) };
+            using var response=await http.PostAsync("http://127.0.0.1:28436/v1/chat/completions",ValidMessage());
+            Assert.Equal(HttpStatusCode.GatewayTimeout,response.StatusCode);
+            Assert.Equal(1,calls);
+        }
+
+        [Fact]
+        public async Task ProviderFailureRedactedAndFallbackSucceedsDespiteBrokenLogger()
+        {
+            var calls=new List<string>();var notes=new List<string>();
+            using var server=new GatewayServer(TestAgents,e=>{notes.Add(e.Note);throw new InvalidOperationException("logger");},
+                (agent,_,_,_)=>{
+                    calls.Add(agent.Name);
+                    if(agent.Name=="first")throw new InvalidOperationException("secret-test-token");
+                    return Task.FromResult(new ClaudeResult {ReplyText="success"});
+                },TimeSpan.FromSeconds(5));
+            Assert.True(server.TryStart(28437,out _));
+            using var http=new HttpClient();
+            using var response=await http.PostAsync("http://127.0.0.1:28437/v1/chat/completions",ValidMessage());
+            var body=await response.Content.ReadAsStringAsync();
+            Assert.Equal(HttpStatusCode.OK,response.StatusCode);
+            Assert.Contains("success",body);Assert.DoesNotContain("secret-test-token",body);
+            Assert.Equal(new[]{"first","second"},calls);
+            Assert.All(notes,n=>Assert.DoesNotContain("secret-test-token",n));
+        }
     }
 }
