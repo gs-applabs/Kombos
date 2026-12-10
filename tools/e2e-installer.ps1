@@ -204,6 +204,8 @@ Start-Sleep -Seconds 2
 # ---- 4. uninstall -----------------------------------------------------------------------------------------------------------------------
 if ($LateStartup) {
     # Simulate the app enabling Start with Windows after installation, not an installer-selected task.
+    # Clean Windows images may not have a Run key yet; mirror the app creating it.
+    New-Item -Path "HKCU:\$RunKey" -Force | Out-Null
     New-ItemProperty -Path "HKCU:\$RunKey" -Name 'Kombos' -Value ('"' + $exe + '"') -PropertyType String -Force | Out-Null
     Check ((Reg-Value 'HKCU' $RunKey 'Kombos') -eq ('"' + $exe + '"')) 'late startup entry exists before uninstall'
 }
