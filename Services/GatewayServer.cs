@@ -216,6 +216,16 @@ namespace Kombos.Services
                 if (root.ValueKind != JsonValueKind.Object)
                     throw new JsonException("Expected object.");
 
+                // This endpoint implements a single JSON completion, not SSE.
+                // Reject unsupported streaming before provider selection or billing.
+                if (root.TryGetProperty("stream", out var stream) &&
+                    stream.ValueKind != JsonValueKind.False)
+                {
+                    ctx.Response.StatusCode = 400;
+                    await WriteJsonAsync(ctx, new { error = "Streaming is not supported by this gateway." });
+                    return;
+                }
+
                 var history = new List<ChatTurn>();
                 var systemPrompt = "You are a helpful assistant.";
                 if (root.TryGetProperty("messages", out var messagesEl) && messagesEl.ValueKind == JsonValueKind.Array)

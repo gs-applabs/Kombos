@@ -44,6 +44,22 @@ namespace Kombos.Tests
             finally { server.Stop(); }
         }
 
+        [Theory]
+        [InlineData("true")]
+        [InlineData("null")]
+        [InlineData("\"true\"")]
+        public async Task UnsupportedStreamNeverSelectsProvider(string stream)
+        {
+            int selections = 0;
+            using var server = new GatewayServer(() => { selections++; return new List<GatewayAgentEntry>(); }, _ => { });
+            Assert.True(server.TryStart(28424, out _));
+            using var http = new HttpClient();
+            var response = await http.PostAsync("http://127.0.0.1:28424/v1/chat/completions",
+                new StringContent("{\"stream\":" + stream + ",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}", Encoding.UTF8, "application/json"));
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Equal(0, selections);
+        }
+
         [Fact]
         public async Task EmptyMessages_Returns400()
         {
