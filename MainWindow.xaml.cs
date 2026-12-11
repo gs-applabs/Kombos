@@ -379,6 +379,7 @@ namespace Kombos
             {
                 // Close the standalone quick bar before tearing down its agent and shell owner.
                 _anywhereBar?.Close();
+                CancelSuiteDownloads();
                 _trayIcon?.Dispose();
                 UnregisterGlobalHotkey();
                 Microsoft.Win32.SystemEvents.UserPreferenceChanged -= SystemEvents_UserPreferenceChanged;

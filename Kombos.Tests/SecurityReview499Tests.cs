@@ -27,6 +27,14 @@ namespace Kombos.Tests
         public void AnywhereAppendRejectsBusyClosingOrEmptyTurns(bool sending, bool exiting, string prompt, string reply, bool expected) =>
             Assert.Equal(expected, MainWindow.CanAppendQuickAsk(sending, exiting, prompt, reply));
 
+        [Theory]
+        [InlineData(false,false,true,true)]
+        [InlineData(true,false,true,false)]
+        [InlineData(false,true,true,false)]
+        [InlineData(false,false,false,false)]
+        public void SuiteDownloadCallbacksRequireLiveCurrentRequest(bool exiting,bool cancelled,bool current,bool expected) =>
+            Assert.Equal(expected,MainWindow.SuiteRequestActive(exiting,cancelled,current));
+
         [Fact]
         public void ZipBombLimitsAreEnforced()
         {
