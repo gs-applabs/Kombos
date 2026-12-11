@@ -227,7 +227,7 @@ namespace Kombos.Services
                 }
 
                 var history = new List<ChatTurn>();
-                var systemPrompt = "You are a helpful assistant.";
+                var systemMessages = new List<string>();
                 if (root.TryGetProperty("messages", out var messagesEl) && messagesEl.ValueKind == JsonValueKind.Array)
                 {
                     if (messagesEl.GetArrayLength() > 256) throw new JsonException("Too many messages.");
@@ -239,7 +239,14 @@ namespace Kombos.Services
                             throw new JsonException("Invalid message.");
                         var role = r.GetString();
                         var content = c.GetString()!;
-                        if (role == "system") { systemPrompt = content; continue; }
+                        if (role == "system")
+                        {
+                            // Only leading system messages can be represented by
+                            // the provider's separate system-prompt parameter.
+                            if (history.Count != 0) throw new JsonException("System message after conversation began.");
+                            systemMessages.Add(content);
+                            continue;
+                        }
                         if (role is not ("user" or "assistant")) throw new JsonException("Unsupported role.");
                         history.Add(new ChatTurn { Role = role, Content = content });
                     }
@@ -252,6 +259,7 @@ namespace Kombos.Services
                     return;
                 }
 
+                var systemPrompt = systemMessages.Count == 0 ? "You are a helpful assistant." : string.Join("\n\n", systemMessages);
                 var agents = _getPriorityAgents();
                 if (agents.Count == 0)
                 {

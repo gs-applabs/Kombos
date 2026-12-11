@@ -107,6 +107,7 @@ namespace Kombos.Tests
         [InlineData("{\"messages\":[{\"role\":\"tool\",\"content\":\"x\"}]}")]
         [InlineData("{\"messages\":[{\"role\":\"user\",\"content\":42}]}")]
         [InlineData("{\"messages\":[{\"role\":\"assistant\",\"content\":\"x\"}]}")]
+        [InlineData("{\"messages\":[{\"role\":\"user\",\"content\":\"x\"},{\"role\":\"system\",\"content\":\"late\"}]}")]
         public async Task InvalidMessageShape_NeverReachesProvider(string json)
         {
             int calls = 0;
@@ -136,6 +137,23 @@ namespace Kombos.Tests
         }
         private static List<GatewayAgentEntry> TestAgents()=>new() {new("first","fake",null,null),new("second","fake",null,null)};
         private static StringContent ValidMessage()=>new("{\"messages\":[{\"role\":\"user\",\"content\":\"hello\"}]}",Encoding.UTF8,"application/json");
+
+        [Fact]
+        public async Task LeadingSystemMessagesArePreservedInOrder()
+        {
+            string? observed=null;
+            using var server=new GatewayServer(TestAgents,_=>{},(_,prompt,history,_)=>{
+                observed=prompt;
+                Assert.Single(history);
+                return Task.FromResult(new ClaudeResult{ReplyText="ok"});
+            },TimeSpan.FromSeconds(5));
+            Assert.True(server.TryStart(28440,out _));
+            using var http=new HttpClient {Timeout=TimeSpan.FromSeconds(10)};
+            using var response=await http.PostAsync("http://127.0.0.1:28440/v1/chat/completions",
+                new StringContent("{\"messages\":[{\"role\":\"system\",\"content\":\"first\"},{\"role\":\"system\",\"content\":\"second\"},{\"role\":\"user\",\"content\":\"hello\"}]}",Encoding.UTF8,"application/json"));
+            Assert.Equal(HttpStatusCode.OK,response.StatusCode);
+            Assert.Equal("first\n\nsecond",observed);
+        }
 
         [Fact]
         public async Task DeadlineCancelsProviderAndDoesNotFallback()
