@@ -135,7 +135,7 @@ namespace Kombos.Tests
                 new StringContent("{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}", Encoding.UTF8, "application/json"));
             Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         }
-        private static List<GatewayAgentEntry> TestAgents()=>new() {new("first","fake",null,null),new("second","fake",null,null)};
+        private static List<GatewayAgentEntry> TestAgents()=>new() {new("first","fake-first",null,null),new("second","fake-second",null,null)};
         private static StringContent ValidMessage()=>new("{\"messages\":[{\"role\":\"user\",\"content\":\"hello\"}]}",Encoding.UTF8,"application/json");
 
         [Fact]
@@ -208,6 +208,22 @@ namespace Kombos.Tests
             Assert.Equal(1,calls);Assert.Equal(1,writes);
             Assert.DoesNotContain("synthetic response failure",await response.Content.ReadAsStringAsync());
         }
+        [Fact]
+        public async Task DuplicateProviderAliasIsNotASecondPaidFallback()
+        {
+            var calls=new List<string>();
+            using var server=new GatewayServer(()=>new List<GatewayAgentEntry>{new("first","key1",null,null),new("alias","key1",null,null),new("independent","key2",null,null)},_=>{},(agent,_,_,_)=>{
+                calls.Add(agent.Name);
+                if(agent.Name=="first")throw new InvalidOperationException("synthetic");
+                return Task.FromResult(new ClaudeResult{ReplyText="ok"});
+            },TimeSpan.FromSeconds(5));
+            Assert.True(server.TryStart(28441,out _));
+            using var http=new HttpClient {Timeout=TimeSpan.FromSeconds(10)};
+            using var response=await http.PostAsync("http://127.0.0.1:28441/v1/chat/completions",ValidMessage());
+            Assert.Equal(HttpStatusCode.OK,response.StatusCode);
+            Assert.Equal(new[]{"first","independent"},calls);
+        }
+
         [Fact]
         public async Task BrowserAdmissionCannotSpendProviderCallsButNativeClientCanFallback()
         {

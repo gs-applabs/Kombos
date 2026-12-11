@@ -268,8 +268,12 @@ namespace Kombos.Services
                     return;
                 }
 
+                // Aliases of the same provider configuration are not independent fallbacks.
+                // Credentials remain in request-local memory and never enter diagnostics.
+                var attempted = new HashSet<(string? Endpoint, string? Model, string Key)>();
                 foreach (var agent in agents)
                 {
+                    if (!attempted.Add((agent.BaseUrl?.TrimEnd('/'), agent.BaseUrl == null ? null : agent.Model, agent.ApiKey))) continue;
                     ClaudeResult result;
                     try
                     {
