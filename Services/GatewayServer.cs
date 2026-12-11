@@ -260,7 +260,9 @@ namespace Kombos.Services
                 }
 
                 var systemPrompt = systemMessages.Count == 0 ? "You are a helpful assistant." : string.Join("\n\n", systemMessages);
+                ct.ThrowIfCancellationRequested();
                 var agents = _getPriorityAgents();
+                ct.ThrowIfCancellationRequested();
                 if (agents.Count == 0)
                 {
                     ctx.Response.StatusCode = 503;
@@ -284,6 +286,9 @@ namespace Kombos.Services
                     catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
                     catch (Exception)
                     {
+                        // Some transports surface cancellation as IOException or another generic failure.
+                        // Never bill a fallback or report provider failure after our deadline.
+                        ct.ThrowIfCancellationRequested();
                         LogSafely(new GatewayRequestLogEntry { Agent = agent.Name, Success = false, Note = "Provider request failed." });
                         continue;
                     }
@@ -301,6 +306,7 @@ namespace Kombos.Services
                     return;
                 }
 
+                ct.ThrowIfCancellationRequested();
                 ctx.Response.StatusCode = 502;
                 await WriteJsonAsync(ctx, new { error = "All configured providers failed." });
             }

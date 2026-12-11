@@ -172,6 +172,25 @@ namespace Kombos.Tests
         }
 
         [Fact]
+        public async Task TransportFailureAfterDeadlineIsCancellationEvenWithOneProvider()
+        {
+            int calls=0;
+            var logs=new List<GatewayRequestLogEntry>();
+            using var server=new GatewayServer(()=>new List<GatewayAgentEntry>{new("one","fake",null,null)},logs.Add,async (_,_,_,ct)=>{
+                Interlocked.Increment(ref calls);
+                try { await Task.Delay(Timeout.InfiniteTimeSpan,ct); }
+                catch(OperationCanceledException) { throw new System.IO.IOException("transport closed"); }
+                return new ClaudeResult();
+            },TimeSpan.FromMilliseconds(500));
+            Assert.True(server.TryStart(28449,out _));
+            using var http=new HttpClient {Timeout=TimeSpan.FromSeconds(10)};
+            using var response=await http.PostAsync("http://127.0.0.1:28449/v1/chat/completions",ValidMessage());
+            Assert.Equal(HttpStatusCode.GatewayTimeout,response.StatusCode);
+            Assert.Equal(1,calls);
+            Assert.Empty(logs);
+        }
+
+        [Fact]
         public async Task ProviderFailureRedactedAndFallbackSucceedsDespiteBrokenLogger()
         {
             var calls=new List<string>();var notes=new List<string>();
