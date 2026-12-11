@@ -37,10 +37,14 @@
                     <StackPanel>
                         <TextBlock x:Name="AnywhereResultText" TextWrapping="Wrap" FontSize="12.5"
                                    Foreground="{DynamicResource InkBrush}"/>
+                        <WrapPanel>
+                        <Button x:Name="AnywhereStopButton" Margin="0,8,8,0" Padding="6,4" Visibility="Collapsed" Click="AnywhereStopButton_Click"/>
+                        <Button x:Name="AnywhereCopyButton" Margin="0,8,8,0" Padding="6,4" Visibility="Collapsed" Click="AnywhereCopyButton_Click"/>
                         <Button x:Name="AnywhereAddToChatButton" Margin="0,8,0,0" Padding="6,4"
                                 HorizontalAlignment="Left" Visibility="Collapsed"
                                 Background="Transparent" BorderBrush="{DynamicResource ClaudeBrush}" BorderThickness="1"
                                 Foreground="{DynamicResource ClaudeBrush}" Cursor="Hand" Click="AnywhereAddToChatButton_Click"/>
+                        </WrapPanel>
                     </StackPanel>
                 </ScrollViewer>
             </Border>

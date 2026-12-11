@@ -750,6 +750,22 @@ namespace Kombos.Localization
             _ => "➕ Zur Unterhaltung hinzufügen"
         };
 
+        public static string AnywhereCancelled => Current switch
+        {
+            Lang.EL => "Το αίτημα ακυρώθηκε. Μπορείτε να στείλετε νέα ερώτηση.",
+            Lang.EN => "Request cancelled. You can send a new question.",
+            Lang.FR => "Requête annulée. Vous pouvez envoyer une nouvelle question.",
+            _ => "Anfrage abgebrochen. Sie können eine neue Frage senden."
+        };
+
+        public static string AnywhereClipboardUnavailable => Current switch
+        {
+            Lang.EL => "Το πρόχειρο δεν είναι διαθέσιμο.",
+            Lang.EN => "Clipboard unavailable.",
+            Lang.FR => "Presse-papiers indisponible.",
+            _ => "Zwischenablage nicht verfügbar."
+        };
+
         public static string AnywhereAppendUnavailable => Current switch
         {
             Lang.EL => "Η προσθήκη δεν είναι διαθέσιμη. Δοκιμάστε ξανά όταν ολοκληρωθεί η κύρια απάντηση.",

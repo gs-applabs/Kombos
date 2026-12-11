@@ -28,6 +28,8 @@ namespace Kombos
 
             AnywhereHintText.Text = L.AnywhereHint;
             AnywhereAddToChatButton.Content = L.AnywhereAddToChat;
+            AnywhereCopyButton.Content = L.CopyAsPlainText;
+            AnywhereStopButton.Content = L.StopButton;
 
             var workArea = SystemParameters.WorkArea;
             Left = workArea.Left + (workArea.Width - Width) / 2;
@@ -66,6 +68,9 @@ namespace Kombos
             AnywhereResultText.Text = L.AnywhereThinking;
             AnywhereHintText.Text = L.AnywhereHint;
             AnywhereAddToChatButton.Visibility = Visibility.Collapsed;
+            AnywhereCopyButton.Visibility = Visibility.Collapsed;
+            AnywhereStopButton.Visibility = Visibility.Visible;
+            AnywhereStopButton.IsEnabled = true;
 
             _hasReply = false;
             _lastPrompt = _lastReply = "";
@@ -80,21 +85,38 @@ namespace Kombos
                 _lastReply = reply;
                 AnywhereResultText.Text = reply;
                 AnywhereAddToChatButton.Visibility = Visibility.Visible;
+                AnywhereCopyButton.Visibility = Visibility.Visible;
             }
             catch (OperationCanceledException) when (_closed || request.IsCancellationRequested) { }
             catch (Exception)
             {
-                if (!_closed) AnywhereResultText.Text = L.SomethingWentWrong("");
+                if (!_closed && !request.IsCancellationRequested) AnywhereResultText.Text = L.SomethingWentWrong("");
             }
             finally
             {
                 _cts = null;
                 if (!_closed)
                 {
+                    AnywhereStopButton.Visibility = Visibility.Collapsed;
+                    if (request.IsCancellationRequested) AnywhereResultText.Text = L.AnywhereCancelled;
                     AnywhereInputBox.IsEnabled = true;
                     AnywhereInputBox.Focus();
                 }
             }
+        }
+
+        private void AnywhereStopButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_closed || _cts == null) return;
+            AnywhereStopButton.IsEnabled = false;
+            _cts.Cancel();
+        }
+
+        private void AnywhereCopyButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_closed || !_hasReply || string.IsNullOrEmpty(_lastReply)) return;
+            try { Clipboard.SetText(_lastReply); AnywhereHintText.Text = L.CopiedLabel; }
+            catch (System.Runtime.InteropServices.ExternalException) { AnywhereHintText.Text = L.AnywhereClipboardUnavailable; }
         }
 
         private void AnywhereAddToChatButton_Click(object sender, RoutedEventArgs e)
