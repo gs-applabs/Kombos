@@ -750,6 +750,14 @@ namespace Kombos.Localization
             _ => "➕ Zur Unterhaltung hinzufügen"
         };
 
+        public static string AnywhereAppendUnavailable => Current switch
+        {
+            Lang.EL => "Η προσθήκη δεν είναι διαθέσιμη. Δοκιμάστε ξανά όταν ολοκληρωθεί η κύρια απάντηση.",
+            Lang.EN => "Cannot add now. Try again after the main conversation finishes responding.",
+            Lang.FR => "Ajout indisponible. Réessayez après la réponse de la conversation principale.",
+            _ => "Hinzufügen nicht möglich. Versuchen Sie es nach der Antwort im Hauptchat erneut."
+        };
+
         /// <summary>"Artifact live preview" (v4.5.0) - βλ. ArtifactPreviewWindow.</summary>
         public static string ArtifactPreviewButton => Current switch
         {

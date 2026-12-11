@@ -18,6 +18,15 @@ namespace Kombos.Tests
         [InlineData(null, false)]
         public void OnlyHttpAndHttpsLinksAreOpened(string? url, bool expected) => Assert.Equal(expected, UrlSafety.IsSafeWebUrl(url));
 
+        [Theory]
+        [InlineData(false, false, "question", "answer", true)]
+        [InlineData(true, false, "question", "answer", false)]
+        [InlineData(false, true, "question", "answer", false)]
+        [InlineData(false, false, "", "answer", false)]
+        [InlineData(false, false, "question", " ", false)]
+        public void AnywhereAppendRejectsBusyClosingOrEmptyTurns(bool sending, bool exiting, string prompt, string reply, bool expected) =>
+            Assert.Equal(expected, MainWindow.CanAppendQuickAsk(sending, exiting, prompt, reply));
+
         [Fact]
         public void ZipBombLimitsAreEnforced()
         {

@@ -377,6 +377,8 @@ namespace Kombos
             FlushConversationSave(wait: _reallyExiting);
             if (_reallyExiting)
             {
+                // Close the standalone quick bar before tearing down its agent and shell owner.
+                _anywhereBar?.Close();
                 _trayIcon?.Dispose();
                 UnregisterGlobalHotkey();
                 Microsoft.Win32.SystemEvents.UserPreferenceChanged -= SystemEvents_UserPreferenceChanged;
@@ -498,6 +500,7 @@ namespace Kombos
         /// - αν είναι ήδη ανοιχτό, απλά το φέρνει μπροστά αντί να ανοίξει δεύτερο.</summary>
         private void OpenAnywhereBar()
         {
+            if (_reallyExiting) return;
             if (_anywhereBar != null) { _anywhereBar.Activate(); return; }
             _anywhereBar = new AnywhereBarWindow(this);
             _anywhereBar.Closed += (s, e) => _anywhereBar = null;
@@ -4080,8 +4083,14 @@ namespace Kombos
 
         /// <summary>Καταγράφει ένα Kombos Anywhere Q&amp;A σαν πραγματικά turns στην ΤΡΕΧΟΥΣΑ κύρια συζήτηση -
         /// το κουμπί "Προσθήκη στη συζήτηση" στο mini bar.</summary>
-        internal void AppendQuickAskToConversation(string prompt, string reply)
+        internal static bool CanAppendQuickAsk(bool sending, bool exiting, string prompt, string reply) =>
+            !sending && !exiting && !string.IsNullOrWhiteSpace(prompt) && !string.IsNullOrWhiteSpace(reply);
+
+        internal bool TryAppendQuickAskToConversation(string prompt, string reply)
         {
+            // The UI thread owns both history and the in-flight conversation.
+            // Never insert another turn between a pending user and assistant turn.
+            if (!CanAppendQuickAsk(_sending, _reallyExiting, prompt, reply)) return false;
             var userTurn = new ChatTurn { Role = "user", Content = prompt };
             AddChatBubble(true, prompt, historyTurn: userTurn);
             _history.Add(userTurn);
@@ -4089,6 +4098,7 @@ namespace Kombos
             AddChatBubble(false, reply, historyTurn: assistantTurn, showRegenerate: false);
             _history.Add(assistantTurn);
             SaveCurrentConversation();
+            return true;
         }
 
         // Πάνω από αυτό το πλήθος turns, τα παλαιότερα (πέρα από τα τελευταία TrimKeepRecentTurns) στέλνονται

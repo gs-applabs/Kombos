@@ -64,6 +64,7 @@ namespace Kombos
             AnywhereInputBox.IsEnabled = false;
             AnywhereResultBorder.Visibility = Visibility.Visible;
             AnywhereResultText.Text = L.AnywhereThinking;
+            AnywhereHintText.Text = L.AnywhereHint;
             AnywhereAddToChatButton.Visibility = Visibility.Collapsed;
 
             _hasReply = false;
@@ -99,8 +100,13 @@ namespace Kombos
         private void AnywhereAddToChatButton_Click(object sender, RoutedEventArgs e)
         {
             if (_closed || !_hasReply) return;
+            if (!_owner.TryAppendQuickAskToConversation(_lastPrompt, _lastReply))
+            {
+                // Keep the result available so the user can retry after the main response.
+                AnywhereHintText.Text = L.AnywhereAppendUnavailable;
+                return;
+            }
             _hasReply = false;
-            _owner.AppendQuickAskToConversation(_lastPrompt, _lastReply);
             Close();
             _owner.ShowAndActivate();
         }
