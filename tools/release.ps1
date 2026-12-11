@@ -23,20 +23,7 @@ if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)" }
 # Verify the actual payload, not just the input assembly used by MSBuild.
 $pin = Get-Content (Join-Path $root 'libs/Opsis.UI.Wpf.manifest.json') -Raw | ConvertFrom-Json
 $wpf = Join-Path $publish 'Opsis.UI.Wpf.dll'
-if ($pin.sha256 -notmatch '^[a-fA-F0-9]{64}
-
-$out = Join-Path $root 'installer\output'
-if (Test-Path $out) { Remove-Item $out -Recurse -Force }
-& $Iscc (Join-Path $root 'installer\Kombos.iss')
-if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
-
-$setup = Get-ChildItem $out -Filter 'KombosSetup-*.exe' | Select-Object -First 1
-if (-not $setup) { throw 'the setup was not produced' }
-$hash = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-"$hash  $($setup.Name)" | Set-Content "$($setup.FullName).sha256" -Encoding ascii
-"Setup: $($setup.FullName)"
-"SHA-256: $hash"
- -or -not (Test-Path -LiteralPath $wpf -PathType Leaf)) { throw 'Missing or invalid WPF payload pin' }
+if ($pin.sha256 -notmatch '^[a-fA-F0-9]{64}$' -or -not (Test-Path -LiteralPath $wpf -PathType Leaf)) { throw 'Missing or invalid WPF payload pin' }
 if ((Get-FileHash -LiteralPath $wpf -Algorithm SHA256).Hash -ne $pin.sha256) { throw 'Published WPF payload differs from canonical pin' }
 $identity = [System.Reflection.AssemblyName]::GetAssemblyName($wpf)
 if ($identity.Name -ne $pin.assemblyName -or $identity.Version.ToString() -ne $pin.assemblyVersion) { throw 'Published WPF assembly identity differs from pin' }

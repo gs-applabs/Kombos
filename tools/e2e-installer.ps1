@@ -164,78 +164,7 @@ Check (Test-Path (Join-Path $MachineDir 'Kombos.exe')) 'the program is in Progra
 if ($ExpectedExeSha256) { Check ((Get-FileHash (Join-Path $MachineDir 'Kombos.exe') -Algorithm SHA256).Hash -eq $ExpectedExeSha256) 'installed executable matches exact candidate bytes' }
 $wpfPin = Get-Content (Join-Path $PSScriptRoot '../libs/Opsis.UI.Wpf.manifest.json') -Raw | ConvertFrom-Json
 $installedWpf = Join-Path $MachineDir 'Opsis.UI.Wpf.dll'
-Check ($wpfPin.sha256 -match '^[a-fA-F0-9]{64}
-if ($version) { Check (((Get-Item (Join-Path $MachineDir 'Kombos.exe')).VersionInfo.ProductVersion) -like "$version*") "the installed program is version $version" }
-Check (Reg-Key 'HKLM' $UninstallKey) 'the machine-wide uninstall entry exists (HKLM)'
-Check (-not (Reg-Key 'HKCU' $UninstallKey)) 'no per-user uninstall entry is left (HKCU)'
-Check (-not (Test-Path $UserDir)) 'the old per-user folder is gone'
-Check (@(Programs-Copies).Count -eq 1) "exactly one copy of Kombos.exe is installed (found $(@(Programs-Copies).Count))"
-Check ($null -eq (Reg-Value 'HKLM' $RunKey 'Kombos')) 'no machine-wide start-up value (HKLM Run)'
-$stray = @(Get-Process Kombos -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path -like "$UserDir*" })
-Check ($stray.Count -eq 0) 'no program of the old per-user folder is still running'
-$menu = Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\$GreekName"
-Check ((Test-Path $menu) -and @(Get-ChildItem $menu -Filter '*.lnk' -ErrorAction SilentlyContinue).Count -ge 1) 'the all-users Start menu shortcut exists'
-Check (-not (Test-Path (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\$GreekName"))) 'no per-user Start menu folder is left'
-Check (-not (Test-Path (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Startup\$GreekName.lnk"))) 'no old Startup shortcut is left'
-if ($Scenario -ne 'fresh') {
-    $config = Get-Content (Join-Path $SettingsDir 'settings.json') -Raw -ErrorAction SilentlyContinue
-    Check ($config -like '*"Language":"DE"*') 'the settings (language) survived the upgrade'
-}
-$runValue = Reg-Value 'HKCU' $RunKey 'Kombos'
-if ($LateStartup) {
-    Check ($null -eq $runValue) 'no startup value when install task is unselected'
-} elseif ($Scenario -eq 'fresh' -or $Scenario -eq 'from-per-user') {
-    Check ($runValue -and $runValue -like '*Program Files*') "the wish 'start with Windows' ends as a Run value pointing into Program Files ($runValue)"
-}
-
-# ---- 3. start it ------------------------------------------------------------------------------------------------------------------------
-$exe = Join-Path $MachineDir 'Kombos.exe'
-$env:KOMBOS_DATA_DIR = Join-Path $Out 'smoke-data'        # isolated data: the smoke start never writes into the settings checked above
-$smoke = Start-Process -FilePath $exe -PassThru
-Remove-Item Env:\KOMBOS_DATA_DIR -ErrorAction SilentlyContinue
-# a slow runner needs longer than a fixed pause: poll for the window (at most 90 s), then keep the program running a little longer
-for ($i = 0; $i -lt 90 -and -not $smoke.HasExited; $i++) { $smoke.Refresh(); if ($smoke.MainWindowHandle -ne 0) { break }; Start-Sleep -Seconds 1 }
-Start-Sleep -Seconds 5
-Check (-not $smoke.HasExited) 'the program starts and keeps running'
-$smoke.Refresh()
-Check ($smoke.MainWindowHandle -ne 0) 'the main window is shown'
-Check ($smoke.Responding) 'the window is responding'
-Screenshot 'running.png'
-Stop-Process -Id $smoke.Id -Force -ErrorAction SilentlyContinue
-Start-Sleep -Seconds 2
-
-# ---- 4. uninstall -----------------------------------------------------------------------------------------------------------------------
-if ($LateStartup) {
-    # Simulate the app enabling Start with Windows after installation, not an installer-selected task.
-    # Clean Windows images may not have a Run key yet; mirror the app creating it.
-    New-Item -Path "HKCU:\$RunKey" -Force | Out-Null
-    New-ItemProperty -Path "HKCU:\$RunKey" -Name 'Kombos' -Value ('"' + $exe + '"') -PropertyType String -Force | Out-Null
-    Check ((Reg-Value 'HKCU' $RunKey 'Kombos') -eq ('"' + $exe + '"')) 'late startup entry exists before uninstall'
-}
-$uninstaller = Join-Path $MachineDir 'unins000.exe'
-Check (Test-Path $uninstaller) 'the uninstaller is there'
-$code = Run-Setup $uninstaller @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') 'uninstall.log'
-Check ($code -eq 0) "uninstaller exit code $code"
-# the uninstaller hands over to a helper and returns early: wait until the whole folder (unins000.* included) is gone, at most 90 s
-for ($i = 0; $i -lt 90 -and (Test-Path $MachineDir); $i++) { Start-Sleep -Seconds 1 }
-Start-Sleep -Seconds 3                                                                                      # the helper's last registry clean-up
-Check (-not (Test-Path (Join-Path $MachineDir 'Kombos.exe'))) 'the program file is gone'
-$left = if (Test-Path $MachineDir) { @(Get-ChildItem $MachineDir -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName.Substring($MachineDir.Length) }) } else { @() }
-Check ($left.Count -eq 0) "no files are left in the Program Files folder$(if ($left.Count) { ' (left: ' + (($left | Select-Object -First 8) -join ', ') + ')' })"
-Check (-not (Reg-Key 'HKLM' $UninstallKey)) 'the uninstall entry is gone (HKLM)'
-Check (-not (Test-Path $menu)) 'the Start menu folder is gone'
-Check ($null -eq (Reg-Value 'HKLM' $RunKey 'Kombos') -and $null -eq (Reg-Value 'HKCU' $RunKey 'Kombos')) 'no start-up value is left (HKLM / HKCU Run)'
-Check (@(Programs-Copies).Count -eq 0) 'no Kombos.exe is left anywhere in the program folders'
-if ($Scenario -ne 'fresh') { Check (Test-Path $SettingsDir) 'the settings in %AppData% are kept by a silent uninstall (by design)' }
-
-# ---- limits -----------------------------------------------------------------------------------------------------------------------------
-Note 'the UAC prompt (the runner is an administrator without prompts), SmartScreen, several monitors and per-monitor DPI cannot be tested on a runner'
-$report.Add('')
-$report.Add("**Result: $(if ($failures -eq 0) { 'all checks passed' } else { "$failures check(s) FAILED" })**")
-$report | Set-Content (Join-Path $Out 'report.md')
-if ($env:GITHUB_STEP_SUMMARY) { $report | Add-Content $env:GITHUB_STEP_SUMMARY }
-if ($failures -gt 0) { exit 1 }
-) 'canonical WPF manifest contains valid digest'
+Check ($wpfPin.sha256 -match '^[a-fA-F0-9]{64}$') 'canonical WPF manifest contains valid digest'
 Check (Test-Path -LiteralPath $installedWpf -PathType Leaf) 'installed WPF assembly exists'
 Check ((Get-FileHash -LiteralPath $installedWpf -Algorithm SHA256).Hash -eq $wpfPin.sha256) 'installed WPF assembly matches canonical pin'
 $wpfIdentity = [System.Reflection.AssemblyName]::GetAssemblyName($installedWpf)
