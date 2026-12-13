@@ -28,6 +28,15 @@ namespace Kombos.Tests
             Assert.Equal(expected, MainWindow.CanAppendQuickAsk(sending, exiting, prompt, reply));
 
         [Theory]
+        [InlineData(false,false,"question",true)]
+        [InlineData(false,true,"question",false)]
+        [InlineData(true,false,"question",false)]
+        [InlineData(false,false,"   ",false)]
+        [InlineData(false,false,null,false)]
+        public void AnywhereSubmitRequiresLiveIdleNonemptyPrompt(bool closed,bool busy,string? prompt,bool expected) =>
+            Assert.Equal(expected,AnywhereBarWindow.CanSubmitQuickAsk(closed,busy,prompt));
+
+        [Theory]
         [InlineData(false,false,true,true)]
         [InlineData(true,false,true,false)]
         [InlineData(false,true,true,false)]

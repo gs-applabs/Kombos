@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 
@@ -30,6 +31,9 @@ namespace Kombos
             AnywhereAddToChatButton.Content = L.AnywhereAddToChat;
             AnywhereCopyButton.Content = L.CopyAsPlainText;
             AnywhereStopButton.Content = L.StopButton;
+            AnywhereSendButton.Content = L.SendButton;
+            AnywhereInputBox.TextChanged += (_, _) => UpdateSubmitState();
+            UpdateSubmitState();
 
             var workArea = SystemParameters.WorkArea;
             Left = workArea.Left + (workArea.Width - Width) / 2;
@@ -56,14 +60,27 @@ namespace Kombos
             if (e.Key == Key.Escape) Close();
         }
 
+        public static bool CanSubmitQuickAsk(bool closed, bool busy, string? prompt) =>
+            !closed && !busy && !string.IsNullOrWhiteSpace(prompt);
+
+        private void UpdateSubmitState() =>
+            AnywhereSendButton.IsEnabled = CanSubmitQuickAsk(_closed, _cts != null, AnywhereInputBox.Text);
+
         private async void AnywhereInputBox_KeyDown(object sender, KeyEventArgs e)
         {
-            if (e.Key != Key.Enter || _closed || _cts != null) return;
-            var prompt = AnywhereInputBox.Text.Trim();
-            if (string.IsNullOrEmpty(prompt)) return;
-
+            if (e.Key != Key.Enter) return;
             e.Handled = true;
+            await SubmitAsync();
+        }
+
+        private async void AnywhereSendButton_Click(object sender, RoutedEventArgs e) => await SubmitAsync();
+
+        private async Task SubmitAsync()
+        {
+            if (!CanSubmitQuickAsk(_closed, _cts != null, AnywhereInputBox.Text)) return;
+            var prompt = AnywhereInputBox.Text.Trim();
             AnywhereInputBox.IsEnabled = false;
+            AnywhereSendButton.IsEnabled = false;
             AnywhereResultBorder.Visibility = Visibility.Visible;
             AnywhereResultText.Text = L.AnywhereThinking;
             AnywhereHintText.Text = L.AnywhereHint;
@@ -100,6 +117,7 @@ namespace Kombos
                     AnywhereStopButton.Visibility = Visibility.Collapsed;
                     if (request.IsCancellationRequested) AnywhereResultText.Text = L.AnywhereCancelled;
                     AnywhereInputBox.IsEnabled = true;
+                    UpdateSubmitState();
                     AnywhereInputBox.Focus();
                 }
             }
