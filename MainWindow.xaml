@@ -260,21 +260,23 @@
 
                 <!-- Chat panel -->
                 <Border x:Name="ChatPanelBorder" Grid.Row="1" Margin="24,0,24,10" Background="{DynamicResource PanelBrush}"
-                        BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="5"
+                        BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="14"
                         AllowDrop="True" Drop="ChatPanelBorder_Drop" DragOver="ChatPanelBorder_DragOver">
                     <Grid Margin="14">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="*"/>
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
-                        <ScrollViewer x:Name="ChatScroll" Grid.Row="0" VerticalScrollBarVisibility="Auto"
+                        <ScrollViewer x:Name="ChatScroll" Padding="6,4,8,10" HorizontalScrollBarVisibility="Disabled" Grid.Row="0" VerticalScrollBarVisibility="Auto"
                                       ScrollChanged="ChatScroll_ScrollChanged">
                             <StackPanel x:Name="ChatLogPanel"/>
                         </ScrollViewer>
-                        <Button x:Name="ScrollToBottomButton" Grid.Row="0" Content="&#8595;" Width="34" Height="34"
+                        <Button x:Name="ScrollToBottomButton" Grid.Row="0" Width="40" Height="40" AutomationProperties.Name="Μετάβαση στο τελευταίο μήνυμα" ToolTip="Μετάβαση στο τελευταίο μήνυμα"
                                 FontSize="14" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,10,10"
                                 Background="{DynamicResource ClaudeBrush}" Foreground="White" BorderThickness="0"
-                                Cursor="Hand" Visibility="Collapsed" Click="ScrollToBottomButton_Click"/>
+                                Cursor="Hand" Visibility="Collapsed" Click="ScrollToBottomButton_Click" Padding="0">
+                            <Path Data="M2,8 L10,16 L18,8 M10,1 V16 M2,20 H18" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeLineJoin="Round" IsHitTestVisible="False"/>
+                        </Button>
                         <Grid Grid.Row="1" Margin="0,10,0,0">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
@@ -370,14 +372,14 @@
                                     <Path x:Name="MicIcon" Data="{StaticResource IconMic}" Stroke="{DynamicResource InkBrush}" StrokeThickness="1.4"
                                           StrokeLineJoin="Round" Fill="Transparent" Width="16" Height="16" Stretch="Uniform"/>
                                 </Button>
-                                <TextBox x:Name="ChatInputBox" Grid.Column="7" Padding="10,8" FontSize="15" VerticalContentAlignment="Top"
+                                <TextBox x:Name="ChatInputBox" AutomationProperties.Name="Μήνυμα" Grid.Column="7" Padding="10,8" FontSize="15" VerticalContentAlignment="Top"
                                          Background="{DynamicResource PaperBrush}" Foreground="{DynamicResource InkBrush}"
                                          BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
                                          AcceptsReturn="True" TextWrapping="Wrap" MinHeight="40" MaxHeight="156"
                                          VerticalScrollBarVisibility="Auto"
                                          KeyDown="ChatInputBox_KeyDown"/>
                                 <Button x:Name="SendButton" Grid.Column="8" Content="Αποστολή" Margin="8,0,0,0"
-                                        Padding="16,0" Height="36" VerticalAlignment="Top" Background="{DynamicResource ClaudeBrush}" Foreground="White"
+                                        Padding="16,0" MinHeight="40" VerticalAlignment="Top" Background="{DynamicResource ClaudeBrush}" Foreground="White"
                                         BorderThickness="0" Click="SendButton_Click" Cursor="Hand"/>
                             </Grid>
                         </Grid>
