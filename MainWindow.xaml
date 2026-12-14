@@ -370,10 +370,10 @@
                                     <Path x:Name="MicIcon" Data="{StaticResource IconMic}" Stroke="{DynamicResource InkBrush}" StrokeThickness="1.4"
                                           StrokeLineJoin="Round" Fill="Transparent" Width="16" Height="16" Stretch="Uniform"/>
                                 </Button>
-                                <TextBox x:Name="ChatInputBox" Grid.Column="7" Padding="8" VerticalContentAlignment="Top"
+                                <TextBox x:Name="ChatInputBox" Grid.Column="7" Padding="10,8" FontSize="15" VerticalContentAlignment="Top"
                                          Background="{DynamicResource PaperBrush}" Foreground="{DynamicResource InkBrush}"
                                          BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
-                                         AcceptsReturn="True" TextWrapping="Wrap" MinHeight="36" MaxHeight="120"
+                                         AcceptsReturn="True" TextWrapping="Wrap" MinHeight="40" MaxHeight="156"
                                          VerticalScrollBarVisibility="Auto"
                                          KeyDown="ChatInputBox_KeyDown"/>
                                 <Button x:Name="SendButton" Grid.Column="8" Content="Αποστολή" Margin="8,0,0,0"
@@ -556,9 +556,9 @@
                         </ScrollViewer>
                         <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Margin="0,0,0,10"/>
 
-                        <TextBlock x:Name="HistoryTitleText" FontWeight="Bold" FontSize="12" Margin="4,0,4,8"
+                        <TextBlock x:Name="HistoryTitleText" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap" Margin="4,0,4,8"
                                    Foreground="{DynamicResource InkBrush}"/>
-                        <TextBox x:Name="HistorySearchBox" Margin="0,0,0,8" Padding="5"
+                        <TextBox x:Name="HistorySearchBox" AutomationProperties.LabeledBy="{Binding ElementName=HistoryTitleText}" Margin="0,0,0,10" Padding="8,6" MinHeight="36" VerticalContentAlignment="Center"
                                  Background="{DynamicResource PaperBrush}" Foreground="{DynamicResource InkBrush}"
                                  BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
                                  TextChanged="HistorySearchBox_TextChanged"/>
