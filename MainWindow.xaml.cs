@@ -336,6 +336,7 @@ namespace Kombos
                 NewChatButton_Click(this, new RoutedEventArgs());
             });
             _trayIcon.AccountsRequested += () => Dispatcher.Invoke(OpenAccountsWindow);
+            _trayIcon.SetAnywhereItem(L.TrayAnywhere, () => Dispatcher.Invoke(OpenAnywhereBar));
             _trayIcon.SetExtraItems(SuiteStrings.WelcomeGuide, SuiteStrings.SuiteTitle,
                 () => Dispatcher.Invoke(() => { ShowAndActivate(); ShowOnboarding(isReplay: true); }),
                 () => Dispatcher.Invoke(() => { ShowAndActivate(); ShowSuite(); }));
@@ -477,6 +478,7 @@ namespace Kombos
 
         private void RegisterGlobalHotkey()
         {
+            if (_hwndSource != null || _reallyExiting) return;
             var handle = new WindowInteropHelper(this).Handle;
             _hwndSource = HwndSource.FromHwnd(handle);
             _hwndSource?.AddHook(HwndHook);
@@ -495,6 +497,7 @@ namespace Kombos
             if (_anywhereHotkeyRegistered) UnregisterHotKey(_hwndSource.Handle, AnywhereHotkeyId);
             _hwndSource.RemoveHook(HwndHook);
             _hwndSource = null;
+            _hotkeyRegistered = _anywhereHotkeyRegistered = false;
         }
 
         /// <summary>Kombos Anywhere (v4.5.0) - μικρό, πάντα-από-πάνω quick-capture bar, ανοίγει από ΟΠΟΥΔΗΠΟΤΕ
@@ -502,7 +505,7 @@ namespace Kombos
         /// - αν είναι ήδη ανοιχτό, απλά το φέρνει μπροστά αντί να ανοίξει δεύτερο.</summary>
         private void OpenAnywhereBar()
         {
-            if (_reallyExiting) return;
+            if (_reallyExiting || Dispatcher.HasShutdownStarted) return;
             if (_anywhereBar != null) { _anywhereBar.Activate(); return; }
             _anywhereBar = new AnywhereBarWindow(this);
             _anywhereBar.Closed += (s, e) => _anywhereBar = null;
@@ -1273,6 +1276,7 @@ namespace Kombos
             _settingsWindow?.ApplyTexts();
             _appearanceWindow?.ApplyTexts();
             _trayIcon?.ApplyTexts(L.WindowTitle, L.TrayOpen, L.TrayNewChat, L.TrayAccounts, L.TrayExit);
+            _trayIcon?.SetAnywhereText(L.TrayAnywhere);
             _trayIcon?.SetExtraTexts(SuiteStrings.WelcomeGuide, SuiteStrings.SuiteTitle);
             ScrollToBottomButton.ToolTip = L.ScrollToBottomTooltip;
             ToolSearchBox.ToolTip = L.ToolSearchPlaceholder;

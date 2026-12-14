@@ -111,31 +111,43 @@ namespace Kombos.Services
             return new AppSettings();
         }
 
+        private static readonly object SaveLock = new();
+
         public static void Save(AppSettings settings)
         {
-            try
+            try { SaveTo(FilePath, settings); }
+            catch { /* preserve previous complete settings on write failure */ }
+        }
+
+        // Serialize an independent copy. Never replace the caller's live keys,
+        // even temporarily: a DPAPI or disk failure must not corrupt runtime state.
+        internal static void SaveTo(string filePath, AppSettings settings)
+        {
+            lock (SaveLock)
             {
+                var snapshot = JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(settings))
+                    ?? throw new InvalidDataException("Invalid settings snapshot.");
                 var encryptedKeys = new Dictionary<string, string>();
-                foreach (var kv in settings.ApiKeys)
+                foreach (var kv in snapshot.ApiKeys)
                     if (!string.IsNullOrEmpty(kv.Value)) encryptedKeys[kv.Key] = DpapiProtector.Protect(kv.Value);
-                var plainKeys = settings.ApiKeys;
-                settings.ApiKeys = encryptedKeys;
-
                 var encryptedPasswords = new Dictionary<string, string>();
-                foreach (var kv in settings.AgentPasswords)
+                foreach (var kv in snapshot.AgentPasswords)
                     if (!string.IsNullOrEmpty(kv.Value)) encryptedPasswords[kv.Key] = DpapiProtector.Protect(kv.Value);
-                var plainPasswords = settings.AgentPasswords;
-                settings.AgentPasswords = encryptedPasswords;
-
-                var dir = Path.GetDirectoryName(FilePath)!;
+                snapshot.ApiKeys = encryptedKeys;
+                snapshot.AgentPasswords = encryptedPasswords;
+                // Same-volume atomic replace; no plaintext is ever written.
+                // Do not preserve an old plaintext settings file as a backup.
+                var dir = Path.GetDirectoryName(filePath)!;
                 Directory.CreateDirectory(dir);
-                var json = JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true });
-                File.WriteAllText(FilePath, json);
-
-                settings.ApiKeys = plainKeys; // δεν αγγίζουμε το αντικείμενο του καλούντος μόνιμα
-                settings.AgentPasswords = plainPasswords;
+                var tmp = filePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try
+                {
+                    File.WriteAllText(tmp, JsonSerializer.Serialize(snapshot, new JsonSerializerOptions { WriteIndented = true }));
+                    if (File.Exists(filePath)) File.Replace(tmp, filePath, null, ignoreMetadataErrors: true);
+                    else File.Move(tmp, filePath);
+                }
+                finally { if (File.Exists(tmp)) File.Delete(tmp); }
             }
-            catch { /* best-effort - not critical if it fails */ }
         }
     }
 }

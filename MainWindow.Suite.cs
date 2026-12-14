@@ -543,7 +543,7 @@ namespace Kombos
             if (!_hotkeyRegistered) failed.Add("Ctrl+Alt+K");
             if (!_anywhereHotkeyRegistered) failed.Add("Ctrl+Alt+Space");
             if (failed.Count == 0) return;
-            _trayIcon?.ShowNotification("Κόμβος", SuiteStrings.HotkeyBusy(string.Join(", ", failed)));
+            _trayIcon?.ShowNotification("Κόμβος", SuiteStrings.HotkeyBusy(string.Join(", ", failed)) + "\n" + L.TrayAnywhereFallback, () => Dispatcher.Invoke(() => { if (!_reallyExiting) OpenAnywhereBar(); }));
             TaskLabel.ToolTip = SuiteStrings.HotkeyBusy(string.Join(", ", failed));
         }
 

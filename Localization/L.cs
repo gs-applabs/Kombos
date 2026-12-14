@@ -879,6 +879,22 @@ namespace Kombos.Localization
             _ => "✓ Kopiert"
         };
 
+        public static string TrayAnywhere => Current switch
+        {
+            Lang.EL => "Γρήγορη ερώτηση (Anywhere)",
+            Lang.EN => "Quick ask (Anywhere)",
+            Lang.FR => "Question rapide (Anywhere)",
+            _ => "Schnellfrage (Anywhere)"
+        };
+
+        public static string TrayAnywhereFallback => Current switch
+        {
+            Lang.EL => "Η γρήγορη ερώτηση παραμένει διαθέσιμη από το μενού ειδοποιήσεων.",
+            Lang.EN => "Quick ask remains available from the system tray menu.",
+            Lang.FR => "La question rapide reste disponible dans la zone de notification.",
+            _ => "Die Schnellfrage bleibt über das Infobereichsmenü verfügbar."
+        };
+
         public static string TrayOpen => Current switch
         {
             Lang.EL => "Άνοιγμα Κόμβου",

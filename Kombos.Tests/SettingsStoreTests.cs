@@ -85,5 +85,36 @@ namespace Kombos.Tests
             Assert.Equal("EL", loaded.Language);
             Assert.False(loaded.IsDark);
         }
+        [Fact]
+        public void AtomicSavePreservesCallerSecretsAndExistingFileOnFailure()
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "kombos-settings-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                var file = Path.Combine(dir, "settings.json");
+                var settings = new AppSettings { ApiKeys = new() { ["Claude"]="test-secret" }, AgentPasswords = new() { ["Claude"]="test-password" }, GatewayAccessTokenHash=GatewayServer.HashAccessToken(GatewayServer.CreateAccessToken()) };
+                var keys = settings.ApiKeys;
+                var passwords = settings.AgentPasswords;
+                SettingsStore.SaveTo(file, settings);
+                var prior = File.ReadAllText(file);
+                Assert.DoesNotContain("test-secret", prior);
+                Assert.DoesNotContain("test-password", prior);
+                Assert.Same(keys, settings.ApiKeys);
+                Assert.Same(passwords, settings.AgentPasswords);
+                using (var locked = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    settings.Language = "DE";
+                    Assert.ThrowsAny<IOException>(() => SettingsStore.SaveTo(file, settings));
+                }
+                Assert.Equal(prior, File.ReadAllText(file));
+                Assert.Equal("test-secret", keys["Claude"]);
+                Assert.Equal("test-password", passwords["Claude"]);
+                Assert.Empty(Directory.GetFiles(dir, "*.tmp"));
+                SettingsStore.SaveTo(file, settings);
+                Assert.Contains("\"DE\"", File.ReadAllText(file));
+            }
+            finally { Directory.Delete(dir, true); }
+        }
     }
 }
