@@ -190,10 +190,11 @@ namespace Kombos.Services
             var ct = deadline.Token;
             try
             {
-                if (ctx.Request.Url?.AbsolutePath != "/v1/chat/completions" || ctx.Request.HttpMethod != "POST")
+                var discover = ctx.Request.Url?.AbsolutePath == "/v1/models" && ctx.Request.HttpMethod == "GET";
+                if (!discover && (ctx.Request.Url?.AbsolutePath != "/v1/chat/completions" || ctx.Request.HttpMethod != "POST"))
                 {
                     ctx.Response.StatusCode = 404;
-                    await WriteJsonAsync(ctx, new { error = "Μόνο POST /v1/chat/completions υποστηρίζεται." });
+                    await WriteJsonAsync(ctx, new { error = "Supported endpoints: GET /v1/models, POST /v1/chat/completions." });
                     return;
                 }
 
@@ -201,14 +202,15 @@ namespace Kombos.Services
                 // Browser fetch metadata is another explicit browser signal even
                 // if an intermediary omitted Origin. Native loopback clients are
                 // still allowed; this does not authenticate local processes.
-                if (ctx.Request.Headers["Sec-Fetch-Site"] != null ||
+                if (!string.IsNullOrEmpty(ctx.Request.Headers["Origin"]) ||
+                    ctx.Request.Headers["Sec-Fetch-Site"] != null ||
                     ctx.Request.Headers["Sec-Fetch-Mode"] != null)
                 {
                     ctx.Response.StatusCode = 403;
                     await WriteJsonAsync(ctx,new {error="Browser requests are not allowed."});
                     return;
                 }
-                if (CheckRequestSafety(ctx.Request.Headers["Origin"], ctx.Request.ContentType, ctx.Request.ContentLength64) is { } unsafeRequest)
+                if (!discover && CheckRequestSafety(ctx.Request.Headers["Origin"], ctx.Request.ContentType, ctx.Request.ContentLength64) is { } unsafeRequest)
                 {
                     ctx.Response.StatusCode = unsafeRequest.Status;
                     await WriteJsonAsync(ctx, new { error = unsafeRequest.Error });
@@ -222,6 +224,28 @@ namespace Kombos.Services
                     await WriteJsonAsync(ctx, new { error = "Local gateway authorization required." });
                     return;
                 }
+                if (discover)
+                {
+                    if (ctx.Request.HasEntityBody)
+                    {
+                        ctx.Response.StatusCode = 400;
+                        await WriteJsonAsync(ctx, new { error = "Model discovery does not accept a body." });
+                        return;
+                    }
+                    // Advertise the actual routing contract: one automatic virtual
+                    // model, not provider-specific choices that the gateway cannot honor.
+                    // Discovery must never call providers or expose stored credentials.
+                    ct.ThrowIfCancellationRequested();
+                    var configured = _getPriorityAgents().Count > 0;
+                    ct.ThrowIfCancellationRequested();
+                    var models = new List<object>();
+                    if (configured)
+                        models.Add(new { id = "kombos-auto", @object = "model", created = 0, owned_by = "kombos" });
+                    ctx.Response.Headers["Cache-Control"] = "no-store";
+                    await WriteJsonAsync(ctx, new { @object = "list", data = models });
+                    return;
+                }
+
                 if (ctx.Request.ContentLength64 > MaxBodyBytes)
                 {
                     ctx.Response.StatusCode = 413;
