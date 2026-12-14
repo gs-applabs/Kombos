@@ -85,7 +85,7 @@ namespace Kombos.Tests
                 return configured ? new List<GatewayAgentEntry> { new("Claude", "fixture-secret", null, null) } : new();
             }, _ => {}, (_,_,_,_) => {
                 calls++;
-                return Task.FromResult(new Kombos.Models.ClaudeResult { ReplyText = "ok" });
+                return Task.FromResult(new ClaudeResult { ReplyText = "ok" });
             }, System.TimeSpan.FromSeconds(5), accessTokenHash: GatewayServer.HashAccessToken(token));
             Assert.True(server.TryStart(28453, out _));
             using var http = new HttpClient { Timeout = System.TimeSpan.FromSeconds(10) };
