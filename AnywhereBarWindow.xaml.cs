@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 
@@ -16,6 +17,8 @@ namespace Kombos
     {
         private readonly MainWindow _owner;
         private CancellationTokenSource? _cts;
+        private bool _closed;
+        private bool _hasReply;
         private string _lastPrompt = "";
         private string _lastReply = "";
 
@@ -26,6 +29,11 @@ namespace Kombos
 
             AnywhereHintText.Text = L.AnywhereHint;
             AnywhereAddToChatButton.Content = L.AnywhereAddToChat;
+            AnywhereCopyButton.Content = L.CopyAsPlainText;
+            AnywhereStopButton.Content = L.StopButton;
+            AnywhereSendButton.Content = L.SendButton;
+            AnywhereInputBox.TextChanged += (_, _) => UpdateSubmitState();
+            UpdateSubmitState();
 
             var workArea = SystemParameters.WorkArea;
             Left = workArea.Left + (workArea.Width - Width) / 2;
@@ -34,50 +42,113 @@ namespace Kombos
             Loaded += (s, e) => AnywhereInputBox.Focus();
         }
 
-        private void AnywhereBarWindow_Deactivated(object sender, EventArgs e) => Close();
+        protected override void OnClosed(EventArgs e)
+        {
+            _closed = true;
+            _hasReply = false;
+            try { _cts?.Cancel(); }
+            finally { base.OnClosed(e); }
+        }
+
+        private void AnywhereBarWindow_Deactivated(object sender, EventArgs e)
+        {
+            if (!_closed) Close();
+        }
 
         private void AnywhereBarWindow_KeyDown(object sender, KeyEventArgs e)
         {
             if (e.Key == Key.Escape) Close();
         }
 
+        public static bool CanSubmitQuickAsk(bool closed, bool busy, string? prompt) =>
+            !closed && !busy && !string.IsNullOrWhiteSpace(prompt);
+
+        private void UpdateSubmitState() =>
+            AnywhereSendButton.IsEnabled = CanSubmitQuickAsk(_closed, _cts != null, AnywhereInputBox.Text);
+
         private async void AnywhereInputBox_KeyDown(object sender, KeyEventArgs e)
         {
             if (e.Key != Key.Enter) return;
-            var prompt = AnywhereInputBox.Text.Trim();
-            if (string.IsNullOrEmpty(prompt)) return;
-
             e.Handled = true;
+            await SubmitAsync();
+        }
+
+        private async void AnywhereSendButton_Click(object sender, RoutedEventArgs e) => await SubmitAsync();
+
+        private async Task SubmitAsync()
+        {
+            if (!CanSubmitQuickAsk(_closed, _cts != null, AnywhereInputBox.Text)) return;
+            var prompt = AnywhereInputBox.Text.Trim();
             AnywhereInputBox.IsEnabled = false;
+            AnywhereSendButton.IsEnabled = false;
             AnywhereResultBorder.Visibility = Visibility.Visible;
             AnywhereResultText.Text = L.AnywhereThinking;
+            AnywhereHintText.Text = L.AnywhereHint;
             AnywhereAddToChatButton.Visibility = Visibility.Collapsed;
+            AnywhereCopyButton.Visibility = Visibility.Collapsed;
+            AnywhereStopButton.Visibility = Visibility.Visible;
+            AnywhereStopButton.IsEnabled = true;
 
-            _cts = new CancellationTokenSource();
+            _hasReply = false;
+            _lastPrompt = _lastReply = "";
+            using var request = new CancellationTokenSource();
+            _cts = request;
             try
             {
-                var reply = await _owner.QuickAskAsync(prompt, _cts.Token);
+                var reply = await _owner.QuickAskAsync(prompt, request.Token);
+                if (_closed || request.IsCancellationRequested) return;
+                _hasReply = true;
                 _lastPrompt = prompt;
                 _lastReply = reply;
                 AnywhereResultText.Text = reply;
                 AnywhereAddToChatButton.Visibility = Visibility.Visible;
+                AnywhereCopyButton.Visibility = Visibility.Visible;
             }
-            catch (Exception ex)
+            catch (OperationCanceledException) when (_closed || request.IsCancellationRequested) { }
+            catch (Exception)
             {
-                AnywhereResultText.Text = L.SomethingWentWrong(ex.Message);
+                if (!_closed && !request.IsCancellationRequested) AnywhereResultText.Text = L.SomethingWentWrong("");
             }
             finally
             {
-                AnywhereInputBox.IsEnabled = true;
-                AnywhereInputBox.Focus();
+                _cts = null;
+                if (!_closed)
+                {
+                    AnywhereStopButton.Visibility = Visibility.Collapsed;
+                    if (request.IsCancellationRequested) AnywhereResultText.Text = L.AnywhereCancelled;
+                    AnywhereInputBox.IsEnabled = true;
+                    UpdateSubmitState();
+                    AnywhereInputBox.Focus();
+                }
             }
+        }
+
+        private void AnywhereStopButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_closed || _cts == null) return;
+            AnywhereStopButton.IsEnabled = false;
+            _cts.Cancel();
+        }
+
+        private void AnywhereCopyButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_closed || !_hasReply || string.IsNullOrEmpty(_lastReply)) return;
+            try { Clipboard.SetText(_lastReply); AnywhereHintText.Text = L.CopiedLabel; }
+            catch (System.Runtime.InteropServices.ExternalException) { AnywhereHintText.Text = L.AnywhereClipboardUnavailable; }
         }
 
         private void AnywhereAddToChatButton_Click(object sender, RoutedEventArgs e)
         {
-            _owner.ShowAndActivate();
-            _owner.AppendQuickAskToConversation(_lastPrompt, _lastReply);
+            if (_closed || !_hasReply) return;
+            if (!_owner.TryAppendQuickAskToConversation(_lastPrompt, _lastReply))
+            {
+                // Keep the result available so the user can retry after the main response.
+                AnywhereHintText.Text = L.AnywhereAppendUnavailable;
+                return;
+            }
+            _hasReply = false;
             Close();
+            _owner.ShowAndActivate();
         }
     }
 }

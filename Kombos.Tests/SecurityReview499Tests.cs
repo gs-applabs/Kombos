@@ -18,6 +18,32 @@ namespace Kombos.Tests
         [InlineData(null, false)]
         public void OnlyHttpAndHttpsLinksAreOpened(string? url, bool expected) => Assert.Equal(expected, UrlSafety.IsSafeWebUrl(url));
 
+        [Theory]
+        [InlineData(false, false, "question", "answer", true)]
+        [InlineData(true, false, "question", "answer", false)]
+        [InlineData(false, true, "question", "answer", false)]
+        [InlineData(false, false, "", "answer", false)]
+        [InlineData(false, false, "question", " ", false)]
+        public void AnywhereAppendRejectsBusyClosingOrEmptyTurns(bool sending, bool exiting, string prompt, string reply, bool expected) =>
+            Assert.Equal(expected, MainWindow.CanAppendQuickAsk(sending, exiting, prompt, reply));
+
+        [Theory]
+        [InlineData(false,false,"question",true)]
+        [InlineData(false,true,"question",false)]
+        [InlineData(true,false,"question",false)]
+        [InlineData(false,false,"   ",false)]
+        [InlineData(false,false,null,false)]
+        public void AnywhereSubmitRequiresLiveIdleNonemptyPrompt(bool closed,bool busy,string? prompt,bool expected) =>
+            Assert.Equal(expected,AnywhereBarWindow.CanSubmitQuickAsk(closed,busy,prompt));
+
+        [Theory]
+        [InlineData(false,false,true,true)]
+        [InlineData(true,false,true,false)]
+        [InlineData(false,true,true,false)]
+        [InlineData(false,false,false,false)]
+        public void SuiteDownloadCallbacksRequireLiveCurrentRequest(bool exiting,bool cancelled,bool current,bool expected) =>
+            Assert.Equal(expected,MainWindow.SuiteRequestActive(exiting,cancelled,current));
+
         [Fact]
         public void ZipBombLimitsAreEnforced()
         {

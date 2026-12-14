@@ -20,6 +20,14 @@ $publish = Join-Path $root 'publish'
 if (Test-Path $publish) { Remove-Item $publish -Recurse -Force }
 & dotnet publish (Join-Path $root 'Kombos.csproj') -c Release -r win-x64 --self-contained false -o $publish -m:1 -p:UseSharedCompilation=false -nodeReuse:false
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)" }
+# Verify the actual payload, not just the input assembly used by MSBuild.
+$pin = Get-Content (Join-Path $root 'libs/Opsis.UI.Wpf.manifest.json') -Raw | ConvertFrom-Json
+$wpf = Join-Path $publish 'Opsis.UI.Wpf.dll'
+if ($pin.sha256 -notmatch '^[a-fA-F0-9]{64}$' -or -not (Test-Path -LiteralPath $wpf -PathType Leaf)) { throw 'Missing or invalid WPF payload pin' }
+if ((Get-FileHash -LiteralPath $wpf -Algorithm SHA256).Hash -ne $pin.sha256) { throw 'Published WPF payload differs from canonical pin' }
+$identity = [System.Reflection.AssemblyName]::GetAssemblyName($wpf)
+if ($identity.Name -ne $pin.assemblyName -or $identity.Version.ToString() -ne $pin.assemblyVersion) { throw 'Published WPF assembly identity differs from pin' }
+"Verified published WPF payload: $($pin.sha256)"
 
 $out = Join-Path $root 'installer\output'
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
