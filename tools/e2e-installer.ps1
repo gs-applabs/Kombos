@@ -125,10 +125,14 @@ if ($Scenario -ne 'fresh') {
 
 # the newest published release is machine-wide: start it (isolated data) and keep it RUNNING while the new setup replaces it
 $oldVersion = $null
+$oldExeHash = $null
+$oldSettingsHash = $null
 if ($Scenario -eq 'from-latest') {
     $oldExe = Join-Path $MachineDir 'Kombos.exe'
     if (Test-Path $oldExe) {
         $oldVersion = (Get-Item $oldExe).VersionInfo.ProductVersion
+        $oldExeHash = (Get-FileHash -LiteralPath $oldExe -Algorithm SHA256).Hash
+        $oldSettingsHash = (Get-FileHash -LiteralPath (Join-Path $SettingsDir 'settings.json') -Algorithm SHA256).Hash
         $env:KOMBOS_DATA_DIR = Join-Path $Out 'old-data'
         $oldRunning = Start-Process -FilePath $oldExe -PassThru
         Remove-Item Env:\KOMBOS_DATA_DIR -ErrorAction SilentlyContinue
@@ -226,6 +230,42 @@ Check (-not (Test-Path $menu)) 'the Start menu folder is gone'
 Check ($null -eq (Reg-Value 'HKLM' $RunKey 'Kombos') -and $null -eq (Reg-Value 'HKCU' $RunKey 'Kombos')) 'no start-up value is left (HKLM / HKCU Run)'
 Check (@(Programs-Copies).Count -eq 0) 'no Kombos.exe is left anywhere in the program folders'
 if ($Scenario -ne 'fresh') { Check (Test-Path $SettingsDir) 'the settings in %AppData% are kept by a silent uninstall (by design)' }
+
+# ---- 5. explicit recovery rollback (not an interrupted Inno transaction) ---------------------------------------------------------------
+# Only after all prior candidate checks passed: reinstall the already verified
+# published baseline after removing the candidate, compare actual executable and
+# profile bytes and smoke-start it using a separate disposable data directory.
+if ($Scenario -eq 'from-latest' -and $failures -eq 0) {
+    if (!$oldExeHash -or !$oldSettingsHash) { throw 'Missing baseline recovery identity' }
+    if ((Get-FileHash -LiteralPath $oldSetup.FullName -Algorithm SHA256).Hash -ne $expected) { throw 'Recovery setup changed since verification' }
+    $code = Run-Setup $oldSetup.FullName @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') 'recovery-baseline.log'
+    Check ($code -eq 0) "baseline recovery setup finished (exit code $code)"
+    $restored = Join-Path $MachineDir 'Kombos.exe'
+    Check (Test-Path -LiteralPath $restored -PathType Leaf) 'recovery restored the machine-wide executable'
+    Check ((Get-FileHash -LiteralPath $restored -Algorithm SHA256).Hash -eq $oldExeHash) 'recovery restored exact baseline executable bytes'
+    Check ((Get-Item $restored).VersionInfo.ProductVersion -eq $oldVersion) 'recovery restored exact baseline version'
+    Check ((Get-FileHash -LiteralPath (Join-Path $SettingsDir 'settings.json') -Algorithm SHA256).Hash -eq $oldSettingsHash) 'recovery preserved exact settings bytes'
+    Check (Reg-Key 'HKLM' $UninstallKey) 'recovery restored machine-wide uninstall registration'
+    Check (@(Programs-Copies).Count -eq 1) 'recovery left exactly one executable'
+    $env:KOMBOS_DATA_DIR = Join-Path $Out 'recovery-smoke-data'
+    try { $recovered = Start-Process -FilePath $restored -PassThru }
+    finally { Remove-Item Env:\KOMBOS_DATA_DIR -ErrorAction SilentlyContinue }
+    try {
+        for ($i = 0; $i -lt 90 -and -not $recovered.HasExited; $i++) {
+            $recovered.Refresh(); if ($recovered.MainWindowHandle -ne 0) { break }; Start-Sleep -Seconds 1
+        }
+        Start-Sleep -Seconds 5
+        $recovered.Refresh()
+        Check (-not $recovered.HasExited -and $recovered.MainWindowHandle -ne 0 -and $recovered.Responding) 'recovered baseline starts and responds'
+    } finally { Stop-Process -Id $recovered.Id -Force -ErrorAction SilentlyContinue }
+    $code = Run-Setup (Join-Path $MachineDir 'unins000.exe') @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') 'recovery-uninstall.log'
+    Check ($code -eq 0) "recovered baseline uninstaller exit code $code"
+    for ($i = 0; $i -lt 90 -and (Test-Path $MachineDir); $i++) { Start-Sleep -Seconds 1 }
+    Start-Sleep -Seconds 3
+    Check (@(Programs-Copies).Count -eq 0 -and -not (Reg-Key 'HKLM' $UninstallKey)) 'recovery fixture cleanup completed'
+    Check ((Get-FileHash -LiteralPath (Join-Path $SettingsDir 'settings.json') -Algorithm SHA256).Hash -eq $oldSettingsHash) 'recovery cleanup preserved exact settings bytes'
+    Note 'explicit uninstall/reinstall recovery only; interrupted installer transaction and user backup restore not certified'
+}
 
 # ---- limits -----------------------------------------------------------------------------------------------------------------------------
 Note 'the UAC prompt (the runner is an administrator without prompts), SmartScreen, several monitors and per-monitor DPI cannot be tested on a runner'
