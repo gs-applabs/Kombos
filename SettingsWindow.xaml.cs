@@ -148,6 +148,8 @@ namespace Kombos
             GatewayEnabledCheckBox.Content = L.GatewayEnabledLabel;
             GatewayPortLabelText.Text = L.GatewayPortLabel;
             GatewayLogLabelText.Text = L.GatewayLogLabel;
+            GatewayNewTokenButton.Content = L.GatewayNewToken;
+            GatewayDisableTokenButton.Content = L.GatewayDisableToken;
             RefreshGatewayStatus();
             PluginsFolderHintText.Text = L.PluginsFolderHint;
             OpenPluginsFolderButton.Content = L.OpenPluginsFolderButton;
@@ -231,6 +233,9 @@ namespace Kombos
                 GatewayEndpointText.Text = L.GatewayStopped;
             }
 
+            var secured = !string.IsNullOrEmpty(_owner._gatewayAccessTokenHash);
+            GatewayAuthStatusText.Text = secured ? L.GatewayTokenActive : L.GatewayTokenInactive;
+            GatewayDisableTokenButton.IsEnabled = secured;
             GatewayLogPanel.Children.Clear();
             foreach (var entry in _owner._gatewayLog.Take(10))
             {
@@ -267,6 +272,26 @@ namespace Kombos
             _owner._rememberedFallbackAgent = "";
             _owner.SaveSettings();
             RefreshRememberedFallback();
+        }
+
+        private void GatewayNewTokenButton_Click(object sender, RoutedEventArgs e)
+        {
+            var token = GatewayServer.CreateAccessToken();
+            try { Clipboard.SetText(token); }
+            catch (System.Runtime.InteropServices.ExternalException) { MessageBox.Show(this, L.AnywhereClipboardUnavailable); return; }
+            _owner._gatewayAccessTokenHash = GatewayServer.HashAccessToken(token);
+            _owner.ApplyGatewaySetting();
+            _owner.SaveSettings();
+            RefreshGatewayStatus();
+            MessageBox.Show(this, L.GatewayTokenCopied);
+        }
+        private void GatewayDisableTokenButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (MessageBox.Show(this, L.GatewayTokenInactive, L.GatewayHeader, MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            _owner._gatewayAccessTokenHash = "";
+            _owner.ApplyGatewaySetting();
+            _owner.SaveSettings();
+            RefreshGatewayStatus();
         }
 
         private void GatewayEnabledCheckBox_Changed(object sender, RoutedEventArgs e)

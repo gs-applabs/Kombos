@@ -19,6 +19,7 @@ namespace Kombos.Services
         /// ο χρήστης το ενεργοποιεί ρητά από τις Ρυθμίσεις.</summary>
         public bool GatewayEnabled { get; set; } = false;
         public int GatewayPort { get; set; } = 8420;
+        public string GatewayAccessTokenHash { get; set; } = "";
         /// <summary>Αυτόματη συνέχιση σε άλλο agent όταν το Claude πλησιάζει στο όριό του (v4.6.0) - βλ.
         /// MainWindow.TryAutoContinueOnLimitAsync. Προεπιλογή true κατόπιν ρητού αιτήματος χρήστη.</summary>
         public bool AutoContinueOnClaudeLimit { get; set; } = true;

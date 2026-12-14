@@ -589,6 +589,46 @@ namespace Kombos.Localization
             _ => "Ein lokales Gateway (im Stil von OmniRoute) - andere Tools (VS Code, Cursor, Claude Code usw.) können Anfragen hierher statt direkt an einen Anbieter senden, und Kombos leitet automatisch an einen deiner konfigurierten Agents mit gespeichertem Schlüssel weiter, mit automatischem Fallback, falls der erste fehlschlägt. Lauscht NUR auf diesem Computer (127.0.0.1) - nie im Netzwerk."
         };
 
+        public static string GatewayNewToken => Current switch
+        {
+            Lang.EL => "Νέο κλειδί πρόσβασης (αντιγραφή)",
+            Lang.EN => "New access token (copy)",
+            Lang.FR => "Nouveau jeton (copier)",
+            _ => "Neuer Zugriffstoken (kopieren)"
+        };
+
+        public static string GatewayDisableToken => Current switch
+        {
+            Lang.EL => "Απενεργοποίηση κλειδιού",
+            Lang.EN => "Disable token",
+            Lang.FR => "Désactiver le jeton",
+            _ => "Token deaktivieren"
+        };
+
+        public static string GatewayTokenActive => Current switch
+        {
+            Lang.EL => "Απαιτείται τοπικό κλειδί Bearer.",
+            Lang.EN => "Local Bearer token required.",
+            Lang.FR => "Jeton Bearer local requis.",
+            _ => "Lokaler Bearer-Token erforderlich."
+        };
+
+        public static string GatewayTokenInactive => Current switch
+        {
+            Lang.EL => "Χωρίς κλειδί, κάθε τοπική διεργασία μπορεί να χρησιμοποιήσει την ενεργή πύλη. Συνιστάται κλειδί.",
+            Lang.EN => "Without a token, any local process can use the enabled gateway. A token is recommended.",
+            Lang.FR => "Sans jeton, tout processus local peut utiliser la passerelle active. Jeton recommandé.",
+            _ => "Ohne Token kann jeder lokale Prozess das aktive Gateway nutzen. Token empfohlen."
+        };
+
+        public static string GatewayTokenCopied => Current switch
+        {
+            Lang.EL => "Το νέο κλειδί αντιγράφηκε. Ορίστε το ως API key στον τοπικό πελάτη. Το παλιό κλειδί ακυρώθηκε.",
+            Lang.EN => "New token copied. Set it as the local client's API key. The previous token is revoked.",
+            Lang.FR => "Nouveau jeton copié. Utilisez-le comme clé API du client local. Ancien jeton révoqué.",
+            _ => "Neuer Token kopiert. Als API-Schlüssel im lokalen Client verwenden. Alter Token widerrufen."
+        };
+
         public static string GatewayEnabledLabel => Current switch
         {
             Lang.EL => "Ενεργοποίηση τοπικής πύλης",

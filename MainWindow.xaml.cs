@@ -42,6 +42,7 @@ namespace Kombos
         internal string _updateCheckRepo = "";
         internal bool _gatewayEnabled = false;
         internal int _gatewayPort = 8420;
+        internal string _gatewayAccessTokenHash = "";
         internal GatewayServer? _gatewayServer;
         internal readonly List<GatewayRequestLogEntry> _gatewayLog = new();
         internal string? _gatewayStartError;
@@ -1017,6 +1018,7 @@ namespace Kombos
             _activeProjectPath = settings.ActiveProjectPath ?? "";
             _updateCheckRepo = settings.UpdateCheckRepo ?? "";
             _gatewayEnabled = settings.GatewayEnabled;
+            _gatewayAccessTokenHash = settings.GatewayAccessTokenHash ?? "";
             _gatewayPort = settings.GatewayPort > 0 ? settings.GatewayPort : 8420;
             _autoContinueOnClaudeLimit = settings.AutoContinueOnClaudeLimit;
             _rememberedFallbackAgent = settings.RememberedFallbackAgent ?? "";
@@ -1074,6 +1076,7 @@ namespace Kombos
                 ActiveProjectPath = _activeProjectPath,
                 UpdateCheckRepo = _updateCheckRepo,
                 GatewayEnabled = _gatewayEnabled,
+                GatewayAccessTokenHash = _gatewayAccessTokenHash,
                 GatewayPort = _gatewayPort,
                 AutoContinueOnClaudeLimit = _autoContinueOnClaudeLimit,
                 RememberedFallbackAgent = _rememberedFallbackAgent,
@@ -4651,8 +4654,8 @@ namespace Kombos
         /// _gatewayEnabled. Καλείται στην εκκίνηση και κάθε φορά που ο χρήστης αλλάζει τη ρύθμιση/θύρα.</summary>
         internal void ApplyGatewaySetting()
         {
-            _gatewayServer ??= new GatewayServer(GetGatewayPriorityAgents, OnGatewayRequestLogged);
-            _gatewayServer.Stop();
+            _gatewayServer?.Dispose();
+            _gatewayServer = new GatewayServer(GetGatewayPriorityAgents, OnGatewayRequestLogged, _gatewayAccessTokenHash);
             _gatewayStartError = null;
 
             if (!_gatewayEnabled) return;
@@ -4663,8 +4666,10 @@ namespace Kombos
 
         private void OnGatewayRequestLogged(GatewayRequestLogEntry entry)
         {
-            Dispatcher.Invoke(() =>
+            if (Dispatcher.HasShutdownStarted) return;
+            _ = Dispatcher.InvokeAsync(() =>
             {
+                if (_reallyExiting) return;
                 _gatewayLog.Insert(0, entry);
                 if (_gatewayLog.Count > 50) _gatewayLog.RemoveAt(_gatewayLog.Count - 1);
             });
@@ -4674,11 +4679,18 @@ namespace Kombos
         /// κλειδί), μετά όλοι οι υπόλοιποι με αποθηκευμένο κλειδί, με τη σειρά του καταλόγου - ίδιο πνεύμα με
         /// το automatic-fallback-across-providers του OmniRoute, χωρίς όμως να χρειάζεται δικιά του ρύθμιση:
         /// χρησιμοποιεί ό,τι κλειδιά έχει ήδη βάλει ο χρήστης στο Κόμβος για τη δική του χρήση.</summary>
+        internal static List<string> GatewayProviderOrder(string central, IEnumerable<string> names) =>
+            new[] { central, "Claude" }.Concat(names).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.Ordinal).ToList();
+
         internal List<GatewayAgentEntry> GetGatewayPriorityAgents()
         {
-            var ordered = new List<string> { _centralAgentName };
-            ordered.AddRange(Catalog.Tools.Select(t => t.Name).Where(n => n != _centralAgentName));
-            if (!ordered.Contains("Claude")) ordered.Insert(0, "Claude");
+            if (!Dispatcher.CheckAccess())
+            {
+                if (Dispatcher.HasShutdownStarted) return new List<GatewayAgentEntry>();
+                return Dispatcher.Invoke(() => GetGatewayPriorityAgents());
+            }
+            if (_reallyExiting) return new List<GatewayAgentEntry>();
+            var ordered = GatewayProviderOrder(_centralAgentName, Catalog.Tools.Select(t => t.Name));
 
             var result = new List<GatewayAgentEntry>();
             foreach (var name in ordered)

@@ -256,6 +256,11 @@
                         </Grid>
                         <TextBlock x:Name="GatewayEndpointText" TextWrapping="Wrap" FontSize="10.5" FontFamily="Consolas" Margin="0,0,0,10"
                                    Foreground="{DynamicResource ClaudeBrush}"/>
+                        <TextBlock x:Name="GatewayAuthStatusText" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,6" Foreground="{DynamicResource InkBrush}"/>
+                        <WrapPanel Margin="0,0,0,10">
+                            <Button x:Name="GatewayNewTokenButton" Click="GatewayNewTokenButton_Click" Padding="8,4" Margin="0,0,8,4"/>
+                            <Button x:Name="GatewayDisableTokenButton" Click="GatewayDisableTokenButton_Click" Padding="8,4" Margin="0,0,0,4"/>
+                        </WrapPanel>
                         <TextBlock x:Name="GatewayLogLabelText" FontSize="10.5" FontWeight="Bold" Margin="0,0,0,4"
                                    Foreground="{DynamicResource InkSoftBrush}"/>
                         <StackPanel x:Name="GatewayLogPanel"/>

@@ -271,5 +271,37 @@ namespace Kombos.Tests
             Assert.Contains("native-ok",await allowed.Content.ReadAsStringAsync());
             Assert.Equal(new[]{"first","second"},calls);
         }
+        [Fact]
+        public async Task TokenGateDeniesBeforeProviderAndAllowsAuthorizedFallback()
+        {
+            var token=GatewayServer.CreateAccessToken();
+            var hash=GatewayServer.HashAccessToken(token);
+            var calls=new List<string>();
+            using var server=new GatewayServer(TestAgents,_=>{},(agent,_,_,_)=>{
+                calls.Add(agent.Name);
+                if(agent.Name=="first")throw new InvalidOperationException("synthetic");
+                return Task.FromResult(new ClaudeResult{ReplyText="authorized"});
+            },TimeSpan.FromSeconds(5),accessTokenHash:hash);
+            Assert.True(server.TryStart(28451,out _));
+            const string url="http://127.0.0.1:28451/v1/chat/completions";
+            using var http=new HttpClient {Timeout=TimeSpan.FromSeconds(10)};
+            foreach(var value in new string?[]{null,"Bearer "+GatewayServer.CreateAccessToken(),"Basic "+token})
+            {
+                using var req=new HttpRequestMessage(HttpMethod.Post,url){Content=ValidMessage()};
+                if(value!=null)req.Headers.TryAddWithoutValidation("Authorization",value);
+                using var denied=await http.SendAsync(req);
+                Assert.Equal(HttpStatusCode.Unauthorized,denied.StatusCode);
+                Assert.Empty(calls);
+            }
+            using var good=new HttpRequestMessage(HttpMethod.Post,url){Content=ValidMessage()};
+            good.Headers.TryAddWithoutValidation("Authorization","Bearer "+token);
+            using var allowed=await http.SendAsync(good);
+            Assert.Equal(HttpStatusCode.OK,allowed.StatusCode);
+            Assert.Equal(new[]{"first","second"},calls);
+            Assert.DoesNotContain(token,await allowed.Content.ReadAsStringAsync());
+            Assert.False(GatewayServer.IsAuthorized("invalid",new[]{"Bearer "+token}));
+            Assert.False(GatewayServer.IsAuthorized(hash,new[]{"Bearer "+token,"Bearer "+token}));
+            Assert.Equal(new[]{"ChatGPT","Claude","Other"},MainWindow.GatewayProviderOrder("ChatGPT",new[]{"Claude","ChatGPT","Other"}));
+        }
     }
 }

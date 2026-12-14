@@ -40,6 +40,7 @@ namespace Kombos.Services
         private readonly Func<GatewayAgentEntry,string,List<ChatTurn>,CancellationToken,Task<ClaudeResult>> _send;
         private readonly TimeSpan _requestDeadline;
         private readonly Func<HttpListenerContext,object,Task> _writeSuccess;
+        private readonly string? _accessTokenHash;
         private readonly object _lifecycle = new();
         private HttpListener? _listener;
         private CancellationTokenSource? _cts;
@@ -52,12 +53,12 @@ namespace Kombos.Services
         public bool IsRunning => _listener?.IsListening == true;
         public int Port { get; private set; }
 
-        public GatewayServer(Func<List<GatewayAgentEntry>> getPriorityAgents, Action<GatewayRequestLogEntry> onRequestLogged)
-            : this(getPriorityAgents,onRequestLogged,SendProviderAsync,TimeSpan.FromSeconds(90)) { }
+        public GatewayServer(Func<List<GatewayAgentEntry>> getPriorityAgents, Action<GatewayRequestLogEntry> onRequestLogged, string? accessTokenHash = null)
+            : this(getPriorityAgents,onRequestLogged,SendProviderAsync,TimeSpan.FromSeconds(90), accessTokenHash: accessTokenHash) { }
 
         internal GatewayServer(Func<List<GatewayAgentEntry>> getPriorityAgents, Action<GatewayRequestLogEntry> onRequestLogged,
             Func<GatewayAgentEntry,string,List<ChatTurn>,CancellationToken,Task<ClaudeResult>> send, TimeSpan requestDeadline,
-            Func<HttpListenerContext,object,Task>? writeSuccess = null)
+            Func<HttpListenerContext,object,Task>? writeSuccess = null, string? accessTokenHash = null)
         {
             _getPriorityAgents = getPriorityAgents;
             _onRequestLogged = onRequestLogged;
@@ -65,7 +66,24 @@ namespace Kombos.Services
             if(requestDeadline <= TimeSpan.Zero)throw new ArgumentOutOfRangeException(nameof(requestDeadline));
             _requestDeadline = requestDeadline;
             _writeSuccess = writeSuccess ?? WriteJsonAsync;
+            _accessTokenHash = accessTokenHash;
         }
+        public static string CreateAccessToken() => Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+        public static string HashAccessToken(string token) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+        internal static bool IsAuthorized(string? expectedHash, string[]? headers)
+        {
+            if (string.IsNullOrEmpty(expectedHash)) return true;
+            if (headers == null || headers.Length != 1 ||
+                !System.Net.Http.Headers.AuthenticationHeaderValue.TryParse(headers[0], out var header) ||
+                !string.Equals(header.Scheme, "Bearer", StringComparison.OrdinalIgnoreCase) ||
+                header.Parameter is not { Length: 64 } token) return false;
+            try {
+                var expected = Convert.FromHexString(expectedHash);
+                var actual = Convert.FromHexString(HashAccessToken(token));
+                return expected.Length == 32 && System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(expected, actual);
+            } catch (FormatException) { return false; }
+        }
+
         private static Task<ClaudeResult> SendProviderAsync(GatewayAgentEntry agent,string systemPrompt,List<ChatTurn> history,CancellationToken ct) =>
             agent.BaseUrl == null
                 ? new ClaudeClient { ApiKey = agent.ApiKey }.SendAsync(systemPrompt, history, cancellationToken: ct)
@@ -197,6 +215,13 @@ namespace Kombos.Services
                     return;
                 }
 
+                if (!IsAuthorized(_accessTokenHash, ctx.Request.Headers.GetValues("Authorization")))
+                {
+                    ctx.Response.StatusCode = 401;
+                    ctx.Response.Headers["WWW-Authenticate"] = "Bearer";
+                    await WriteJsonAsync(ctx, new { error = "Local gateway authorization required." });
+                    return;
+                }
                 if (ctx.Request.ContentLength64 > MaxBodyBytes)
                 {
                     ctx.Response.StatusCode = 413;
