@@ -84,6 +84,16 @@ namespace Kombos.Services
             } catch (FormatException) { return false; }
         }
 
+        /// <summary>Host = "127.0.0.1" ή "localhost", προαιρετικά με αριθμητική θύρα.</summary>
+        internal static bool IsLoopbackHost(string? host)
+        {
+            if (string.IsNullOrEmpty(host)) return false;
+            int colon = host.IndexOf(':');
+            if (colon >= 0 && !ushort.TryParse(host.AsSpan(colon + 1), System.Globalization.NumberStyles.None, null, out _)) return false;
+            var name = colon < 0 ? host : host[..colon];
+            return name == "127.0.0.1" || name.Equals("localhost", StringComparison.OrdinalIgnoreCase);
+        }
+
         private static Task<ClaudeResult> SendProviderAsync(GatewayAgentEntry agent,string systemPrompt,List<ChatTurn> history,CancellationToken ct) =>
             agent.BaseUrl == null
                 ? new ClaudeClient { ApiKey = agent.ApiKey }.SendAsync(systemPrompt, history, cancellationToken: ct)
@@ -190,6 +200,14 @@ namespace Kombos.Services
             var ct = deadline.Token;
             try
             {
+                // Πριν από οτιδήποτε άλλο: η πύλη απαντά μόνο στα δικά της loopback ονόματα. Μια σελίδα που
+                // στρέφει το δικό της όνομα στο 127.0.0.1 (DNS rebinding) στέλνει εκείνο το όνομα στο Host.
+                if (!IsLoopbackHost(ctx.Request.UserHostName))
+                {
+                    ctx.Response.StatusCode = 403;
+                    await WriteJsonAsync(ctx, new { error = "Unexpected Host header." });
+                    return;
+                }
                 var discover = ctx.Request.Url?.AbsolutePath == "/v1/models" && ctx.Request.HttpMethod == "GET";
                 if (!discover && (ctx.Request.Url?.AbsolutePath != "/v1/chat/completions" || ctx.Request.HttpMethod != "POST"))
                 {

@@ -6,6 +6,8 @@ languages (Greek, English, French, German) - is always available inside the app 
 
 ## v4.9.10 — Unpublished development candidate
 
+- Windows shutdown or sign-out with Kombos in the tray now runs the normal exit, and exit also waits for a conversation save already running in the background. Not tried with a real sign-out yet.
+- The local gateway answers only when the Host header is `127.0.0.1` or `localhost` (defence against DNS rebinding); token admission and provider fallback are tested from a separate client process.
 - Synchronize application, assembly, installer and in-app history versions for a genuine upgrade from published v4.9.9.
 - Public Unified OPSIS.UI WPF integration remains pinned to the existing verified hash and ABI. No release or tag is created; Windows build and installer E2E evidence for this exact source is required.
 

@@ -1343,11 +1343,20 @@ namespace Kombos
         internal void FlushConversationSave(bool wait)
         {
             _saveDebounce?.Stop();
-            if (!_savePending) return;
-            _savePending = false;
-            var task = ConversationStore.SaveSnapshotAsync(ConversationStore.Serialize(_conversations), _conversationsSyncFolder);
-            if (wait) { try { task.Wait(TimeSpan.FromSeconds(5)); } catch { } }
+            if (_savePending)
+            {
+                _savePending = false;
+                _conversationWrites.Track(ConversationStore.SaveSnapshotAsync(ConversationStore.Serialize(_conversations), _conversationsSyncFolder));
+            }
+            // Περιμένει και εγγραφή που ξεκίνησε νωρίτερα από το debounce, ακόμη κι αν δεν εκκρεμεί νέα.
+            if (wait) _conversationWrites.Wait(TimeSpan.FromSeconds(5));
         }
+
+        private readonly PendingWrites _conversationWrites = new();
+
+        /// <summary>Τερματισμός/αποσύνδεση Windows: το κλείσιμο δεν πρέπει να γίνει απόκρυψη στο tray, ώστε να
+        /// τρέξει η κανονική έξοδος (αποθήκευση συζητήσεων, tray, hotkeys, gateway, χρήση).</summary>
+        internal void PrepareForSessionEnd() => _reallyExiting = true;
         internal void SaveProjects() => ProjectsListStore.Save(_projects, _conversationsSyncFolder);
 
         /// <summary>Αλλάζει τον φάκελο συγχρονισμού συζητήσεων (Ρυθμίσεις → Project) - "συνεργασία ανάμεσα σε
