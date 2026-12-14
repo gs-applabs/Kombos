@@ -15,7 +15,7 @@
 
 #define MyAppName "Κόμβος"
 #define MyAppNameAscii "Kombos"
-#define MyAppVersion "4.9.9"
+#define MyAppVersion "4.9.10"
 #define MyAppPublisher "gs-applabs"
 #define MyAppURL "https://github.com/gs-applabs/Kombos"
 #define MyAppExeName "Kombos.exe"

@@ -4,6 +4,11 @@ All notable changes to Kombos, summarized here for GitHub. The full changelog - 
 languages (Greek, English, French, German) - is always available inside the app itself, via the Help panel's
 "Version history" tab.
 
+## v4.9.10 — Unpublished development candidate
+
+- Synchronize application, assembly, installer and in-app history versions for a genuine upgrade from published v4.9.9.
+- Public Unified OPSIS.UI WPF integration remains pinned to the existing verified hash and ABI. No release or tag is created; Windows build and installer E2E evidence for this exact source is required.
+
 ## v4.9.9 — Migration to .NET 11
 
 **Runtime**: Kombos (and the bundled plugin projects) now target `net11.0-windows` and require the **.NET 11 Desktop Runtime** (framework-dependent installer). Build SDK pinned via `global.json` (11.0.100); CI uses `dotnet-version: 11.0.x`; `System.Speech` 11.0.0; the plugin scaffolder now generates `net11.0-windows` projects. No functional changes.
