@@ -5,6 +5,8 @@
          σε κάθε εναλλαγή θέματος, που θα εξαφάνιζε ένα ξεχωριστό top-level Icons.xaml merge. Έτσι ταξιδεύει
          πάντα μαζί με όποιο θέμα (Light/Dark) είναι ενεργό. -->
     <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/Opsis.UI.Wpf;component/Themes/opsis-ui6-light.xaml"/>
+    <ResourceDictionary Source="/Opsis.UI.Wpf;component/Themes/Controls.xaml"/>
         <ResourceDictionary Source="Icons.xaml"/>
     </ResourceDictionary.MergedDictionaries>
 
