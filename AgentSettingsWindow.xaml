@@ -46,7 +46,7 @@
                 <StackPanel>
                     <TextBlock x:Name="SettingsAgentLabelText" FontSize="11" Margin="0,0,0,4"
                                Foreground="{DynamicResource InkSoftBrush}"/>
-                    <ComboBox x:Name="AgentSelectCombo" Margin="0,0,0,10" SelectionChanged="AgentSelectCombo_SelectionChanged"/>
+                    <ComboBox x:Name="AgentSelectCombo" MinHeight="34" AutomationProperties.LabeledBy="{Binding ElementName=SettingsAgentLabelText}" Margin="0,0,0,10" SelectionChanged="AgentSelectCombo_SelectionChanged"/>
                     <TextBlock x:Name="SettingsKeyLabelText" FontSize="11" Margin="0,0,0,4"
                                Foreground="{DynamicResource InkSoftBrush}"/>
                     <Grid Margin="0,0,0,0">
@@ -54,18 +54,18 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <PasswordBox x:Name="AgentApiKeyBox" Grid.Column="0" Padding="5" PasswordChanged="AgentApiKeyBox_PasswordChanged" LostFocus="AgentApiKeyBox_LostFocus"/>
-                        <Button x:Name="PasteApiKeyButton" Grid.Column="1" Content="📋" Width="30" Margin="4,0,0,0"
+                        <PasswordBox x:Name="AgentApiKeyBox" Grid.Column="0" Padding="7" MinHeight="34" AutomationProperties.LabeledBy="{Binding ElementName=SettingsKeyLabelText}" PasswordChanged="AgentApiKeyBox_PasswordChanged" LostFocus="AgentApiKeyBox_LostFocus"/>
+                        <Button x:Name="PasteApiKeyButton" Grid.Column="1" Width="36" MinHeight="34" Margin="4,0,0,0"
                                 Background="Transparent" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
                                 Foreground="{DynamicResource InkBrush}" Cursor="Hand" Click="PasteApiKeyButton_Click"
-                                ToolTip="Επικόλληση από το πρόχειρο" AutomationProperties.Name="Επικόλληση κλειδιού API"/>
+                                ToolTip="Επικόλληση από το πρόχειρο" AutomationProperties.Name="Επικόλληση κλειδιού API"><Path Data="M8,4 H5 V22 H19 V4 H16 M8,3 H16 V7 H8 Z M8,12 H16 M8,16 H16" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="16" Height="16" Stretch="Uniform"/></Button>
                     </Grid>
                     <TextBlock x:Name="SettingsHintText" TextWrapping="Wrap" FontSize="10.5" Margin="0,10,0,0"
                                Foreground="{DynamicResource InkSoftBrush}"/>
                     <Button x:Name="SetCentralAgentButton" Margin="0,12,0,0" Padding="10" HorizontalContentAlignment="Left"
                             Background="Transparent" BorderBrush="{DynamicResource ClaudeBrush}" BorderThickness="1"
                             Foreground="{DynamicResource ClaudeBrush}" Cursor="Hand" Click="SetCentralAgentButton_Click"/>
-                    <TextBlock x:Name="CentralAgentStatusText" TextWrapping="Wrap" FontSize="10" Margin="0,4,0,0"
+                    <TextBlock x:Name="CentralAgentStatusText" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" FontSize="11.5" Margin="0,4,0,0"
                                Foreground="{DynamicResource InkSoftBrush}"/>
 
                     <!-- v4.6.0 UX pass: 6 άσχετες μεταξύ τους ενότητες ήταν όλες ανοιχτές σε έναν ατελείωτο
@@ -81,25 +81,25 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBox x:Name="AgentUsernameBox" Grid.Column="0" Padding="5"
+                                <TextBox x:Name="AgentUsernameBox" Grid.Column="0" Padding="5" MinHeight="34" AutomationProperties.Name="Username"
                                          Background="{DynamicResource PaperBrush}" Foreground="{DynamicResource InkBrush}"
                                          BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
                                          LostFocus="AgentUsernameBox_LostFocus"/>
-                                <Button x:Name="PasteUsernameButton" Grid.Column="1" Content="📋" Width="30" Margin="4,0,0,0"
+                                <Button x:Name="PasteUsernameButton" Grid.Column="1" Width="36" MinHeight="34" Margin="4,0,0,0"
                                         Background="Transparent" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
                                         Foreground="{DynamicResource InkBrush}" Cursor="Hand" Click="PasteUsernameButton_Click"
-                                        ToolTip="Επικόλληση από το πρόχειρο" AutomationProperties.Name="Επικόλληση username"/>
+                                        ToolTip="Επικόλληση από το πρόχειρο" AutomationProperties.Name="Επικόλληση username"><Path Data="M8,4 H5 V22 H19 V4 H16 M8,3 H16 V7 H8 Z M8,12 H16 M8,16 H16" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="16" Height="16" Stretch="Uniform"/></Button>
                             </Grid>
                             <Grid Margin="0,0,0,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <PasswordBox x:Name="AgentPasswordBox" Grid.Column="0" Padding="5" PasswordChanged="AgentPasswordBox_PasswordChanged" LostFocus="AgentPasswordBox_LostFocus"/>
-                                <Button x:Name="PastePasswordButton" Grid.Column="1" Content="📋" Width="30" Margin="4,0,0,0"
+                                <PasswordBox x:Name="AgentPasswordBox" Grid.Column="0" Padding="5" MinHeight="34" AutomationProperties.Name="Password" PasswordChanged="AgentPasswordBox_PasswordChanged" LostFocus="AgentPasswordBox_LostFocus"/>
+                                <Button x:Name="PastePasswordButton" Grid.Column="1" Width="36" MinHeight="34" Margin="4,0,0,0"
                                         Background="Transparent" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
                                         Foreground="{DynamicResource InkBrush}" Cursor="Hand" Click="PastePasswordButton_Click"
-                                        ToolTip="Επικόλληση από το πρόχειρο" AutomationProperties.Name="Επικόλληση password"/>
+                                        ToolTip="Επικόλληση από το πρόχειρο" AutomationProperties.Name="Επικόλληση password"><Path Data="M8,4 H5 V22 H19 V4 H16 M8,3 H16 V7 H8 Z M8,12 H16 M8,16 H16" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="16" Height="16" Stretch="Uniform"/></Button>
                             </Grid>
                             <TextBlock x:Name="LoginCredentialsHintText" TextWrapping="Wrap" FontSize="10" Margin="0,4,0,0"
                                        Foreground="{DynamicResource InkSoftBrush}"/>
@@ -124,10 +124,10 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <ComboBox x:Name="PresetsCombo" Grid.Column="0" SelectionChanged="PresetsCombo_SelectionChanged"/>
-                                <Button x:Name="DeletePresetButton" Grid.Column="1" Content="&#128465;" Width="34" Margin="6,0,0,0"
+                                <ComboBox x:Name="PresetsCombo" MinHeight="34" AutomationProperties.LabeledBy="{Binding ElementName=PresetsLabelText}" Grid.Column="0" SelectionChanged="PresetsCombo_SelectionChanged"/>
+                                <Button x:Name="DeletePresetButton" Grid.Column="1" Width="36" MinHeight="34" Margin="6,0,0,0"
                                         Background="Transparent" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
-                                        Foreground="{DynamicResource InkBrush}" Cursor="Hand" Click="DeletePresetButton_Click"/>
+                                        Foreground="{DynamicResource InkBrush}" Cursor="Hand" Click="DeletePresetButton_Click" AutomationProperties.Name="Delete preset"><Path Data="M3,5 H21 M8,5 V2 H16 V5 M6,5 L7,21 H17 L18,5 M10,9 V17 M14,9 V17" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="16" Height="16" Stretch="Uniform"/></Button>
                             </Grid>
                             <Button x:Name="SavePresetButton" Padding="8,6" HorizontalContentAlignment="Left" HorizontalAlignment="Left" FontSize="10.5"
                                     Background="Transparent" BorderBrush="{DynamicResource ClaudeBrush}" BorderThickness="1"
