@@ -593,6 +593,11 @@ namespace Kombos
                 if (HistoryPopup.IsOpen) { HistoryPopup.IsOpen = false; e.Handled = true; }
                 else if (BreakdownPopup.IsOpen) { BreakdownPopup.IsOpen = false; e.Handled = true; }
                 else if (DetailsPanel.Visibility == Visibility.Visible) { DetailsPanel.Visibility = Visibility.Collapsed; e.Handled = true; }
+                else if (ToolSearchBox.IsKeyboardFocused && ToolSearchBox.Text.Length > 0 && Keyboard.Modifiers == ModifierKeys.None)
+                {
+                    ToolSearchBox.Clear();
+                    e.Handled = true;
+                }
                 else if (_focusMode) { ToggleFocusMode(); e.Handled = true; }
             }
         }
@@ -1279,7 +1284,8 @@ namespace Kombos
             _trayIcon?.SetAnywhereText(L.TrayAnywhere);
             _trayIcon?.SetExtraTexts(SuiteStrings.WelcomeGuide, SuiteStrings.SuiteTitle);
             ScrollToBottomButton.ToolTip = L.ScrollToBottomTooltip;
-            ToolSearchBox.ToolTip = L.ToolSearchPlaceholder;
+            ToolSearchBox.ToolTip = L.ToolSearchPlaceholder + "  (Esc)";
+            System.Windows.Automation.AutomationProperties.SetAcceleratorKey(ToolSearchBox, "Esc");
             ToolSearchHint.Text = L.ToolSearchPlaceholder;
             OnboardingSkipButton.Content = L.OnboardingSkip;
             if (OnboardingOverlay.Visibility == Visibility.Visible) RenderOnboardingPage();
