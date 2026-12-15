@@ -443,13 +443,13 @@
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto" MaxWidth="460"/>
                         </Grid.ColumnDefinitions>
 
-                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock x:Name="TaskLabel" Text="Έτοιμο." FontSize="12" Width="110" TextTrimming="CharacterEllipsis"
+                        <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock x:Name="TaskLabel" Text="Έτοιμο." FontSize="12" MinWidth="110" MaxWidth="210" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" AutomationProperties.LiveSetting="Polite"
                                        Foreground="{DynamicResource InkSoftBrush}" VerticalAlignment="Center"/>
-                            <ProgressBar x:Name="TaskProgress" Width="120" Background="{DynamicResource LineBrush}" BorderThickness="0" Foreground="{DynamicResource ClaudeBrush}" Height="8" Margin="10,0,0,0"
+                            <ProgressBar x:Name="TaskProgress" Width="100" Background="{DynamicResource LineBrush}" BorderThickness="0" Foreground="{DynamicResource ClaudeBrush}" Height="8" Margin="10,0,0,0" AutomationProperties.Name="Πρόοδος εργασίας"
                                          Minimum="0" Maximum="100" Value="0"/>
                             <Button x:Name="NewChatButton" Margin="14,0,0,0"
                                     Background="Transparent" BorderThickness="0" FontSize="12" Cursor="Hand"
@@ -457,9 +457,9 @@
                             <Button x:Name="HistoryButton" Margin="10,0,0,0"
                                     Background="Transparent" BorderThickness="0" FontSize="12" Cursor="Hand"
                                     Foreground="{DynamicResource InkSoftBrush}" Click="HistoryButton_Click"/>
-                        </StackPanel>
+                        </WrapPanel>
 
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
                             <TextBlock x:Name="ClaudeTokenText" Text="Claude: 0 / 200.000 tokens" FontSize="12"
                                        Foreground="{DynamicResource InkBrush}" VerticalAlignment="Center"/>
                             <TextBlock Text="   ·   " Foreground="{DynamicResource InkSoftBrush}" VerticalAlignment="Center"/>
@@ -477,7 +477,7 @@
                                 <Path Data="{StaticResource IconBarChart}" Stroke="{DynamicResource InkSoftBrush}" StrokeThickness="1.5"
                                       StrokeStartLineCap="Round" StrokeLineJoin="Round" Width="15" Height="15" Stretch="Uniform"/>
                             </Button>
-                        </StackPanel>
+                        </WrapPanel>
                     </Grid>
                 </Border>
             </Grid>
