@@ -393,12 +393,16 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <WrapPanel x:Name="CategoryTabsPanel" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="ToolSearchHint" Grid.Column="1" Margin="19,6,0,0" VerticalAlignment="Top" HorizontalAlignment="Left"
+                    <TextBlock x:Name="ToolSearchHint" Grid.Column="1" Margin="45,9,8,0" MaxWidth="138" TextTrimming="CharacterEllipsis" VerticalAlignment="Top" HorizontalAlignment="Left"
                                IsHitTestVisible="False" FontSize="12" Foreground="{DynamicResource InkSoftBrush}" Panel.ZIndex="1"/>
-                    <TextBox x:Name="ToolSearchBox" Grid.Column="1" AutomationProperties.Name="Search tools" VerticalAlignment="Top" Width="170" Margin="10,0,0,0" Padding="8,5"
+                    <TextBox x:Name="ToolSearchBox" Grid.Column="1" AutomationProperties.Name="{Binding Text, ElementName=ToolSearchHint}" VerticalAlignment="Top" Width="184" MinHeight="36" Margin="10,0,0,0" Padding="34,6,8,6" VerticalContentAlignment="Center"
                              Background="{DynamicResource PaperBrush}" Foreground="{DynamicResource InkBrush}"
                              BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
                              TextChanged="ToolSearchBox_TextChanged"/>
+                    <Path Grid.Column="1" Data="M13,7 A6,6 0 1 1 1,7 A6,6 0 1 1 13,7 M11,11 L17,17"
+                          Stroke="{DynamicResource InkSoftBrush}" StrokeThickness="1.8" StrokeEndLineCap="Round"
+                          IsHitTestVisible="False" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="20,9,0,0"
+                          Visibility="{Binding Visibility, ElementName=ToolSearchBox}"/>
                 </Grid>
 
                 <!-- Category tiles - πλευρικά βελάκια σελιδοποίησης αντί για scrollbar. Το ScrollViewer
