@@ -15,6 +15,7 @@ namespace Kombos.Services
         private readonly ToolStripMenuItem _newChatItem;
         private readonly ToolStripMenuItem _accountsItem;
         private readonly ToolStripMenuItem _exitItem;
+        private ToolStripMenuItem? _anywhereItem;
         private ToolStripMenuItem? _guideItem;
         private ToolStripMenuItem? _suiteItem;
         private Action? _balloonAction;
@@ -91,6 +92,19 @@ namespace Kombos.Services
             int at = items.IndexOf(_exitItem) - 1; // πριν τον διαχωριστή του Έξοδος
             items.Insert(at, _guideItem);
             items.Insert(at + 1, _suiteItem);
+        }
+
+        public void SetAnywhereItem(string text, Action onOpen)
+        {
+            if (_anywhereItem != null) { _anywhereItem.Text = text; return; }
+            _anywhereItem = new ToolStripMenuItem(text);
+            _anywhereItem.Click += (s, e) => onOpen();
+            _icon.ContextMenuStrip!.Items.Insert(1, _anywhereItem);
+        }
+
+        public void SetAnywhereText(string text)
+        {
+            if (_anywhereItem != null) _anywhereItem.Text = text;
         }
 
         public void SetExtraTexts(string guideText, string suiteText)

@@ -2,6 +2,8 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <!-- Icons.xaml πρέπει να συγχωνεύεται ΕΔΩ - βλ. ίδιο σχόλιο στο Light.xaml. -->
     <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/Opsis.UI.Wpf;component/Themes/opsis-ui6-dark.xaml"/>
+    <ResourceDictionary Source="/Opsis.UI.Wpf;component/Themes/Controls.xaml"/>
         <ResourceDictionary Source="Icons.xaml"/>
     </ResourceDictionary.MergedDictionaries>
 

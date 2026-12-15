@@ -101,6 +101,8 @@ namespace Kombos.Services
                 var version = state.LatestTag.TrimStart('v', 'V');
                 if (string.Equals(state.NotifiedVersion, version, StringComparison.OrdinalIgnoreCase)) return null;
                 if (!IsAllowedReleaseUrl(state.LatestUrl)) return null;
+                if (string.Equals(_repo, UpdateInstaller.OfficialRepository, StringComparison.OrdinalIgnoreCase) &&
+                    !UpdateInstaller.IsOfficialReleaseUrl(state.LatestUrl, state.LatestTag)) return null;
                 return new ReleaseInfo(state.LatestTag, version, state.LatestUrl);
             }
             catch { return null; }

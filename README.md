@@ -1,4 +1,56 @@
-<p align="center"><img src="docs/img/icon.png" alt="Kombos" width="120"/></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/gs-applabs/gs-applabs/main/assets/projects/kombos-dark.svg"/><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/gs-applabs/gs-applabs/main/assets/projects/kombos-light.svg"/><img src="https://raw.githubusercontent.com/gs-applabs/gs-applabs/main/assets/projects/kombos-light.svg" alt="Kombos" width="100%"/></picture></p>
+
+<p align="center"><a href="https://github.com/gs-applabs/Kombos/releases/latest"><img alt="Latest published release" src="https://img.shields.io/github/v/release/gs-applabs/Kombos?label=release"/></a> <a href="https://github.com/gs-applabs/Kombos/releases"><img alt="All release asset downloads, not unique users" src="https://img.shields.io/github/downloads/gs-applabs/Kombos/total?label=asset%20downloads"/></a> <a href="https://github.com/gs-applabs/Kombos/actions/workflows/windows-ci.yml"><img alt="CI workflow status" src="https://github.com/gs-applabs/Kombos/actions/workflows/windows-ci.yml/badge.svg"/></a> <a href="https://github.com/gs-applabs/Kombos/actions/workflows/product-snapshots.yml"><img alt="Screenshot workflow status" src="https://github.com/gs-applabs/Kombos/actions/workflows/product-snapshots.yml/badge.svg"/></a></p>
+
+<p align="center"><a href="docs/GS-APP-LABS-FAQ.md">FAQ / Συχνές ερωτήσεις</a> · <a href="https://github.com/gs-applabs/Kombos/issues/new/choose">Feedback / Προτάσεις</a></p>
+
+<p align="center"><strong>Connect AI agents, organize projects and discover tools from a local Windows hub.</strong><br/>Όλα τα εργαλεία AI, σε έναν κόμβο.</p>
+
+<p align="center"><a href="https://github.com/gs-applabs/Kombos/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/gs-applabs/gs-applabs/main/assets/buttons/download-dark.svg"/><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/gs-applabs/gs-applabs/main/assets/buttons/download-light.svg"/><img src="https://raw.githubusercontent.com/gs-applabs/gs-applabs/main/assets/buttons/download-light.svg" alt="Download latest published release" width="170"/></picture></a> <a href="docs/SHOWCASE.md"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/gs-applabs/gs-applabs/main/assets/buttons/explore-dark.svg"/><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/gs-applabs/gs-applabs/main/assets/buttons/explore-light.svg"/><img src="https://raw.githubusercontent.com/gs-applabs/gs-applabs/main/assets/buttons/explore-light.svg" alt="Explore screenshots" width="170"/></picture></a></p>
+
+<p align="center"><a href="#at-a-glance--με-μια-ματιά">Overview / Επισκόπηση</a> · <a href="#full-documentation--αναλυτική-τεκμηρίωση">Full documentation / Τεκμηρίωση</a> · <a href="https://github.com/gs-applabs/Kombos/issues">Support / Υποστήριξη</a> · <a href="https://github.com/gs-applabs">GS App Labs</a></p>
+
+<p align="center"><a href="docs/PRODUCT-EL.md">Ελληνικά</a> · <a href="docs/PRODUCT-EN.md">English</a> · <a href="https://github.com/gs-applabs/Kombos/releases">Release history / Ιστορικό εκδόσεων</a></p>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/features-dark.svg"/><source media="(prefers-color-scheme: light)" srcset="docs/features-light.svg"/><img src="docs/features-light.svg" alt="AI tool catalogue, Agent workflows, Projects &amp; providers" width="100%"/></picture>
+
+## Visual showcase / Οπτική παρουσίαση
+
+<table>
+<tr>
+<td width="50%" valign="top"><a href="docs/SHOWCASE.md"><img src="docs/product-snapshots/0-catalog-agents.webp" alt="Theme 0 · agents" width="100%"/></a><br/><sub>Theme 0 · agents</sub></td>
+<td width="50%" valign="top"><a href="docs/SHOWCASE.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/product-snapshots/1-catalog-text.webp"/><source media="(prefers-color-scheme: light)" srcset="docs/product-snapshots/0-catalog-text.webp"/><img src="docs/product-snapshots/0-catalog-text.webp" alt="Kombos — original theme-matched preview" width="100%"/></picture></a><br/><sub>Theme 1 · text</sub></td>
+</tr>
+</table>
+
+**[Explore 22 screenshots / Εξερεύνηση στιγμιοτύπων](docs/SHOWCASE.md)** · [Original capture index](docs/product-snapshots/README.md) · [Media kit](https://github.com/gs-applabs/gs-applabs/tree/main/assets/showcase)
+
+<sub>Actual UI previews from development commit `a41c5ab27dc7`; may differ from the latest published installer. / Πραγματικές εικόνες συγκεκριμένου build ανάπτυξης, ενδέχεται να διαφέρουν από τη δημοσιευμένη έκδοση.</sub>
+
+## At a glance / Με μια ματιά
+
+| | What you can do / Τι μπορείς να κάνεις |
+|---|---|
+| **Agents / Βοηθοί** | Multi-agent chat, comparison and handoff / Συνομιλία και συνεργασία agents |
+| **Workflows / Ροές** | Projects, prompts, plugins and local gateway / Projects, prompts και επεκτάσεις |
+| **Control / Έλεγχος** | Local API-key storage and configurable providers / Τοπική αποθήκευση κλειδιών και επιλογή παρόχων |
+
+### Get started / Ξεκίνημα
+
+For the newest installer always use [latest published release](https://github.com/gs-applabs/Kombos/releases/latest). Version-specific links below are retained as reference. / Για τη νεότερη έκδοση χρησιμοποίησε τον σύνδεσμο τελευταίας δημοσιευμένης έκδοσης.
+
+- **Installer:** [KombosSetup-4.9.9.exe](https://github.com/gs-applabs/Kombos/releases/download/v4.9.9/KombosSetup-4.9.9.exe) · [SHA-256](https://github.com/gs-applabs/Kombos/releases/download/v4.9.9/KombosSetup-4.9.9.exe.sha256)
+- **Requirements / Απαιτήσεις:** Windows · .NET 11 Desktop Runtime · provider credentials for online services.
+- **What's new / Νέα έκδοση:** Migration to .NET 11 and plugin/link security hardening. / Μετάβαση σε .NET 11 και ενίσχυση ασφάλειας.
+- **Known limits / Όρια:** Online AI providers require their own credentials and may charge fees. Physical Windows and live provider integrations are not universally verified. / Οι πάροχοι μπορεί να χρεώνουν και δεν έχουν επαληθευτεί όλες οι διασυνδέσεις.
+
+See the [published release](https://github.com/gs-applabs/Kombos/releases/tag/v4.9.9) for verification details. Review installation prompts and compare the checksum before running the installer. / Δείτε τις σημειώσεις έκδοσης και επαληθεύστε το SHA-256 πριν από την εγκατάσταση.
+
+---
+
+## Full documentation / Αναλυτική τεκμηρίωση
+
+<p align="center"><img src="docs/img/icon.webp" alt="Kombos" width="120"/></p>
 
 <h1 align="center">Κόμβος (Kombos)</h1>
 
@@ -52,16 +104,16 @@ tray icon με λειτουργία στο παρασκήνιο, και αυτό
 
 <table>
 <tr>
-<td><img src="docs/img/main-dark.png" width="400"/><br/><sub>Κύρια οθόνη, σκούρο θέμα / Main window, dark</sub></td>
-<td><img src="docs/img/main-light.png" width="400"/><br/><sub>Κύρια οθόνη, φωτεινό θέμα / Main window, light</sub></td>
+<td><img src="docs/img/main-dark.webp" width="400"/><br/><sub>Κύρια οθόνη, σκούρο θέμα / Main window, dark</sub></td>
+<td><img src="docs/img/main-light.webp" width="400"/><br/><sub>Κύρια οθόνη, φωτεινό θέμα / Main window, light</sub></td>
 </tr>
 <tr>
-<td><img src="docs/img/family-dark.png" width="400"/><br/><sub>Η οικογένεια Opsis (πραγματικά εικονίδια, κατάσταση εγκατάστασης) / The Opsis family</sub></td>
-<td><img src="docs/img/family-light.png" width="400"/><br/><sub>Η οικογένεια Opsis, φωτεινό / The Opsis family, light</sub></td>
+<td><img src="docs/img/family-dark.webp" width="400"/><br/><sub>Η οικογένεια Opsis (πραγματικά εικονίδια, κατάσταση εγκατάστασης) / The Opsis family</sub></td>
+<td><img src="docs/img/family-light.webp" width="400"/><br/><sub>Η οικογένεια Opsis, φωτεινό / The Opsis family, light</sub></td>
 </tr>
 <tr>
-<td><img src="docs/img/guide-dark.png" width="400"/><br/><sub>Οδηγός καλωσορίσματος / Welcome guide</sub></td>
-<td><img src="docs/img/settings-dark.png" width="300"/><br/><sub>Ρυθμίσεις / Settings</sub></td>
+<td><img src="docs/img/guide-dark.webp" width="400"/><br/><sub>Οδηγός καλωσορίσματος / Welcome guide</sub></td>
+<td><img src="docs/img/settings-dark.webp" width="300"/><br/><sub>Ρυθμίσεις / Settings</sub></td>
 </tr>
 </table>
 
@@ -153,12 +205,12 @@ No telemetry. Only: (1) `GET api.github.com/repos/gs-applabs/Kombos/releases/lat
 
 <table>
 <tr>
-<td><img src="docs/img/main-dark.png" width="400"/><br/><sub>Main window, dark</sub></td>
-<td><img src="docs/img/family-dark.png" width="400"/><br/><sub>The Opsis family (real icons, install state)</sub></td>
+<td><img src="docs/img/main-dark.webp" width="400"/><br/><sub>Main window, dark</sub></td>
+<td><img src="docs/img/family-dark.webp" width="400"/><br/><sub>The Opsis family (real icons, install state)</sub></td>
 </tr>
 <tr>
-<td><img src="docs/img/guide-dark.png" width="400"/><br/><sub>Welcome guide</sub></td>
-<td><img src="docs/img/main-light.png" width="400"/><br/><sub>Main window, light</sub></td>
+<td><img src="docs/img/guide-dark.webp" width="400"/><br/><sub>Welcome guide</sub></td>
+<td><img src="docs/img/main-light.webp" width="400"/><br/><sub>Main window, light</sub></td>
 </tr>
 </table>
 

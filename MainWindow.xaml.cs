@@ -42,6 +42,7 @@ namespace Kombos
         internal string _updateCheckRepo = "";
         internal bool _gatewayEnabled = false;
         internal int _gatewayPort = 8420;
+        internal string _gatewayAccessTokenHash = "";
         internal GatewayServer? _gatewayServer;
         internal readonly List<GatewayRequestLogEntry> _gatewayLog = new();
         internal string? _gatewayStartError;
@@ -335,6 +336,7 @@ namespace Kombos
                 NewChatButton_Click(this, new RoutedEventArgs());
             });
             _trayIcon.AccountsRequested += () => Dispatcher.Invoke(OpenAccountsWindow);
+            _trayIcon.SetAnywhereItem(L.TrayAnywhere, () => Dispatcher.Invoke(OpenAnywhereBar));
             _trayIcon.SetExtraItems(SuiteStrings.WelcomeGuide, SuiteStrings.SuiteTitle,
                 () => Dispatcher.Invoke(() => { ShowAndActivate(); ShowOnboarding(isReplay: true); }),
                 () => Dispatcher.Invoke(() => { ShowAndActivate(); ShowSuite(); }));
@@ -377,6 +379,9 @@ namespace Kombos
             FlushConversationSave(wait: _reallyExiting);
             if (_reallyExiting)
             {
+                // Close the standalone quick bar before tearing down its agent and shell owner.
+                _anywhereBar?.Close();
+                CancelSuiteDownloads();
                 _trayIcon?.Dispose();
                 UnregisterGlobalHotkey();
                 Microsoft.Win32.SystemEvents.UserPreferenceChanged -= SystemEvents_UserPreferenceChanged;
@@ -473,6 +478,7 @@ namespace Kombos
 
         private void RegisterGlobalHotkey()
         {
+            if (_hwndSource != null || _reallyExiting) return;
             var handle = new WindowInteropHelper(this).Handle;
             _hwndSource = HwndSource.FromHwnd(handle);
             _hwndSource?.AddHook(HwndHook);
@@ -491,6 +497,7 @@ namespace Kombos
             if (_anywhereHotkeyRegistered) UnregisterHotKey(_hwndSource.Handle, AnywhereHotkeyId);
             _hwndSource.RemoveHook(HwndHook);
             _hwndSource = null;
+            _hotkeyRegistered = _anywhereHotkeyRegistered = false;
         }
 
         /// <summary>Kombos Anywhere (v4.5.0) - μικρό, πάντα-από-πάνω quick-capture bar, ανοίγει από ΟΠΟΥΔΗΠΟΤΕ
@@ -498,6 +505,7 @@ namespace Kombos
         /// - αν είναι ήδη ανοιχτό, απλά το φέρνει μπροστά αντί να ανοίξει δεύτερο.</summary>
         private void OpenAnywhereBar()
         {
+            if (_reallyExiting || Dispatcher.HasShutdownStarted) return;
             if (_anywhereBar != null) { _anywhereBar.Activate(); return; }
             _anywhereBar = new AnywhereBarWindow(this);
             _anywhereBar.Closed += (s, e) => _anywhereBar = null;
@@ -1013,6 +1021,7 @@ namespace Kombos
             _activeProjectPath = settings.ActiveProjectPath ?? "";
             _updateCheckRepo = settings.UpdateCheckRepo ?? "";
             _gatewayEnabled = settings.GatewayEnabled;
+            _gatewayAccessTokenHash = settings.GatewayAccessTokenHash ?? "";
             _gatewayPort = settings.GatewayPort > 0 ? settings.GatewayPort : 8420;
             _autoContinueOnClaudeLimit = settings.AutoContinueOnClaudeLimit;
             _rememberedFallbackAgent = settings.RememberedFallbackAgent ?? "";
@@ -1070,6 +1079,7 @@ namespace Kombos
                 ActiveProjectPath = _activeProjectPath,
                 UpdateCheckRepo = _updateCheckRepo,
                 GatewayEnabled = _gatewayEnabled,
+                GatewayAccessTokenHash = _gatewayAccessTokenHash,
                 GatewayPort = _gatewayPort,
                 AutoContinueOnClaudeLimit = _autoContinueOnClaudeLimit,
                 RememberedFallbackAgent = _rememberedFallbackAgent,
@@ -1266,6 +1276,7 @@ namespace Kombos
             _settingsWindow?.ApplyTexts();
             _appearanceWindow?.ApplyTexts();
             _trayIcon?.ApplyTexts(L.WindowTitle, L.TrayOpen, L.TrayNewChat, L.TrayAccounts, L.TrayExit);
+            _trayIcon?.SetAnywhereText(L.TrayAnywhere);
             _trayIcon?.SetExtraTexts(SuiteStrings.WelcomeGuide, SuiteStrings.SuiteTitle);
             ScrollToBottomButton.ToolTip = L.ScrollToBottomTooltip;
             ToolSearchBox.ToolTip = L.ToolSearchPlaceholder;
@@ -4080,8 +4091,14 @@ namespace Kombos
 
         /// <summary>Καταγράφει ένα Kombos Anywhere Q&amp;A σαν πραγματικά turns στην ΤΡΕΧΟΥΣΑ κύρια συζήτηση -
         /// το κουμπί "Προσθήκη στη συζήτηση" στο mini bar.</summary>
-        internal void AppendQuickAskToConversation(string prompt, string reply)
+        internal static bool CanAppendQuickAsk(bool sending, bool exiting, string prompt, string reply) =>
+            !sending && !exiting && !string.IsNullOrWhiteSpace(prompt) && !string.IsNullOrWhiteSpace(reply);
+
+        internal bool TryAppendQuickAskToConversation(string prompt, string reply)
         {
+            // The UI thread owns both history and the in-flight conversation.
+            // Never insert another turn between a pending user and assistant turn.
+            if (!CanAppendQuickAsk(_sending, _reallyExiting, prompt, reply)) return false;
             var userTurn = new ChatTurn { Role = "user", Content = prompt };
             AddChatBubble(true, prompt, historyTurn: userTurn);
             _history.Add(userTurn);
@@ -4089,6 +4106,7 @@ namespace Kombos
             AddChatBubble(false, reply, historyTurn: assistantTurn, showRegenerate: false);
             _history.Add(assistantTurn);
             SaveCurrentConversation();
+            return true;
         }
 
         // Πάνω από αυτό το πλήθος turns, τα παλαιότερα (πέρα από τα τελευταία TrimKeepRecentTurns) στέλνονται
@@ -4640,8 +4658,8 @@ namespace Kombos
         /// _gatewayEnabled. Καλείται στην εκκίνηση και κάθε φορά που ο χρήστης αλλάζει τη ρύθμιση/θύρα.</summary>
         internal void ApplyGatewaySetting()
         {
-            _gatewayServer ??= new GatewayServer(GetGatewayPriorityAgents, OnGatewayRequestLogged);
-            _gatewayServer.Stop();
+            _gatewayServer?.Dispose();
+            _gatewayServer = new GatewayServer(GetGatewayPriorityAgents, OnGatewayRequestLogged, _gatewayAccessTokenHash);
             _gatewayStartError = null;
 
             if (!_gatewayEnabled) return;
@@ -4652,8 +4670,10 @@ namespace Kombos
 
         private void OnGatewayRequestLogged(GatewayRequestLogEntry entry)
         {
-            Dispatcher.Invoke(() =>
+            if (Dispatcher.HasShutdownStarted) return;
+            _ = Dispatcher.InvokeAsync(() =>
             {
+                if (_reallyExiting) return;
                 _gatewayLog.Insert(0, entry);
                 if (_gatewayLog.Count > 50) _gatewayLog.RemoveAt(_gatewayLog.Count - 1);
             });
@@ -4663,11 +4683,18 @@ namespace Kombos
         /// κλειδί), μετά όλοι οι υπόλοιποι με αποθηκευμένο κλειδί, με τη σειρά του καταλόγου - ίδιο πνεύμα με
         /// το automatic-fallback-across-providers του OmniRoute, χωρίς όμως να χρειάζεται δικιά του ρύθμιση:
         /// χρησιμοποιεί ό,τι κλειδιά έχει ήδη βάλει ο χρήστης στο Κόμβος για τη δική του χρήση.</summary>
+        internal static List<string> GatewayProviderOrder(string central, IEnumerable<string> names) =>
+            new[] { central, "Claude" }.Concat(names).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.Ordinal).ToList();
+
         internal List<GatewayAgentEntry> GetGatewayPriorityAgents()
         {
-            var ordered = new List<string> { _centralAgentName };
-            ordered.AddRange(Catalog.Tools.Select(t => t.Name).Where(n => n != _centralAgentName));
-            if (!ordered.Contains("Claude")) ordered.Insert(0, "Claude");
+            if (!Dispatcher.CheckAccess())
+            {
+                if (Dispatcher.HasShutdownStarted) return new List<GatewayAgentEntry>();
+                return Dispatcher.Invoke(() => GetGatewayPriorityAgents());
+            }
+            if (_reallyExiting) return new List<GatewayAgentEntry>();
+            var ordered = GatewayProviderOrder(_centralAgentName, Catalog.Tools.Select(t => t.Name));
 
             var result = new List<GatewayAgentEntry>();
             foreach (var name in ordered)

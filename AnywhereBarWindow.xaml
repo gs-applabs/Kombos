@@ -16,31 +16,45 @@
         Deactivated="AnywhereBarWindow_Deactivated"
         KeyDown="AnywhereBarWindow_KeyDown">
 
-    <Border x:Name="ShellBorder" CornerRadius="10" Background="{DynamicResource PanelBrush}"
+    <Border x:Name="ShellBorder" CornerRadius="16" Background="{DynamicResource PanelBrush}"
             BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
         <Border.Effect>
             <DropShadowEffect Color="Black" BlurRadius="28" ShadowDepth="4" Opacity="0.4"/>
         </Border.Effect>
 
-        <StackPanel Margin="14">
-            <TextBox x:Name="AnywhereInputBox" FontSize="15" Padding="8"
-                     Background="{DynamicResource PaperBrush}" Foreground="{DynamicResource InkBrush}"
-                     BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
-                     KeyDown="AnywhereInputBox_KeyDown"/>
-            <TextBlock x:Name="AnywhereHintText" FontSize="10" Margin="0,6,0,0"
+        <StackPanel Margin="16">
+            <DockPanel Margin="0,0,0,12">
+                <Path Stroke="{DynamicResource ClaudeBrush}" StrokeThickness="2" StrokeLineJoin="Round" VerticalAlignment="Center" Margin="0,0,10,0" Data="M2,2 H21 V15 H11 L5,20 V15 H2 Z M6,7 H17 M6,11 H13"/>
+                <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="{DynamicResource InkBrush}" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center"/>
+            </DockPanel>
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <TextBox x:Name="AnywhereInputBox" AutomationProperties.Name="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}" FontSize="15" Padding="8"
+                         Background="{DynamicResource PaperBrush}" Foreground="{DynamicResource InkBrush}"
+                         BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                         KeyDown="AnywhereInputBox_KeyDown"/>
+                <Button x:Name="AnywhereSendButton" Grid.Column="1" Margin="8,0,0,0" Padding="12,4"
+                        IsEnabled="False" Click="AnywhereSendButton_Click"/>
+            </Grid>
+            <TextBlock x:Name="AnywhereHintText" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"
                        Foreground="{DynamicResource InkSoftBrush}"/>
 
-            <Border x:Name="AnywhereResultBorder" Visibility="Collapsed" Margin="0,10,0,0" Padding="10"
-                    CornerRadius="6" Background="{DynamicResource PaperBrush}"
+            <Border x:Name="AnywhereResultBorder" Visibility="Collapsed" Margin="0,12,0,0" Padding="14"
+                    CornerRadius="10" Background="{DynamicResource PaperBrush}"
                     BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
-                <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="260">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="260" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
-                        <TextBlock x:Name="AnywhereResultText" TextWrapping="Wrap" FontSize="12.5"
-                                   Foreground="{DynamicResource InkBrush}"/>
-                        <Button x:Name="AnywhereAddToChatButton" Margin="0,8,0,0" Padding="6,4"
+                        <TextBox x:Name="AnywhereResultText" TextWrapping="Wrap" FontSize="14" TextOptions.TextFormattingMode="Ideal"
+                                 IsReadOnly="True" IsReadOnlyCaretVisible="True" BorderThickness="0"
+                                 Background="Transparent" Foreground="{DynamicResource InkBrush}"/>
+                        <WrapPanel>
+                        <Button x:Name="AnywhereStopButton" Margin="0,8,8,0" Padding="10,5" MinHeight="34" Visibility="Collapsed" Click="AnywhereStopButton_Click"/>
+                        <Button x:Name="AnywhereCopyButton" Margin="0,8,8,0" Padding="10,5" MinHeight="34" Visibility="Collapsed" Click="AnywhereCopyButton_Click"/>
+                        <Button x:Name="AnywhereAddToChatButton" Margin="0,8,0,0" Padding="10,5" MinHeight="34"
                                 HorizontalAlignment="Left" Visibility="Collapsed"
                                 Background="Transparent" BorderBrush="{DynamicResource ClaudeBrush}" BorderThickness="1"
                                 Foreground="{DynamicResource ClaudeBrush}" Cursor="Hand" Click="AnywhereAddToChatButton_Click"/>
+                        </WrapPanel>
                     </StackPanel>
                 </ScrollViewer>
             </Border>

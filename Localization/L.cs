@@ -10,7 +10,7 @@ namespace Kombos.Localization
     public static class L
     {
         public static Lang Current { get; set; } = Lang.EL;
-        public const string AppVersion = "4.9.9";
+        public const string AppVersion = "4.9.10";
 
         public static Lang Next => Current switch
         {
@@ -583,10 +583,50 @@ namespace Kombos.Localization
 
         public static string GatewayHint => Current switch
         {
-            Lang.EL => "Τοπική πύλη (σαν OmniRoute) - άλλα εργαλεία (VS Code, Cursor, Claude Code κ.ά.) μπορούν να στέλνουν εδώ αντί απευθείας σε κάποιο provider, και το Κόμβος δρομολογεί αυτόματα σε όποιο δικό σου agent έχει αποθηκευμένο κλειδί, με αυτόματο fallback αν ο πρώτος αποτύχει. Ακούει ΜΟΝΟ στον υπολογιστή σου (127.0.0.1) - ποτέ στο δίκτυο.",
-            Lang.EN => "A local gateway (OmniRoute-style) - other tools (VS Code, Cursor, Claude Code, etc.) can send requests here instead of directly to a provider, and Kombos automatically routes to whichever of your configured agents has a saved key, with automatic fallback if the first one fails. Listens ONLY on this computer (127.0.0.1) - never on the network.",
-            Lang.FR => "Une passerelle locale (façon OmniRoute) - d'autres outils (VS Code, Cursor, Claude Code, etc.) peuvent envoyer leurs requêtes ici au lieu d'un fournisseur direct, et Kombos route automatiquement vers l'un de tes agents configurés ayant une clé enregistrée, avec repli automatique si le premier échoue. N'écoute QUE sur cet ordinateur (127.0.0.1) - jamais sur le réseau.",
-            _ => "Ein lokales Gateway (im Stil von OmniRoute) - andere Tools (VS Code, Cursor, Claude Code usw.) können Anfragen hierher statt direkt an einen Anbieter senden, und Kombos leitet automatisch an einen deiner konfigurierten Agents mit gespeichertem Schlüssel weiter, mit automatischem Fallback, falls der erste fehlschlägt. Lauscht NUR auf diesem Computer (127.0.0.1) - nie im Netzwerk."
+            Lang.EL => "Τοπική πύλη (σαν OmniRoute) — μοντέλο kombos-auto, GET /v1/models. άλλα εργαλεία (VS Code, Cursor, Claude Code κ.ά.) μπορούν να στέλνουν εδώ αντί απευθείας σε κάποιο provider, και το Κόμβος δρομολογεί αυτόματα σε όποιο δικό σου agent έχει αποθηκευμένο κλειδί, με αυτόματο fallback αν ο πρώτος αποτύχει. Ακούει ΜΟΝΟ στον υπολογιστή σου (127.0.0.1) - ποτέ στο δίκτυο.",
+            Lang.EN => "A local gateway (OmniRoute-style) — model kombos-auto, GET /v1/models. other tools (VS Code, Cursor, Claude Code, etc.) can send requests here instead of directly to a provider, and Kombos automatically routes to whichever of your configured agents has a saved key, with automatic fallback if the first one fails. Listens ONLY on this computer (127.0.0.1) - never on the network.",
+            Lang.FR => "Une passerelle locale (façon OmniRoute) — modèle kombos-auto, GET /v1/models. d'autres outils (VS Code, Cursor, Claude Code, etc.) peuvent envoyer leurs requêtes ici au lieu d'un fournisseur direct, et Kombos route automatiquement vers l'un de tes agents configurés ayant une clé enregistrée, avec repli automatique si le premier échoue. N'écoute QUE sur cet ordinateur (127.0.0.1) - jamais sur le réseau.",
+            _ => "Ein lokales Gateway (im Stil von OmniRoute) — Modell kombos-auto, GET /v1/models. andere Tools (VS Code, Cursor, Claude Code usw.) können Anfragen hierher statt direkt an einen Anbieter senden, und Kombos leitet automatisch an einen deiner konfigurierten Agents mit gespeichertem Schlüssel weiter, mit automatischem Fallback, falls der erste fehlschlägt. Lauscht NUR auf diesem Computer (127.0.0.1) - nie im Netzwerk."
+        };
+
+        public static string GatewayNewToken => Current switch
+        {
+            Lang.EL => "Νέο κλειδί πρόσβασης (αντιγραφή)",
+            Lang.EN => "New access token (copy)",
+            Lang.FR => "Nouveau jeton (copier)",
+            _ => "Neuer Zugriffstoken (kopieren)"
+        };
+
+        public static string GatewayDisableToken => Current switch
+        {
+            Lang.EL => "Απενεργοποίηση κλειδιού",
+            Lang.EN => "Disable token",
+            Lang.FR => "Désactiver le jeton",
+            _ => "Token deaktivieren"
+        };
+
+        public static string GatewayTokenActive => Current switch
+        {
+            Lang.EL => "Απαιτείται τοπικό κλειδί Bearer.",
+            Lang.EN => "Local Bearer token required.",
+            Lang.FR => "Jeton Bearer local requis.",
+            _ => "Lokaler Bearer-Token erforderlich."
+        };
+
+        public static string GatewayTokenInactive => Current switch
+        {
+            Lang.EL => "Χωρίς κλειδί, κάθε τοπική διεργασία μπορεί να χρησιμοποιήσει την ενεργή πύλη. Συνιστάται κλειδί.",
+            Lang.EN => "Without a token, any local process can use the enabled gateway. A token is recommended.",
+            Lang.FR => "Sans jeton, tout processus local peut utiliser la passerelle active. Jeton recommandé.",
+            _ => "Ohne Token kann jeder lokale Prozess das aktive Gateway nutzen. Token empfohlen."
+        };
+
+        public static string GatewayTokenCopied => Current switch
+        {
+            Lang.EL => "Το νέο κλειδί αντιγράφηκε. Ορίστε το ως API key στον τοπικό πελάτη. Το παλιό κλειδί ακυρώθηκε.",
+            Lang.EN => "New token copied. Set it as the local client's API key. The previous token is revoked.",
+            Lang.FR => "Nouveau jeton copié. Utilisez-le comme clé API du client local. Ancien jeton révoqué.",
+            _ => "Neuer Token kopiert. Als API-Schlüssel im lokalen Client verwenden. Alter Token widerrufen."
         };
 
         public static string GatewayEnabledLabel => Current switch
@@ -655,10 +695,26 @@ namespace Kombos.Localization
 
         public static string UpdatesHint => Current switch
         {
-            Lang.EL => "Προαιρετικό: γράψε \"owner/repo\" ενός GitHub repo με δημόσια releases για να μπορείς να ελέγχεις χειροκίνητα για νέα έκδοση. Ποτέ αυτόματος έλεγχος στο παρασκήνιο, ποτέ σιωπηλή λήψη/εγκατάσταση - μόνο ειδοποίηση + link.",
-            Lang.EN => "Optional: enter a GitHub repo's \"owner/repo\" with public releases so you can manually check for a new version. Never checks automatically in the background, never silently downloads/installs - notification + link only.",
-            Lang.FR => "Optionnel : indique le \"owner/repo\" d'un dépôt GitHub avec des releases publiques pour vérifier manuellement une nouvelle version. Jamais de vérification automatique en arrière-plan, jamais de téléchargement/installation silencieux - juste une notification + un lien.",
-            _ => "Optional: Gib das \"owner/repo\" eines GitHub-Repos mit öffentlichen Releases ein, um manuell auf eine neue Version zu prüfen. Nie automatische Prüfung im Hintergrund, nie stilles Herunterladen/Installieren - nur Benachrichtigung + Link."
+            Lang.EL => "Οι ενημερώσεις προέρχονται από το επίσημο αποθετήριο του Κόμβου. Η εγκατάσταση απαιτεί επιβεβαίωση και επαλήθευση SHA-256.",
+            Lang.EN => "Updates come from the official Kombos repository. Installation requires confirmation and SHA-256 verification.",
+            Lang.FR => "Les mises à jour proviennent du dépôt officiel de Kombos. L'installation nécessite une confirmation et une vérification SHA-256.",
+            _ => "Updates stammen aus dem offiziellen Kombos-Repository. Die Installation erfordert Bestätigung und SHA-256-Prüfung."
+        };
+
+        public static string InstallUpdateAction => Current switch
+        {
+            Lang.EL => "Λήψη και εγκατάσταση",
+            Lang.EN => "Download and install",
+            Lang.FR => "Télécharger et installer",
+            _ => "Herunterladen und installieren"
+        };
+
+        public static string UpdateNotesAction => Current switch
+        {
+            Lang.EL => "Τι νέο υπάρχει",
+            Lang.EN => "What's new",
+            Lang.FR => "Nouveautés",
+            _ => "Was ist neu"
         };
 
         public static string CheckUpdateButton => Current switch
@@ -734,6 +790,30 @@ namespace Kombos.Localization
             _ => "➕ Zur Unterhaltung hinzufügen"
         };
 
+        public static string AnywhereCancelled => Current switch
+        {
+            Lang.EL => "Το αίτημα ακυρώθηκε. Μπορείτε να στείλετε νέα ερώτηση.",
+            Lang.EN => "Request cancelled. You can send a new question.",
+            Lang.FR => "Requête annulée. Vous pouvez envoyer une nouvelle question.",
+            _ => "Anfrage abgebrochen. Sie können eine neue Frage senden."
+        };
+
+        public static string AnywhereClipboardUnavailable => Current switch
+        {
+            Lang.EL => "Το πρόχειρο δεν είναι διαθέσιμο.",
+            Lang.EN => "Clipboard unavailable.",
+            Lang.FR => "Presse-papiers indisponible.",
+            _ => "Zwischenablage nicht verfügbar."
+        };
+
+        public static string AnywhereAppendUnavailable => Current switch
+        {
+            Lang.EL => "Η προσθήκη δεν είναι διαθέσιμη. Δοκιμάστε ξανά όταν ολοκληρωθεί η κύρια απάντηση.",
+            Lang.EN => "Cannot add now. Try again after the main conversation finishes responding.",
+            Lang.FR => "Ajout indisponible. Réessayez après la réponse de la conversation principale.",
+            _ => "Hinzufügen nicht möglich. Versuchen Sie es nach der Antwort im Hauptchat erneut."
+        };
+
         /// <summary>"Artifact live preview" (v4.5.0) - βλ. ArtifactPreviewWindow.</summary>
         public static string ArtifactPreviewButton => Current switch
         {
@@ -797,6 +877,22 @@ namespace Kombos.Localization
             Lang.EN => "✓ Copied",
             Lang.FR => "✓ Copié",
             _ => "✓ Kopiert"
+        };
+
+        public static string TrayAnywhere => Current switch
+        {
+            Lang.EL => "Γρήγορη ερώτηση (Anywhere)",
+            Lang.EN => "Quick ask (Anywhere)",
+            Lang.FR => "Question rapide (Anywhere)",
+            _ => "Schnellfrage (Anywhere)"
+        };
+
+        public static string TrayAnywhereFallback => Current switch
+        {
+            Lang.EL => "Η γρήγορη ερώτηση παραμένει διαθέσιμη από το μενού ειδοποιήσεων.",
+            Lang.EN => "Quick ask remains available from the system tray menu.",
+            Lang.FR => "La question rapide reste disponible dans la zone de notification.",
+            _ => "Die Schnellfrage bleibt über das Infobereichsmenü verfügbar."
         };
 
         public static string TrayOpen => Current switch
@@ -1248,6 +1344,7 @@ namespace Kombos.Localization
         public static string VersionHistoryText => Current switch
         {
             Lang.EL =>
+                "v4.9.10 — <b>Ενοποίηση OPSIS.UI</b>: κοινή δημόσια βιβλιοθήκη WPF και υποψήφια αναβάθμιση εγκατάστασης. Δεν έχει δημοσιευθεί.\n" +
                 "v4.9.9 — <b>Μετάβαση σε .NET 11</b>: το Kombos και τα plugin projects στοχεύουν πλέον net11.0-windows· απαιτείται το <b>.NET 11 Desktop Runtime</b> (ο installer δεν το περιλαμβάνει). Καμία αλλαγή λειτουργικότητας.\n" +
                 "v4.8.0 — <b>Αναδίπλωση πλευρικού μενού, όπως στο MotionDeskTop</b>: η \"αναπτυγμένη\" " +
                 "κατάσταση (προεπιλογή) δείχνει τώρα εικονίδιο+ετικέτα σε κάθε κουμπί (Θέμα/Γλώσσα/Εμφάνιση/" +
@@ -1485,6 +1582,7 @@ namespace Kombos.Localization
                 "v1.0.0 — Πρώτη πλήρης έκδοση: build/run επιβεβαιωμένο σε Windows, εικονίδιο εφαρμογής, tabs κατηγοριών με πραγματική " +
                 "εναλλαγή περιεχομένου, μενού agents/login στο \"C\" με αποθήκευση κλειδιών ανά εργαλείο.",
             Lang.EN =>
+                "v4.9.10 — <b>Unified OPSIS.UI</b>: shared public WPF library and installer upgrade candidate. Not published.\n" +
                 "v4.9.9 — <b>Migration to .NET 11</b>: Kombos and the plugin projects now target net11.0-windows; the <b>.NET 11 Desktop Runtime</b> is required (not bundled in the installer). No functional changes.\n" +
                 "v4.8.0 — <b>Sidebar collapse, MotionDeskTop-style</b>: the \"expanded\" state (default) now " +
                 "shows an icon+label on every button (Theme/Language/Appearance/Artifacts/Projects/Settings) " +
@@ -1699,6 +1797,7 @@ namespace Kombos.Localization
                 "v1.0.0 — First complete release: confirmed build/run on Windows, app icon, category tabs with real content " +
                 "switching, agent/login menu on \"C\" with per-tool key storage.",
             Lang.FR =>
+                "v4.9.10 — <b>OPSIS.UI unifié</b> : bibliothèque WPF publique commune et mise à niveau candidate. Non publiée.\n" +
                 "v4.9.9 — <b>Migration vers .NET 11</b> : Kombos et les projets de plugins ciblent désormais net11.0-windows ; le <b>.NET 11 Desktop Runtime</b> est requis (non inclus dans l’installateur). Aucun changement fonctionnel.\n" +
                 "v4.6.0 — Passerelle Kombos (demande explicite après la v4.5.0 « finale » - une exception, " +
                 "pas un dérapage de périmètre) : une nouvelle passerelle HTTP locale, inspirée du projet " +
@@ -1925,6 +2024,7 @@ namespace Kombos.Localization
                 "v1.0.0 — Première version complète : build/exécution confirmés sous Windows, icône de l'application, onglets de " +
                 "catégorie avec changement de contenu réel, menu agents/connexion sur « C » avec clés par outil.",
             _ =>
+                "v4.9.10 — <b>Einheitliches OPSIS.UI</b>: gemeinsame öffentliche WPF-Bibliothek und Installations-Upgrade-Kandidat. Nicht veröffentlicht.\n" +
                 "v4.9.9 — <b>Umstellung auf .NET 11</b>: Kombos und die Plugin-Projekte zielen jetzt auf net11.0-windows; die <b>.NET 11 Desktop Runtime</b> wird benötigt (nicht im Installer enthalten). Keine funktionalen Änderungen.\n" +
                 "v4.6.0 — Kombos-Gateway (eine ausdrückliche Anfrage nach der \"finalen\" v4.5.0 - eine " +
                 "Ausnahme, kein Scope Creep): ein neues lokales HTTP-Gateway, inspiriert vom Open-Source-" +

@@ -15,7 +15,7 @@
 
 #define MyAppName "Κόμβος"
 #define MyAppNameAscii "Kombos"
-#define MyAppVersion "4.9.9"
+#define MyAppVersion "4.9.10"
 #define MyAppPublisher "gs-applabs"
 #define MyAppURL "https://github.com/gs-applabs/Kombos"
 #define MyAppExeName "Kombos.exe"
@@ -47,8 +47,8 @@ WizardStyle=modern dynamic
 SetupIconFile=..\kombos.ico
 ; Ο οδηγός ακολουθεί το ανοιχτό/σκούρο θέμα των Windows (dynamic, ελέγχεται μία φορά στην εκκίνηση του Setup). Οι εικόνες φτιάχνονται από
 ; tools\make-wizard-art.py: ψηλή εικόνα ανοιχτή + βαθύτερη σκούρα, μικρή εικόνα PNG με ΔΙΑΦΑΝΕΣ φόντο (κανένα λευκό τετράγωνο σε σκούρη σελίδα).
-WizardImageFile=wizard\large-100.bmp,wizard\large-125.bmp,wizard\large-150.bmp,wizard\large-200.bmp
-WizardImageFileDynamicDark=wizard\dark-large-100.bmp,wizard\dark-large-125.bmp,wizard\dark-large-150.bmp,wizard\dark-large-200.bmp
+WizardImageFile=wizard-product-light.png
+WizardImageFileDynamicDark=wizard-product-dark.png
 WizardImageBackColor=#FBF8F3
 WizardImageBackColorDynamicDark=#1B1713
 WizardSmallImageFile=wizard\small-100.png,wizard\small-125.png,wizard\small-150.png,wizard\small-200.png
@@ -117,6 +117,9 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 ; "Εκκίνηση με τα Windows": ίδια τιμή Run του χρήστη που γράφει και η ίδια η εφαρμογή (Ρυθμίσεις), όχι συντόμευση στον φάκελο Startup
 ; (στην εγκατάσταση admin αυτός θα ήταν του λογαριασμού που ανέβηκε με UAC). Σβήνεται στην απεγκατάσταση.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#MyAppNameAscii}"; ValueData: """{app}\{#MyAppExeName}"""; Tasks: startupicon; Flags: uninsdeletevalue
+
+; Also clean an autostart entry enabled later in the app.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "{#MyAppNameAscii}"; Flags: dontcreatekey uninsdeletevalue
 
 [Run]
 ; Optional OPSIS introduction: no nowait, so it finishes (or is skipped, 22 s at most) before the app starts.

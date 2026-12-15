@@ -161,9 +161,18 @@ namespace Kombos
         private void ClassicSuiteMenuItem_Click(object sender, RoutedEventArgs e) => ShowSuite();
 
         /// <summary>Ανανεώνει τον κατάλογο (max 1/24ωρο) και τις τελευταίες εκδόσεις κάθε εφαρμογής, μετά ξαναζωγραφίζει.</summary>
+        private void CancelSuiteDownloads()
+        {
+            foreach(var cts in _suiteCts.Values.ToArray()) cts.Cancel();
+            _updateTimer?.Stop();
+        }
+
+        internal static bool SuiteRequestActive(bool exiting, bool cancelled, bool stillCurrent) =>
+            !exiting && !cancelled && stillCurrent;
+
         private async Task RefreshSuiteAsync()
         {
-            if (_suiteRefreshing) return;
+            if (_suiteRefreshing || _reallyExiting) return;
             _suiteRefreshing = true;
             try
             {
@@ -177,7 +186,7 @@ namespace Kombos
                     var probe = new WindowsInstallProbe();
                     return catalog.Apps.ToDictionary(a => a.Id, a => InstallDetector.Detect(a, probe, _suiteLatest.GetValueOrDefault(a.Id)?.Tag));
                 });
-                if (SuiteOverlay.Visibility == Visibility.Visible) RenderSuiteCards(states);
+                if (!_reallyExiting && SuiteOverlay.Visibility == Visibility.Visible) RenderSuiteCards(states);
             }
             catch { /* καμία ειδοποίηση σφάλματος - η βιτρίνα δουλεύει και με το ενσωματωμένο αντίγραφο */ }
             finally { _suiteRefreshing = false; }
@@ -353,16 +362,19 @@ namespace Kombos
         private async Task InstallSuiteAppAsync(SuiteApp app)
         {
             var releasePage = $"{app.RepoUrl}/releases/latest";
-            if (!_suiteDownloading.Add(app.Id)) return; // διπλό κλικ: ήδη σε εξέλιξη
+            if (_reallyExiting || !_suiteDownloading.Add(app.Id)) return; // διπλό κλικ: ήδη σε εξέλιξη
             var cts = new System.Threading.CancellationTokenSource();
             _suiteCts[app.Id] = cts;
+            bool Active() => SuiteRequestActive(_reallyExiting,cts.IsCancellationRequested,_suiteCts.GetValueOrDefault(app.Id)==cts);
             try
             {
-                var rel = _suiteLatest.GetValueOrDefault(app.Id) ?? await ReleaseDownloader.GetLatestAsync(SuiteHttp, app.Repo);
+                var rel = _suiteLatest.GetValueOrDefault(app.Id) ?? await ReleaseDownloader.GetLatestAsync(SuiteHttp, app.Repo, cts.Token);
+                if (!Active()) return;
                 var asset = rel == null ? null : ReleaseDownloader.PickInstaller(rel, app.InstallerAsset);
                 if (rel == null || asset == null) { OpenExternalUrl(releasePage); return; }
 
-                var hash = await ReleaseDownloader.ResolveExpectedHashAsync(SuiteHttp, rel, asset, app.ChecksumAsset);
+                var hash = await ReleaseDownloader.ResolveExpectedHashAsync(SuiteHttp, rel, asset, app.ChecksumAsset, cts.Token);
+                if (!Active()) return;
                 if (hash == null)
                 {
                     if (MessageBox.Show(this, SuiteStrings.NoChecksum, app.Name, MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
@@ -375,12 +387,13 @@ namespace Kombos
                 if (MessageBox.Show(this, SuiteStrings.ConfirmDownload(asset.Name, size, source), app.Name, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                     return;
 
+                if (!Active()) return;
                 var downloads = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
                 int lastPct = -1;
                 var progress = new Progress<double>(p =>
                 {
                     int pct = (int)(p * 100);
-                    if (pct == lastPct) return; // μην ξαναζωγραφίζεις τις κάρτες σε κάθε κομμάτι δεδομένων
+                    if (!Active() || pct == lastPct) return; // μην ξαναζωγραφίζεις τις κάρτες σε κάθε κομμάτι δεδομένων
                     lastPct = pct;
                     _suiteStatus[app.Id] = SuiteStrings.Downloading(pct);
                     if (SuiteOverlay.Visibility == Visibility.Visible) RenderSuiteCards(null);
@@ -392,7 +405,7 @@ namespace Kombos
                 catch (ChecksumMismatchException)
                 {
                     _suiteStatus.Remove(app.Id);
-                    MessageBox.Show(this, SuiteStrings.ChecksumRefused, app.Name, MessageBoxButton.OK, MessageBoxImage.Error);
+                    if (Active()) MessageBox.Show(this, SuiteStrings.ChecksumRefused, app.Name, MessageBoxButton.OK, MessageBoxImage.Error);
                     return;
                 }
                 catch (OperationCanceledException)
@@ -401,15 +414,18 @@ namespace Kombos
                     return;
                 }
                 _suiteStatus.Remove(app.Id);
+                if (!Active()) return;
                 MessageBox.Show(this, SuiteStrings.DownloadVerified(path), app.Name, MessageBoxButton.OK, MessageBoxImage.Information);
+                if (!Active()) return;
                 try { Process.Start(new ProcessStartInfo(ExplorerExe, $"/select,\"{path}\"") { UseShellExecute = true }); } catch { }
             }
+            catch (OperationCanceledException) when (cts.IsCancellationRequested) { _suiteStatus.Remove(app.Id); }
             catch (Exception ex)
             {
                 _suiteStatus.Remove(app.Id);
-                MessageBox.Show(this, SuiteStrings.DownloadFailed(ex.Message), app.Name, MessageBoxButton.OK, MessageBoxImage.Warning);
+                if (Active()) MessageBox.Show(this, SuiteStrings.DownloadFailed(ex.Message), app.Name, MessageBoxButton.OK, MessageBoxImage.Warning);
             }
-            finally { _suiteDownloading.Remove(app.Id); _suiteCts.Remove(app.Id); cts.Dispose(); _ = RefreshSuiteAsync(); }
+            finally { _suiteDownloading.Remove(app.Id); _suiteCts.Remove(app.Id); cts.Dispose(); if (!_reallyExiting) _ = RefreshSuiteAsync(); }
         }
 
         // ---------- Ειδοποίηση νέας έκδοσης ----------
@@ -445,6 +461,8 @@ namespace Kombos
         /// <summary>Εγκατάσταση της ενημέρωσης end-to-end: σχέδιο (σωστό asset + SHA-256) → επιβεβαίωση χρήστη → λήψη με timeout/ακύρωση και
         /// επαλήθευση → εκκίνηση του κανονικού installer (UAC) → έξοδος της εφαρμογής ΜΟΝΟ αν ξεκίνησε ο installer. Αν ο χρήστης πατήσει «Όχι» στο UAC
         /// η εφαρμογή μένει ανοιχτή.</summary>
+        internal void InstallPendingUpdate() => UpdateToastInstall_Click(this, new RoutedEventArgs());
+
         private async void UpdateToastInstall_Click(object sender, RoutedEventArgs e)
         {
             if (_updateInstalling) return;
@@ -491,7 +509,12 @@ namespace Kombos
                 {
                     SaveSettings();
                     FlushConversationSave(wait: true);
-                    Process.Start(UpdateInstaller.BuildStartInfo(path, UpdateInstaller.LogPath(plan.Version)));
+                    using var locked = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                    if (!string.Equals(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(locked)),
+                            plan.ExpectedSha256, StringComparison.OrdinalIgnoreCase))
+                        throw new System.IO.InvalidDataException("Installer SHA-256 changed before launch.");
+                    using var started = Process.Start(UpdateInstaller.BuildStartInfo(path, UpdateInstaller.LogPath(plan.Version)))
+                        ?? throw new System.IO.IOException("Installer did not start.");
                 }
                 catch (System.ComponentModel.Win32Exception)
                 {
@@ -520,14 +543,14 @@ namespace Kombos
             if (!_hotkeyRegistered) failed.Add("Ctrl+Alt+K");
             if (!_anywhereHotkeyRegistered) failed.Add("Ctrl+Alt+Space");
             if (failed.Count == 0) return;
-            _trayIcon?.ShowNotification("Κόμβος", SuiteStrings.HotkeyBusy(string.Join(", ", failed)));
+            _trayIcon?.ShowNotification("Κόμβος", SuiteStrings.HotkeyBusy(string.Join(", ", failed)) + "\n" + L.TrayAnywhereFallback, () => Dispatcher.Invoke(() => { if (!_reallyExiting) OpenAnywhereBar(); }));
             TaskLabel.ToolTip = SuiteStrings.HotkeyBusy(string.Join(", ", failed));
         }
 
         /// <summary>Πρώτος έλεγχος ~30 s μετά την εκκίνηση, μετά κάθε 24 ώρες όσο τρέχει η εφαρμογή. Δεν μπλοκάρει ποτέ.</summary>
         private void StartUpdateWatcher()
         {
-            var repo = string.IsNullOrWhiteSpace(_updateCheckRepo) ? SuiteCatalog.Owner + "/Kombos" : _updateCheckRepo.Trim();
+            var repo = UpdateInstaller.OfficialRepository;
             // Δοκιμαστικοί διακόπτες (μόνο μεταβλητές περιβάλλοντος, ποτέ UI): ψεύτικη "τρέχουσα" έκδοση και σύντομος πρώτος έλεγχος.
             var testCurrent = Environment.GetEnvironmentVariable("KOMBOS_TEST_CURRENT_VERSION");
             _updateNotifier = new UpdateNotifier(SuiteHttp, new UpdateNoticeStore(), repo, CurrentVersionForUpdates);

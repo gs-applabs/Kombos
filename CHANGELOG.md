@@ -4,7 +4,10 @@ All notable changes to Kombos, summarized here for GitHub. The full changelog - 
 languages (Greek, English, French, German) - is always available inside the app itself, via the Help panel's
 "Version history" tab.
 
-## Unreleased
+## v4.9.10 — Unpublished development candidate
+
+- Synchronize application, assembly, installer and in-app history versions for a genuine upgrade from published v4.9.9.
+- Public Unified OPSIS.UI WPF integration remains pinned to the existing verified hash and ABI. No release or tag is created; Windows build and installer E2E evidence for this exact source is required.
 - Optional, skippable OPSIS family introduction offered after installation (`--installer-intro`, WebView2): per-app video (Spectrum V2 Footer R5, Greek captions baked in, nothing drawn over it); skipped in silent installs, closes by itself after 22 s, a missing WebView2 never blocks setup. NOT VERIFIED on real Windows (playback not watched).
 
 ## v4.9.9 — Migration to .NET 11
