@@ -33,4 +33,6 @@
     <SolidColorBrush x:Key="ResearchCatBrush" Color="#7A5CB1"/>
     <SolidColorBrush x:Key="DesignCatBrush" Color="#3FA1A7"/>
 
+    <Style TargetType="ComboBox" BasedOn="{StaticResource OpsisWpfComboBox}"/>
+    <Style TargetType="Button" BasedOn="{StaticResource OpsisWpfButton}"/>
 </ResourceDictionary>
