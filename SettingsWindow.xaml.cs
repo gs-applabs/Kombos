@@ -216,6 +216,7 @@ namespace Kombos
             GatewayEnabledCheckBox.Checked += GatewayEnabledCheckBox_Changed;
             GatewayEnabledCheckBox.Unchecked += GatewayEnabledCheckBox_Changed;
             GatewayPortBox.Text = _owner._gatewayPort.ToString();
+            GatewayAttemptsBox.Text = _owner._gatewayAttemptsPerHour.ToString();
         }
 
         /// <summary>"Κόμβος Gateway" (v4.6.0) - ενημερώνει το endpoint URL/κατάσταση σφάλματος + το log
@@ -299,6 +300,20 @@ namespace Kombos
             _owner._gatewayEnabled = GatewayEnabledCheckBox.IsChecked == true;
             _owner.ApplyGatewaySetting();
             _owner.SaveSettings();
+            RefreshGatewayStatus();
+        }
+
+        private void GatewayAttemptsBox_LostFocus(object sender, RoutedEventArgs e)
+        {
+            if (!int.TryParse(GatewayAttemptsBox.Text, out var limit) || limit is < 0 or > 10000)
+            {
+                GatewayAttemptsBox.Text = _owner._gatewayAttemptsPerHour.ToString();
+                return;
+            }
+            if (_owner._gatewayAttemptsPerHour == limit) return;
+            _owner._gatewayAttemptsPerHour = limit;
+            _owner.SaveSettings();
+            if (_owner._gatewayEnabled) _owner.ApplyGatewaySetting();
             RefreshGatewayStatus();
         }
 

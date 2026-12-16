@@ -42,6 +42,8 @@ namespace Kombos
         internal string _updateCheckRepo = "";
         internal bool _gatewayEnabled = false;
         internal int _gatewayPort = 8420;
+        internal int _gatewayAttemptsPerHour;
+        private readonly GatewayAttemptBudget _gatewayAttemptBudget = new();
         internal string _gatewayAccessTokenHash = "";
         internal GatewayServer? _gatewayServer;
         internal readonly List<GatewayRequestLogEntry> _gatewayLog = new();
@@ -1028,6 +1030,7 @@ namespace Kombos
             _gatewayEnabled = settings.GatewayEnabled;
             _gatewayAccessTokenHash = settings.GatewayAccessTokenHash ?? "";
             _gatewayPort = settings.GatewayPort > 0 ? settings.GatewayPort : 8420;
+            _gatewayAttemptsPerHour = Math.Clamp(settings.GatewayAttemptsPerHour, 0, 10000);
             _autoContinueOnClaudeLimit = settings.AutoContinueOnClaudeLimit;
             _rememberedFallbackAgent = settings.RememberedFallbackAgent ?? "";
             _apiKeys.Clear();
@@ -1086,6 +1089,7 @@ namespace Kombos
                 GatewayEnabled = _gatewayEnabled,
                 GatewayAccessTokenHash = _gatewayAccessTokenHash,
                 GatewayPort = _gatewayPort,
+                GatewayAttemptsPerHour = _gatewayAttemptsPerHour,
                 AutoContinueOnClaudeLimit = _autoContinueOnClaudeLimit,
                 RememberedFallbackAgent = _rememberedFallbackAgent,
                 ApiKeys = new Dictionary<string, string>(_apiKeys),
@@ -4665,7 +4669,7 @@ namespace Kombos
         internal void ApplyGatewaySetting()
         {
             _gatewayServer?.Dispose();
-            _gatewayServer = new GatewayServer(GetGatewayPriorityAgents, OnGatewayRequestLogged, _gatewayAccessTokenHash);
+            _gatewayServer = new GatewayServer(GetGatewayPriorityAgents, OnGatewayRequestLogged, _gatewayAccessTokenHash, _gatewayAttemptBudget, _gatewayAttemptsPerHour);
             _gatewayStartError = null;
 
             if (!_gatewayEnabled) return;

@@ -41,6 +41,8 @@ namespace Kombos.Services
         private readonly TimeSpan _requestDeadline;
         private readonly Func<HttpListenerContext,object,Task> _writeSuccess;
         private readonly string? _accessTokenHash;
+        private readonly GatewayAttemptBudget _attemptBudget;
+        private readonly int _attemptsPerHour;
         private readonly object _lifecycle = new();
         private HttpListener? _listener;
         private CancellationTokenSource? _cts;
@@ -57,8 +59,13 @@ namespace Kombos.Services
             : this(getPriorityAgents,onRequestLogged,SendProviderAsync,TimeSpan.FromSeconds(90), accessTokenHash: accessTokenHash) { }
 
         internal GatewayServer(Func<List<GatewayAgentEntry>> getPriorityAgents, Action<GatewayRequestLogEntry> onRequestLogged,
+            string? accessTokenHash, GatewayAttemptBudget attemptBudget, int attemptsPerHour)
+            : this(getPriorityAgents,onRequestLogged,SendProviderAsync,TimeSpan.FromSeconds(90), accessTokenHash:accessTokenHash, attemptBudget:attemptBudget, attemptsPerHour:attemptsPerHour) { }
+
+        internal GatewayServer(Func<List<GatewayAgentEntry>> getPriorityAgents, Action<GatewayRequestLogEntry> onRequestLogged,
             Func<GatewayAgentEntry,string,List<ChatTurn>,CancellationToken,Task<ClaudeResult>> send, TimeSpan requestDeadline,
-            Func<HttpListenerContext,object,Task>? writeSuccess = null, string? accessTokenHash = null)
+            Func<HttpListenerContext,object,Task>? writeSuccess = null, string? accessTokenHash = null,
+            GatewayAttemptBudget? attemptBudget = null, int attemptsPerHour = 0)
         {
             _getPriorityAgents = getPriorityAgents;
             _onRequestLogged = onRequestLogged;
@@ -67,6 +74,8 @@ namespace Kombos.Services
             _requestDeadline = requestDeadline;
             _writeSuccess = writeSuccess ?? WriteJsonAsync;
             _accessTokenHash = accessTokenHash;
+            _attemptBudget = attemptBudget ?? new GatewayAttemptBudget();
+            _attemptsPerHour = Math.Clamp(attemptsPerHour, 0, 10000);
         }
         public static string CreateAccessToken() => Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
         public static string HashAccessToken(string token) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(token)));
@@ -348,6 +357,13 @@ namespace Kombos.Services
                 foreach (var agent in agents)
                 {
                     if (!attempted.Add((agent.BaseUrl?.TrimEnd('/'), agent.BaseUrl == null ? null : agent.Model, agent.ApiKey))) continue;
+                    ct.ThrowIfCancellationRequested();
+                    if (!_attemptBudget.TrySpend(_attemptsPerHour))
+                    {
+                        ctx.Response.StatusCode = 429;
+                        await WriteJsonAsync(ctx, new { error = "Local hourly provider-attempt budget exhausted." });
+                        return;
+                    }
                     ClaudeResult result;
                     try
                     {

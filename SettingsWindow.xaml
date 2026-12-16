@@ -254,6 +254,10 @@
                                      BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
                                      LostFocus="GatewayPortBox_LostFocus"/>
                         </Grid>
+                        <TextBlock Text="Κλήσεις παρόχων ανά ώρα / Provider attempts per hour (0 = unlimited)" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource InkSoftBrush}"/>
+                        <TextBox x:Name="GatewayAttemptsBox" Width="90" HorizontalAlignment="Left" Padding="5" Margin="0,3,0,8" FontSize="11"
+                                 Background="{DynamicResource PaperBrush}" Foreground="{DynamicResource InkBrush}" BorderBrush="{DynamicResource LineBrush}"
+                                 LostFocus="GatewayAttemptsBox_LostFocus"/>
                         <TextBlock x:Name="GatewayEndpointText" TextWrapping="Wrap" FontSize="10.5" FontFamily="Consolas" Margin="0,0,0,10"
                                    Foreground="{DynamicResource ClaudeBrush}"/>
                         <TextBlock x:Name="GatewayAuthStatusText" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,6" Foreground="{DynamicResource InkBrush}"/>
