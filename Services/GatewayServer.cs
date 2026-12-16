@@ -265,6 +265,26 @@ namespace Kombos.Services
                 if (root.ValueKind != JsonValueKind.Object)
                     throw new JsonException("Expected object.");
 
+                // Do not silently drop requested capabilities or route a named model to
+                // a different paid provider. Omitted model remains a legacy auto route.
+                foreach (var property in root.EnumerateObject())
+                {
+                    if (property.Name is not ("model" or "messages" or "stream"))
+                    {
+                        ctx.Response.StatusCode = 400;
+                        await WriteJsonAsync(ctx, new { error = "Unsupported completion option: " + property.Name });
+                        return;
+                    }
+                }
+                if (root.TryGetProperty("model", out var requestedModel) &&
+                    (requestedModel.ValueKind != JsonValueKind.String ||
+                     !string.Equals(requestedModel.GetString(), "kombos-auto", StringComparison.Ordinal)))
+                {
+                    ctx.Response.StatusCode = 400;
+                    await WriteJsonAsync(ctx, new { error = "Only the kombos-auto routing model is supported." });
+                    return;
+                }
+
                 // This endpoint implements a single JSON completion, not SSE.
                 // Reject unsupported streaming before provider selection or billing.
                 if (root.TryGetProperty("stream", out var stream) &&
@@ -286,6 +306,9 @@ namespace Kombos.Services
                             !m.TryGetProperty("role", out var r) || r.ValueKind != JsonValueKind.String ||
                             !m.TryGetProperty("content", out var c) || c.ValueKind != JsonValueKind.String)
                             throw new JsonException("Invalid message.");
+                        foreach (var property in m.EnumerateObject())
+                            if (property.Name is not ("role" or "content"))
+                                throw new JsonException("Unsupported message option.");
                         var role = r.GetString();
                         var content = c.GetString()!;
                         if (role == "system")
