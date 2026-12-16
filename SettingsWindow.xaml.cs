@@ -217,6 +217,7 @@ namespace Kombos
             GatewayEnabledCheckBox.Unchecked += GatewayEnabledCheckBox_Changed;
             GatewayPortBox.Text = _owner._gatewayPort.ToString();
             GatewayAttemptsBox.Text = _owner._gatewayAttemptsPerHour.ToString();
+            GatewayLocalModelBox.Text = _owner._gatewayLocalModel;
         }
 
         /// <summary>"Κόμβος Gateway" (v4.6.0) - ενημερώνει το endpoint URL/κατάσταση σφάλματος + το log
@@ -300,6 +301,21 @@ namespace Kombos
             _owner._gatewayEnabled = GatewayEnabledCheckBox.IsChecked == true;
             _owner.ApplyGatewaySetting();
             _owner.SaveSettings();
+            RefreshGatewayStatus();
+        }
+
+        private void GatewayLocalModelBox_LostFocus(object sender, RoutedEventArgs e)
+        {
+            var model = GatewayLocalModelBox.Text.Trim();
+            if (model.Length != 0 && !LocalGatewayClient.ValidModel(model))
+            {
+                GatewayLocalModelBox.Text = _owner._gatewayLocalModel;
+                return;
+            }
+            if (_owner._gatewayLocalModel == model) return;
+            _owner._gatewayLocalModel = model;
+            _owner.SaveSettings();
+            if (_owner._gatewayEnabled) _owner.ApplyGatewaySetting();
             RefreshGatewayStatus();
         }
 

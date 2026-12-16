@@ -258,6 +258,10 @@
                         <TextBox x:Name="GatewayAttemptsBox" Width="90" HorizontalAlignment="Left" Padding="5" Margin="0,3,0,8" FontSize="11"
                                  Background="{DynamicResource PaperBrush}" Foreground="{DynamicResource InkBrush}" BorderBrush="{DynamicResource LineBrush}"
                                  LostFocus="GatewayAttemptsBox_LostFocus"/>
+                        <TextBlock Text="Τοπικό μοντέλο / Local Ollama model (127.0.0.1:11434; blank = off)" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource InkSoftBrush}"/>
+                        <TextBox x:Name="GatewayLocalModelBox" Padding="5" Margin="0,3,0,8" FontSize="11" MaxLength="128"
+                                 Background="{DynamicResource PaperBrush}" Foreground="{DynamicResource InkBrush}" BorderBrush="{DynamicResource LineBrush}"
+                                 LostFocus="GatewayLocalModelBox_LostFocus"/>
                         <TextBlock x:Name="GatewayEndpointText" TextWrapping="Wrap" FontSize="10.5" FontFamily="Consolas" Margin="0,0,0,10"
                                    Foreground="{DynamicResource ClaudeBrush}"/>
                         <TextBlock x:Name="GatewayAuthStatusText" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,6" Foreground="{DynamicResource InkBrush}"/>

@@ -43,6 +43,7 @@ namespace Kombos.Services
         private readonly string? _accessTokenHash;
         private readonly GatewayAttemptBudget _attemptBudget;
         private readonly int _attemptsPerHour;
+        private readonly string? _localModel;
         private readonly object _lifecycle = new();
         private HttpListener? _listener;
         private CancellationTokenSource? _cts;
@@ -59,13 +60,13 @@ namespace Kombos.Services
             : this(getPriorityAgents,onRequestLogged,SendProviderAsync,TimeSpan.FromSeconds(90), accessTokenHash: accessTokenHash) { }
 
         internal GatewayServer(Func<List<GatewayAgentEntry>> getPriorityAgents, Action<GatewayRequestLogEntry> onRequestLogged,
-            string? accessTokenHash, GatewayAttemptBudget attemptBudget, int attemptsPerHour)
-            : this(getPriorityAgents,onRequestLogged,SendProviderAsync,TimeSpan.FromSeconds(90), accessTokenHash:accessTokenHash, attemptBudget:attemptBudget, attemptsPerHour:attemptsPerHour) { }
+            string? accessTokenHash, GatewayAttemptBudget attemptBudget, int attemptsPerHour, string? localModel = null)
+            : this(getPriorityAgents,onRequestLogged,SendProviderAsync,TimeSpan.FromSeconds(90), accessTokenHash:accessTokenHash, attemptBudget:attemptBudget, attemptsPerHour:attemptsPerHour, localModel:localModel) { }
 
         internal GatewayServer(Func<List<GatewayAgentEntry>> getPriorityAgents, Action<GatewayRequestLogEntry> onRequestLogged,
             Func<GatewayAgentEntry,string,List<ChatTurn>,CancellationToken,Task<ClaudeResult>> send, TimeSpan requestDeadline,
             Func<HttpListenerContext,object,Task>? writeSuccess = null, string? accessTokenHash = null,
-            GatewayAttemptBudget? attemptBudget = null, int attemptsPerHour = 0)
+            GatewayAttemptBudget? attemptBudget = null, int attemptsPerHour = 0, string? localModel = null)
         {
             _getPriorityAgents = getPriorityAgents;
             _onRequestLogged = onRequestLogged;
@@ -76,6 +77,7 @@ namespace Kombos.Services
             _accessTokenHash = accessTokenHash;
             _attemptBudget = attemptBudget ?? new GatewayAttemptBudget();
             _attemptsPerHour = Math.Clamp(attemptsPerHour, 0, 10000);
+            _localModel = LocalGatewayClient.ValidModel(localModel) ? localModel : null;
         }
         public static string CreateAccessToken() => Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
         public static string HashAccessToken(string token) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(token)));
@@ -250,6 +252,8 @@ namespace Kombos.Services
                     var models = new List<object>();
                     if (configured)
                         models.Add(new { id = "kombos-auto", @object = "model", created = 0, owned_by = "kombos" });
+                    if (_localModel != null)
+                        models.Add(new { id = LocalGatewayClient.RouteName, @object = "model", created = 0, owned_by = "local" });
                     ctx.Response.Headers["Cache-Control"] = "no-store";
                     await WriteJsonAsync(ctx, new { @object = "list", data = models });
                     return;
@@ -285,13 +289,23 @@ namespace Kombos.Services
                         return;
                     }
                 }
-                if (root.TryGetProperty("model", out var requestedModel) &&
-                    (requestedModel.ValueKind != JsonValueKind.String ||
-                     !string.Equals(requestedModel.GetString(), "kombos-auto", StringComparison.Ordinal)))
+                bool localOnly = false;
+                if (root.TryGetProperty("model", out var requestedModel))
                 {
-                    ctx.Response.StatusCode = 400;
-                    await WriteJsonAsync(ctx, new { error = "Only the kombos-auto routing model is supported." });
-                    return;
+                    if (requestedModel.ValueKind != JsonValueKind.String ||
+                        requestedModel.GetString() is not ("kombos-auto" or LocalGatewayClient.RouteName))
+                    {
+                        ctx.Response.StatusCode = 400;
+                        await WriteJsonAsync(ctx, new { error = "Supported routes: kombos-auto and configured kombos-local." });
+                        return;
+                    }
+                    localOnly = requestedModel.GetString() == LocalGatewayClient.RouteName;
+                    if (localOnly && _localModel == null)
+                    {
+                        ctx.Response.StatusCode = 503;
+                        await WriteJsonAsync(ctx, new { error = "Local model is not configured." });
+                        return;
+                    }
                 }
 
                 // This endpoint implements a single JSON completion, not SSE.
@@ -342,7 +356,9 @@ namespace Kombos.Services
 
                 var systemPrompt = systemMessages.Count == 0 ? "You are a helpful assistant." : string.Join("\n\n", systemMessages);
                 ct.ThrowIfCancellationRequested();
-                var agents = _getPriorityAgents();
+                var agents = localOnly
+                    ? new List<GatewayAgentEntry> { new(LocalGatewayClient.RouteName, "", LocalGatewayClient.Endpoint, _localModel) }
+                    : _getPriorityAgents();
                 ct.ThrowIfCancellationRequested();
                 if (agents.Count == 0)
                 {
@@ -368,7 +384,9 @@ namespace Kombos.Services
                     try
                     {
                         ct.ThrowIfCancellationRequested();
-                        result = await _send(agent,systemPrompt,history,ct);
+                        result = localOnly
+                            ? await LocalGatewayClient.SendAsync(_localModel!, systemPrompt, history, ct)
+                            : await _send(agent,systemPrompt,history,ct);
                         ct.ThrowIfCancellationRequested();
                     }
                     catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }

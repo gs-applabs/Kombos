@@ -43,6 +43,7 @@ namespace Kombos
         internal bool _gatewayEnabled = false;
         internal int _gatewayPort = 8420;
         internal int _gatewayAttemptsPerHour;
+        internal string _gatewayLocalModel = "";
         private readonly GatewayAttemptBudget _gatewayAttemptBudget = new();
         internal string _gatewayAccessTokenHash = "";
         internal GatewayServer? _gatewayServer;
@@ -1031,6 +1032,7 @@ namespace Kombos
             _gatewayAccessTokenHash = settings.GatewayAccessTokenHash ?? "";
             _gatewayPort = settings.GatewayPort > 0 ? settings.GatewayPort : 8420;
             _gatewayAttemptsPerHour = Math.Clamp(settings.GatewayAttemptsPerHour, 0, 10000);
+            _gatewayLocalModel = LocalGatewayClient.ValidModel(settings.GatewayLocalModel) ? settings.GatewayLocalModel : "";
             _autoContinueOnClaudeLimit = settings.AutoContinueOnClaudeLimit;
             _rememberedFallbackAgent = settings.RememberedFallbackAgent ?? "";
             _apiKeys.Clear();
@@ -1090,6 +1092,7 @@ namespace Kombos
                 GatewayAccessTokenHash = _gatewayAccessTokenHash,
                 GatewayPort = _gatewayPort,
                 GatewayAttemptsPerHour = _gatewayAttemptsPerHour,
+                GatewayLocalModel = _gatewayLocalModel,
                 AutoContinueOnClaudeLimit = _autoContinueOnClaudeLimit,
                 RememberedFallbackAgent = _rememberedFallbackAgent,
                 ApiKeys = new Dictionary<string, string>(_apiKeys),
@@ -4669,7 +4672,7 @@ namespace Kombos
         internal void ApplyGatewaySetting()
         {
             _gatewayServer?.Dispose();
-            _gatewayServer = new GatewayServer(GetGatewayPriorityAgents, OnGatewayRequestLogged, _gatewayAccessTokenHash, _gatewayAttemptBudget, _gatewayAttemptsPerHour);
+            _gatewayServer = new GatewayServer(GetGatewayPriorityAgents, OnGatewayRequestLogged, _gatewayAccessTokenHash, _gatewayAttemptBudget, _gatewayAttemptsPerHour, _gatewayLocalModel);
             _gatewayStartError = null;
 
             if (!_gatewayEnabled) return;
