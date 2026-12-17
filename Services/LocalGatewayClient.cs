@@ -57,7 +57,7 @@ namespace Kombos.Services
             var choices = root.GetProperty("choices");
             if (choices.GetArrayLength() != 1) throw new JsonException("Invalid local response choices.");
             var text = choices[0].GetProperty("message").GetProperty("content").GetString();
-            if (text == null) throw new JsonException("Missing local response text.");
+            if (string.IsNullOrWhiteSpace(text)) throw new JsonException("Missing local response text.");
             long ReadUsage(string key) =>
                 root.TryGetProperty("usage", out var usage) && usage.TryGetProperty(key, out var value) &&
                 value.TryGetInt64(out var n) && n >= 0 && n <= int.MaxValue ? n : 0;
