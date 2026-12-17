@@ -539,6 +539,7 @@ namespace Kombos
         /// <summary>Αν οι συντομεύσεις global δεν καταχωρίστηκαν (άλλη εφαρμογή τις κρατά), ο χρήστης ενημερώνεται - όχι σιωπηλή αποτυχία (§0Β.2).</summary>
         private void NotifyHotkeyConflicts()
         {
+            if (!GlobalKeyboardEnabled) return; // intentional compatibility policy, not a conflict
             var failed = new List<string>();
             if (!_hotkeyRegistered) failed.Add("Ctrl+Alt+K");
             if (!_anywhereHotkeyRegistered) failed.Add("Ctrl+Alt+Space");

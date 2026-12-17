@@ -404,6 +404,8 @@ namespace Kombos
         }
 
         // ---------- Global hotkey (Ctrl+Alt+K) - άνοιγμα/επαναφορά του Kombos από οπουδήποτε στα Windows ----------
+        // Windows / Microsoft 365 compatibility: tray and local actions only.
+        private static bool GlobalKeyboardEnabled => false;
         private const int HotkeyId = 0x4B4B; // αυθαίρετο, μοναδικό αναγνωριστικό
         private const int AnywhereHotkeyId = 0x4B4D; // Kombos Anywhere (v4.5.0) - ξεχωριστό αναγνωριστικό
         private const uint ModControl = 0x0002;
@@ -484,7 +486,8 @@ namespace Kombos
             if (_hwndSource != null || _reallyExiting) return;
             var handle = new WindowInteropHelper(this).Handle;
             _hwndSource = HwndSource.FromHwnd(handle);
-            _hwndSource?.AddHook(HwndHook);
+            _hwndSource?.AddHook(HwndHook); // still required for WM_GETMINMAXINFO
+            if (!GlobalKeyboardEnabled) return;
             // Το Ctrl+Alt+K μπορεί ήδη να είναι δεσμευμένο από άλλη εφαρμογή - σε αυτή την περίπτωση το
             // RegisterHotKey αποτυγχάνει σιωπηλά (επιστρέφει false)· καταγράφουμε την κατάσταση ώστε να μην
             // προσπαθήσουμε να το ξε-καταχωρίσουμε αργότερα (θα ήταν άσκοπη κλήση, όχι σφάλμα).
@@ -520,12 +523,12 @@ namespace Kombos
         {
             const int WM_HOTKEY = 0x0312;
             const int WM_GETMINMAXINFO = 0x0024;
-            if (msg == WM_HOTKEY && wParam.ToInt32() == HotkeyId)
+            if (GlobalKeyboardEnabled && _hotkeyRegistered && msg == WM_HOTKEY && wParam.ToInt32() == HotkeyId)
             {
                 ShowAndActivate();
                 handled = true;
             }
-            else if (msg == WM_HOTKEY && wParam.ToInt32() == AnywhereHotkeyId)
+            else if (GlobalKeyboardEnabled && _anywhereHotkeyRegistered && msg == WM_HOTKEY && wParam.ToInt32() == AnywhereHotkeyId)
             {
                 OpenAnywhereBar();
                 handled = true;
