@@ -95,6 +95,7 @@ namespace Kombos.Services
             } catch (FormatException) { return false; }
         }
 
+        /// <summary>Only loopback host names, optionally with a numeric port.</summary>
         internal static bool IsLoopbackHost(string? host)
         {
             if (string.IsNullOrEmpty(host)) return false;

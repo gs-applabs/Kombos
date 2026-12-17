@@ -1359,11 +1359,19 @@ namespace Kombos
         internal void FlushConversationSave(bool wait)
         {
             _saveDebounce?.Stop();
-            if (!_savePending) return;
-            _savePending = false;
-            var task = ConversationStore.SaveSnapshotAsync(ConversationStore.Serialize(_conversations), _conversationsSyncFolder);
-            if (wait) { try { task.Wait(TimeSpan.FromSeconds(5)); } catch { } }
+            if (_savePending)
+            {
+                _savePending = false;
+                _conversationWrites.Track(ConversationStore.SaveSnapshotAsync(ConversationStore.Serialize(_conversations), _conversationsSyncFolder));
+            }
+            // Wait for earlier background writes even when no new save is pending.
+            if (wait) _conversationWrites.Wait(TimeSpan.FromSeconds(5));
         }
+
+        private readonly PendingWrites _conversationWrites = new();
+
+        /// <summary>Allow normal shutdown instead of hiding in the tray during Windows session end.</summary>
+        internal void PrepareForSessionEnd() => _reallyExiting = true;
         internal void SaveProjects() => ProjectsListStore.Save(_projects, _conversationsSyncFolder);
 
         /// <summary>Αλλάζει τον φάκελο συγχρονισμού συζητήσεων (Ρυθμίσεις → Project) - "συνεργασία ανάμεσα σε
