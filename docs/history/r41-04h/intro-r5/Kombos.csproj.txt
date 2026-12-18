@@ -1,0 +1,94 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Πρέπει να ταιριάζει με το Kombos.Localization.L.AppVersion και το installer\Kombos.iss (ελέγχεται από test): το installer-e2e διαβάζει από εδώ την έκδοση του εγκατεστημένου .exe. -->
+    <Version>4.9.10</Version>
+    <FileVersion>4.9.10.0</FileVersion>
+    <AssemblyVersion>4.9.10.0</AssemblyVersion>
+    <InformationalVersion>4.9.10</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <AssemblyName>Kombos</AssemblyName>
+    <RootNamespace>Kombos</RootNamespace>
+    <ApplicationTitle>Κόμβος</ApplicationTitle>
+    <ApplicationIcon>kombos.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="kombos.ico" />
+  </ItemGroup>
+
+  <!-- Ο φάκελος plugins-src\ έχει τα δικά του, ξεχωριστά .csproj (π.χ. το δείγμα KombosWeather) - χωρίς
+       αυτή την εξαίρεση, το implicit wildcard **/*.cs του SDK μαζεύει και τα δικά ΤΟΥΣ obj\ generated
+       αρχεία (AssemblyInfo.cs κ.λπ.), προκαλώντας CS0579 duplicate-attribute σφάλματα στο ίδιο το Kombos. -->
+  <ItemGroup>
+    <Compile Remove="plugins-src\**\*.cs" />
+    <None Remove="plugins-src\**" />
+    <Compile Remove="Kombos.Tests\**\*.cs" />
+    <None Remove="Kombos.Tests\**" />
+  </ItemGroup>
+
+  <!-- Το UseWindowsForms προσθέτει αυτόματα global using System.Windows.Forms, που συγκρούεται με τα
+       ομώνυμα τύπους του WPF (Application/Button/Brush/Color/DragEventArgs/KeyEventArgs κ.ά.) σε όλο το
+       project. Το TrayIconService.cs έχει ήδη το δικό του, τοπικό using - δεν χρειάζεται global. -->
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Φωνή (v4.5.0) - System.Speech.Synthesis (TTS, ανάγνωση απαντήσεων) και System.Speech.Recognition
+         (STT, φωνητική εισαγωγή). 100% τοπικό/δωρεάν - χρησιμοποιεί τον ενσωματωμένο μηχανισμό φωνής των
+         Windows, καμία κλήση cloud/API key. Στο .NET 10+ (windows-desktop) είναι πλέον ξεχωριστό πακέτο, όχι
+         built-in όπως στο .NET Framework. -->
+    <EmbeddedResource Include="Data/suite-apps.json" />
+    <EmbeddedResource Include="Resources\suite\*.ico" />
+    <PackageReference Include="System.Speech" Version="11.0.0" />
+    <!-- Optional post-install OPSIS introduction (IntroWindow.cs); the video is the approved master, never re-encode it. -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+    <None Include="Assets\intro\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Kombos.Tests" />
+  </ItemGroup>
+
+  <!-- Επίσημα plugins ("Λήψη & Ενσωμάτωση" γκαλερί στις Ρυθμίσεις → Επεκτάσεις) - τα .dll τους χτίζονται
+       ξεχωριστά (plugins-src\) και αντιγράφονται εδώ χειροκίνητα· το Kombos τα ενσωματώνει σαν απλά αρχεία
+       περιεχομένου ώστε να ταξιδεύουν μαζί με κάθε build/publish/installer, διατηρώντας τη δομή φακέλων
+       PluginsBundled\<Όνομα>\*.dll (χρειάζεται η PluginLoader-συμβατή διάταξη ένα .dll ανά υποφάκελο). -->
+  <ItemGroup>
+    <None Include="PluginsBundled\**\*.dll">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>PluginsBundled\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </None>
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OpsisWpfDll Condition="'$(OpsisWpfDll)' == ''">$(MSBuildProjectDirectory)/libs/Opsis.UI.Wpf.dll</OpsisWpfDll>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Resolve the explicitly selected file, not a simple-name match from another search location. -->
+    <None Remove="libs/Opsis.UI.Wpf.dll" />
+    <Content Remove="libs/Opsis.UI.Wpf.dll" />
+    <Reference Include="$(OpsisWpfDll)"><HintPath>$(OpsisWpfDll)</HintPath><Private>true</Private></Reference>
+  </ItemGroup>
+  <Target Name="RequireOpsisWpf061" BeforeTargets="ResolveReferences">
+    <Error Condition="!Exists('$(OpsisWpfDll)')" Text="Supply the certified .NET 11 Opsis.UI.Wpf 0.6.1 DLL using -p:OpsisWpfDll=path. No WinForms or .NET 10 DLL substitution." />
+    <GetFileHash Files="$(OpsisWpfDll)" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_OpsisWpfActualHash"/></GetFileHash>
+    <Error Condition="'$(OpsisWpfCertification)' != 'true' And '$(OpsisWpfExpectedSha256)' != ''" Text="An alternative hash is allowed only in explicit candidate certification mode." />
+    <Error Condition="'$(OpsisWpfCertification)' == 'true' And '$(GITHUB_ACTIONS)' != 'true'" Text="Candidate certification requires GitHub Actions." />
+    <Error Condition="'$(OpsisWpfCertification)' == 'true' And !$([System.Text.RegularExpressions.Regex]::IsMatch('$(OpsisWpfExpectedSha256)', '^[A-Fa-f0-9]{64}$'))" Text="Candidate certification requires a valid expected SHA256." />
+    <Error Condition="'$(OpsisWpfCertification)' != 'true' And '$(_OpsisWpfActualHash)' != '7DBA792BC8721780EF1F405CE485A4E7798D7AE316D3DFBFE58B5049A9C086AB'" Text="WPF binary differs from the pinned 0.6.1 package." />
+    <Error Condition="'$(OpsisWpfCertification)' == 'true' And '$(_OpsisWpfActualHash)' != '$(OpsisWpfExpectedSha256)'" Text="WPF binary differs from the verified CI candidate." />
+    <GetAssemblyIdentity AssemblyFiles="$(OpsisWpfDll)"><Output TaskParameter="Assemblies" ItemName="_OpsisWpfIdentity"/></GetAssemblyIdentity>
+    <Error Condition="'%(_OpsisWpfIdentity.Name)' != 'Opsis.UI.Wpf' Or '%(_OpsisWpfIdentity.Version)' != '0.6.1.0'" Text="Wrong WPF assembly identity." />
+  </Target>
+  <Target Name="RejectUnpromotedWpfCandidatePublish" BeforeTargets="PrepareForPublish" Condition="'$(OpsisWpfCertification)' == 'true'">
+    <Error Text="Candidate certification builds cannot be published. Promote the verified DLL and update the production pin first." />
+  </Target>
+</Project>

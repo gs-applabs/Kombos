@@ -1,0 +1,3 @@
+# R4.1 MERGE 04H — historical Kombos intro
+
+All 12 paths from 149346d2315e3b347caa2a3d6ae5a1e59f1e90ef retained byte-for-byte, including original R5 WebM and poster, isolated player, installer hook and startup source. Historical-only, not copied into build/publish assets or executable discovery. The required current R7 intro and logo are not established by this older branch, so do not activate or claim R7 acceptance. Port current media and policy (first-run/always/never, preview, skip, sound/reduced motion) only with verified exact current payload. Current installer/security/runtime unaffected. No release or deletion.

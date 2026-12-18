@@ -1,0 +1,281 @@
+# Changelog
+
+All notable changes to Kombos, summarized here for GitHub. The full changelog - in all 4 supported
+languages (Greek, English, French, German) - is always available inside the app itself, via the Help panel's
+"Version history" tab.
+
+## v4.9.10 — Unpublished development candidate
+
+- Synchronize application, assembly, installer and in-app history versions for a genuine upgrade from published v4.9.9.
+- Public Unified OPSIS.UI WPF integration remains pinned to the existing verified hash and ABI. No release or tag is created; Windows build and installer E2E evidence for this exact source is required.
+- Optional, skippable OPSIS family introduction offered after installation (`--installer-intro`, WebView2): per-app video (Spectrum V2 Footer R5, Greek captions baked in, nothing drawn over it); skipped in silent installs, closes by itself after 22 s, a missing WebView2 never blocks setup. NOT VERIFIED on real Windows (playback not watched).
+
+## v4.9.9 — Migration to .NET 11
+
+**Runtime**: Kombos (and the bundled plugin projects) now target `net11.0-windows` and require the **.NET 11 Desktop Runtime** (framework-dependent installer). Build SDK pinned via `global.json` (11.0.100); CI uses `dotnet-version: 11.0.x`; `System.Speech` 11.0.0; the plugin scaffolder now generates `net11.0-windows` projects. No functional changes.
+
+**Security (review before release)**: links opened from tool/plugin data are limited to http/https (no file:, ms-msdt:, search-ms: or other protocol handlers); the plugin marketplace now rejects zips that would expand beyond 500 MB or 20000 entries (zip bomb) before extracting. Suite: Opsis is detected by Opsis.exe only. Unit tests added (155 total).
+
+**Docs**: the in-app "Version history" now has a v4.9.9 entry in all 4 languages (it states that the .NET 11 Desktop Runtime is required); README version badge corrected (v4.9.2 -> v4.9.9) and the Desktop Runtime download link now points to .NET 11.
+
+## v4.9.8 — Security hardening and account rename
+
+**Gateway ("Kombos Gateway")**: requests carrying an `Origin` header (i.e. coming from a web page) are rejected with 403, a `Content-Type` other than `application/json` gets 415 (closes the CORS "simple request" hole), malformed JSON returns 400 instead of 500. New `GatewayServer.CheckRequestSafety`; the existing body limit (413) and concurrency limit (503) are kept. No bearer token was added (open decision).
+
+**Nexus Marketplace / plugins**: only `https://github.com/owner/repo` (or `www.github.com`) is accepted, owner/repo must match `^[A-Za-z0-9._-]{1,100}$`, 2-minute timeout, 100 MB download limit (`DownloadLimitedAsync`), extraction into a sub-folder with guaranteed cleanup. New `PluginLoader.ResolveUnder` blocks path traversal on install/uninstall of plugin folders.
+
+**CI**: `windows-ci.yml` now runs with `permissions: contents: read`.
+
+**Rename**: the GitHub account `giorstergiopoulos-design` is now `gs-applabs` (update/catalogue URLs, RepositoryUrl, Company/Publisher/Copyright, README, installer, LICENSE). Trusted-owner checks accept both names. Earlier history below is unchanged.
+
+**Tests**: `GatewaySafetyTests`, `PluginMarketplaceTests`, legacy-owner catalogue test.
+
+## v4.9.7 — In-app update that installs, performance, dark installer, catalogue-only family
+
+**Update really installs (found: the update was only announced, never installed)**: the toast / Settings → Updates now has **Install now**. It picks exactly `KombosSetup-<new version>.exe` from the latest release, requires a SHA-256 (the `.sha256` asset or GitHub's digest; no hash → no download), downloads with a 60 s no-data timeout and verification, starts the normal installer (UAC, same AppId → upgrade in Program Files, log in `%AppData%\Kombos\logs`) and then closes the app. If UAC is declined the app stays open. It never installs an older, equal or pre-release version. The installer is started by the app and is never killed by process tree (lesson from GearWin 6.9.9: a `/T` kill would take the setup down with the app); the old running copy is closed by Inno's Restart Manager (`CloseApplications`).
+**CI (installer-e2e `from-latest`)**: now starts the previous published program, keeps it running while the new setup upgrades it, and asserts a real version increase, that the old process was closed, and the `KombosSetup-<x.y.z>.exe` naming the updater depends on. Runs on the runners after the push.
+
+**Performance (§8 of the master plan)**
+- Conversations are saved **atomically** (temp file + replace, previous copy kept as `.bak`, load falls back to it), **compact** JSON, in the **background**, **debounced** (700 ms) and one write at a time; flushed on exit, on folder change and before an update. Fixes the data-loss risk of a crash in the middle of a write.
+- Long conversations render only the last 120 turns, **Show earlier messages** loads 120 more (cheap virtualization).
+- Project import/indexing runs in the **background** (UI no longer freezes), streaming hash (files are not read into memory), files over 64 MB are not hashed, progress + cancellation.
+- Local gateway: **413** for bodies over 1 MB (not read into memory) and at most 8 concurrent requests (**503** beyond).
+
+**Installer**: follows the Windows light/dark theme (`WizardStyle=modern dynamic`), with dark tall pictures and transparent small PNGs (generated by `tools/make-wizard-art.py`).
+
+**The Opsis family window keeps its downloads** (same as every app of the family): **Download / Update / Cancel** with confirmation (file, size, source), SHA-256 check, stall timeout, `.part` cleanup and no silent run. (A first draft of this version removed them by mistake; restored.)
+
+**Hotkeys**: Ctrl+Alt+K and Ctrl+Alt+Space do not conflict with Windows defaults; if another application already holds one, the user now gets a tray notice and a tooltip instead of a silent failure (4 languages).
+
+**Tests**: 108 (19 new): update planning (exact asset, newer only, hash required, API failure), installer start info (normal UAC installer, never silent, only a real `KombosSetup-x.y.z.exe`), atomic saves / backup fallback / concurrent writes, gateway 413 and limits, background indexing + cancellation, family downloads present, dark installer assets.
+
+**Not verified**: the update was exercised by tests with a fake release API; a real download + UAC + upgrade on a runner happens only after the push (installer-e2e), and the dark wizard has not been seen on screen (the installer was compiled, never run here); the "Show earlier" button was not clicked in the live UI.
+
+## v4.9.6 — Release hygiene
+
+**Traces**: every project now builds deterministically (`Directory.Build.props`: `ContinuousIntegrationBuild`, `Deterministic`, `DeterministicSourcePaths`, `PathMap`), without PDB files in Release. A test (`HygieneTests`) scans our binaries (app, bundled plugins, `_ref`) and every tracked text file for build paths, machine/user names and the personal e-mail address (the debug path built into Microsoft's own apphost template is excluded, it is not ours). The five bundled plugin DLLs and `plugins-src/_ref/Kombos.dll` were rebuilt clean. New commits use the GitHub noreply identity.
+
+**Release information**: Company / Product / Description / Copyright / Authors / RepositoryUrl and File/Assembly/Product version on every exe and dll we build; the installer has the same publisher (`giorstergiopoulos-design`), publisher / support / updates URLs and full version-info resource. A test reads the VersionInfo.
+
+**Inno Setup 7**: `Kombos.iss` refuses to compile with anything older (`#if Ver < EncodeVer(7,0,0) #error`), `tools/release.ps1` looks for Inno Setup 7; CI installs Inno Setup 7.1.1 from the project's official GitHub release after checking its pinned SHA-256 and its Authenticode signature (Pyrsys B.V.).
+
+**No hidden PowerShell**: the installer ended the old per-user program with `powershell -ExecutionPolicy Bypass` (hidden); it now uses WMI (`Win32_Process`) from inside setup, matching the exact old folder. (The app itself never ran PowerShell; a test keeps it that way.)
+
+**Security scan**: the `security-scan` workflow's last run on the published release was green (Defender no detection, trace scan clean, gitleaks no leaks, no vulnerable NuGet packages); `dotnet list package --vulnerable` is clean for the current code.
+
+**Not verified**: the CI path of the new Inno 7 install and the WMI process termination run on the CI runners only after the push (installer-e2e `from-per-user` runs the old program while upgrading); the security scan of this very version runs when the release is published.
+
+## v4.9.5 — MIT license
+
+- Kombos is now released under the **MIT License**: added `LICENSE` (standard text, recognised by GitHub, "Copyright (c) 2026 giorstergiopoulos-design"), a License section in the README (Greek/English), `PackageLicenseExpression` + `Copyright` in the project file, and the license page in the installer (`LicenseFile`; silent installs are unaffected).
+
+## v4.9.4 — Install in Program Files, upgrade migration, installer CI, plugin trust
+
+**Changed**
+- The installer now installs **for all users in `%ProgramFiles%\Kombos`** (administrator, 64-bit). Settings and conversations stay in `%AppData%\Kombos`; the executable is no longer writable by a standard user.
+- **Migration from the per-user install** (`%LocalAppData%\Programs\Kombos`): setup ends the old running program (exact path only), runs its uninstaller silently, checks that the uninstall entry and folder are gone (cleans what is left of its own old copy, stops with a message in all four languages otherwise), removes the old `HKCU Run` value and Startup shortcut, and carries the "start with Windows" wish over (pre-selected task; applied explicitly in a silent upgrade). One uninstall entry, one set of shortcuts, one `Kombos.exe`.
+- "Start with Windows" is now the same per-user `Run` value the app writes itself (removed on uninstall); a silent uninstall never deletes your settings, an interactive one asks.
+- Pascal uninstall key written with a single brace in code (`{`), `{{` only in `[Setup]` (the bug found in Opsis News Crawler).
+
+**Added**
+- **Free installer end-to-end CI** (`.github/workflows/installer-e2e.yml`, standard `windows-2022`/`2025` runners, a timeout on every step, a hanging setup/uninstaller fails the step): fresh install, upgrade from the old per-user release, upgrade from the latest release, smoke start (isolated data folder), uninstall and leftovers check. `tools/release.ps1` builds the setup the same way locally and on CI; PowerShell scripts were checked with the PowerShell parser. `windows-ci.yml` builds and runs the unit tests on every push.
+- **Plugin trust model**: a plugin folder under `%AppData%\Kombos\plugins` (writable by the user) is only loaded when its SHA-256 (of **all** `.dll` in the folder, so a planted dependency changes it) equals the bundled plugin of the install folder, or the user approved that exact hash (prompt in 4 languages, "No" is the default; a *changed* plugin asks again). Installing from the gallery / Nexus approves it implicitly (explicit user action). 7 tests.
+
+**Not verified**: the installer was compiled and parsed but NOT run on this PC (by rule); the end-to-end scenarios run on the CI runners only. UAC and per-monitor DPI cannot be tested there.
+
+## v4.9.3 — Download robustness, safe launching
+
+**Fixed**
+- Showcase download could hang forever on a stalled connection (no timeout) — now a 60 s no-data timeout (renewed with every chunk) throws `TimeoutException`; the download also takes a `CancellationToken` and the card shows a **Cancel** button while downloading.
+- A failed, timed-out or cancelled download left a half-written `.part` file in Downloads — it is now always deleted. The "already downloading" guard is released in every case (success, failure, cancel), so pressing Download again works.
+- `explorer.exe` is started by its full path (`%WINDIR%\explorer.exe`) in the showcase and in the plugin scaffolder.
+- "Open" in the showcase only starts an existing, fully-qualified local `.exe` (otherwise a message, in all four languages).
+
+**Tests added**: stalled connection → TimeoutException and no `.part`; cancellation → OperationCanceledException and no `.part`; failed request leaves no `.part`; Cancel/AppNotFound strings in 4 languages (existing localisation test).
+
+**Not verified**: a real >1 GB or flaky-network download; the Cancel button was not clicked in the live UI (logic covered by tests).
+
+## v4.9.2 — Real icons in the Opsis family, bug audit, installer branding, repo presentation
+
+**Added**
+- The Opsis family window now shows the REAL icon of all 7 apps (embedded multi-size `.ico` resources, picked per DPI; a letter tile only as a fallback for an unknown future app). Test: every catalogue app resolves to an embedded icon, and a 200 % DPI request picks a larger frame.
+- Installer: Kombos icon on the setup window and on the wizard pages (large/small images at 100/150/200 % DPI).
+- Release now ships a `.sha256` file; the README explains how to verify it. README has the app icon, new screenshots of the real UI (dark and light) in `docs/img`, and a 1280x640 social-preview image.
+- Localisation-coverage test: every guide/showcase/update string exists in all four languages (no empty strings, no untranslated copies, placeholders preserved), and every catalogue app has el/en/fr/de text.
+
+**Bug audit (real app run, dark + light, 8 windows + installer) — found / fixed**
+1. Showcase downloads used a client with a 30 s total timeout, which would cut every large installer (GearWin 74 MB, Media Player Pro 100 MB) — fixed with a no-timeout download client (test added).
+2. Double-clicking Download started the same download twice — guarded.
+3. Download progress re-rendered all cards on every chunk — throttled to whole-percent changes.
+4. Command palette: item name and the "Tool" label were glued together ("ChatGPTΕργαλείο") — spacing fixed.
+5. Accounts and Analytics window title icons were invisible in dark theme (default dark foreground on dark header) — fixed.
+6. The tool search box had no visible hint — placeholder added (tooltip/automation name existed only as a tooltip).
+7. Welcome guide and showcase let Tab move focus to controls behind the overlay — focus now cycles inside the overlay; the guide focuses its Next button.
+8. Language change while the showcase/guide/toast was open left old-language text — refreshed.
+9. Showcase buttons had no accessible names ("Download" for which app?) — names include the app.
+
+**Still open / not verified**: 150 %/200 % display scaling was not run on a real scaled display (icon frame selection is unit-tested; layout is DPI-independent WPF); RTL not applicable (no RTL language); the tray balloon was not observed live (toast was); real installer download from the showcase is covered by unit tests only.
+
+**Repo hygiene**: removed the outdated `screenshots/` folder (replaced by `docs/img/`); `release/` is git-ignored. Kept: `PluginsBundled/*.dll` (shipped with the app), `plugins-src/_ref/Kombos.dll` (reference for building plugins), HANDOFF.md, CLAUDE.md.
+
+## v4.9.1 — Opsis family: French/German descriptions, wrapped setting label
+
+- The Opsis family showcase now has French and German descriptions for every app (previously they fell back to English).
+- The "Notify about new versions" setting label wraps instead of clipping in longer languages.
+- Test-only environment switches `KOMBOS_TEST_OPEN` and `KOMBOS_TEST_CURRENT_VERSION` (no effect unless set) used for automated screenshots; verified the update toast, the showcase and the Settings window in the real app.
+
+## v4.9.0 — Welcome guide, Opsis family, update notice
+
+- Welcome guide shown on each new major/minor version (remembered per version, "Don't show again", Esc/arrow keys). It closes by shrinking into the app's animated icon, like the startup curtain.
+- "The Opsis family" showcase (Settings → Help, tray menu, Classic Help menu; offered once after the guide): one card per suite app with install state, Open / Download / Details. Catalogue embedded as fallback, refreshed at most once a day from GitHub (https + GitHub hosts only, 256 KB cap, validated). Downloads need confirmation and a matching SHA-256; the installer is never run automatically.
+- New-version notice: tray balloon + in-window toast, one GitHub request after ~30 s then every 24 h (ETag), once per version, switch in Settings → Updates. The manual "Check for update" now defaults to the Kombos repo and uses proper semver comparison.
+- Four languages (EL/EN/FR/DE) for all new strings; the catalogue's app descriptions exist in Greek and English (other languages fall back to English).
+- `KOMBOS_DATA_DIR` environment variable relocates all app data (used for isolated tests).
+
+## v4.8.2 — Splash landing + layout polish
+
+The startup curtain's icon now flies to the exact position and size of the animated icon inside the app (next to the "Κόμβος" title), measured from the real layout. Larger main window (1280x880, min 1040x660) and larger secondary windows (Settings, Agent settings, Accounts, Analytics, Appearance, Conversation viewer, Command palette). Status bar no longer overlaps (shorter task label/progress bar), category tabs wrap instead of showing a clipped scrollbar, dark progress bar.
+
+## v4.8.1 — Upgrade to .NET 10
+
+The app, the test project and all five plugins now target `net10.0-windows` (requires the .NET 10 Desktop Runtime). The internal `ThemeMode` enum was renamed `AppThemeMode` (it collides with WPF's new `System.Windows.ThemeMode`); the saved settings format is unchanged. Bundled plugins were rebuilt against the new host.
+
+## v4.8.0 — Sidebar collapse, MotionDeskTop-style
+
+the "expanded" state (default) now shows an icon+label on every button (Theme/Language/Appearance/Artifacts/Projects/Settings) instead of bare icons - the "collapsed" state stays the familiar narrow icon-only rail. The collapse button now lives inside that same column (below the icons) and automatically follows the sidebar whether it's on the left or right, no more manual cross-column position math.
+
+## v4.7.0 — Visual & usability pass
+
+**vector icons** instead of emoji in window chrome, the main toolbar, and the sidebar (clean line-icon style) · **dark mode in neutral charcoal #171717** (instead of the previous warm brownish-black) · **sidebar collapse** with a toggle button below the icons, centered with them · **📋 Paste** buttons on the API key/username/password fields (a safe alternative to reading saved browser passwords, which was explicitly declined for security reasons) · the auto-continue-with-another-agent feature (v4.6.0) got more correct: a Yes/No pop-up the FIRST time, then it remembers the choice and continues automatically without asking again · Agent settings were reorganized into collapsible sections (less clutter). Live-tested on a real running instance (UI Automation, no keys): the Gateway endpoint was confirmed working end-to-end; found that Ctrl+Alt+Space (Kombos Anywhere) can silently conflict with another app on some machines (known issue, open for a fix).
+
+## v4.6.0 — Kombos Gateway + automatic agent continuation
+
+Kombos Gateway (an explicit request after the "final" v4.5.0 - an exception, not scope creep): a new local HTTP gateway, inspired by the open-source OmniRoute (github.com/diegosouzapw/OmniRoute, MIT) - an OpenAI-compatible endpoint (`http://127.0.0.1:PORT/v1/chat/completions`) other tools (VS Code, Cursor, Claude Code, etc.) can point at instead of talking to a provider directly. Routes automatically to Kombos's central agent, with automatic **fallback** to the next configured agent if the first fails (rate limit/quota/network) - the same spirit as OmniRoute's "automatic fallback across 359 providers," but configured entirely through Kombos's already-friendly GUI (Settings → Behavior: one checkbox + one port), not .env files/a CLI/Docker/a separate dashboard - this is the "friendlier OmniRoute" that was asked for. Secure by design: listens ONLY on 127.0.0.1, never on the network. No code was copied from OmniRoute (different language/architecture - Node.js there, C#/.NET here) - only the idea of a single local gateway with automatic fallback was built from scratch, using the keys you've already entered into Kombos. Alongside it, new **automatic continuation when Claude nears/hits its limit** - explicit user request: the FIRST time, a pop-up proposes the first already-configured agent (Yes/No), and your choice is remembered from then on - Kombos automatically draws on that same agent next time, without asking again, so the conversation/project keeps going uninterrupted. Settings → Behavior has the enable checkbox plus a "Reset" button to pick a different agent later. The reply bubble always shows which agent actually answered - no silent/hidden switching.
+
+## v4.5.0 — FINAL VERSION
+
+Kombos is now complete as a multi-tool - no version is planned after this one. A large final wave: **🔄 Check for updates** (Settings → About, manual only, never a silent download/install) · **Import from ChatGPT/Claude.ai** (their conversations.json export files) · **Kombos Anywhere** (Ctrl+Alt+Space opens a mini quick-capture bar from anywhere, with an option to add the answer to the main conversation) · **Multi-window** (detach any conversation into its own window, with "Copy all as Markdown") · **/image** (real image generation inside the conversation via the OpenAI Images API, using the already-saved ChatGPT key) · **Real-time collaboration** (two computers pointed at the same sync folder see each other's changes automatically, via file watching) · **Local analytics dashboard** (tokens-per-session chart plus a per-tool breakdown, no telemetry) · **Plugin SDK v2** (a "New Plugin" wizard scaffolds a ready-to-build project) · **Nexus Marketplace** (install a plugin from a folder or Git URL) · **Artifact live preview** (real HTML/SVG/Markdown rendering in its own window, not just a code list) · an accessibility pass (AutomationProperties.Name on key icons/window controls). On "response speed/cost": the standing cache-friendly system prompt (since v2.8.0) already applies to every agent; real automatic routing to a cheaper tool or batching were evaluated and deliberately NOT built (it would mean Kombos silently overriding the user's own agent choice, or doesn't fit real-time chat) - an honest choice, not an oversight.
+
+## v4.3.0 — Local project search + message actions (second wave toward the final v4.5.0)
+
+new `/search <keywords>` command - searches the active project's full content (not just the file tree like /readfile), locally, with term-frequency scoring, zero token cost (a "local RAG-lite" without embeddings/vector DB). Right-click on any message now offers "Copy as Markdown", "Copy as plain text", and "Quote in new message".
+
+## v4.2.0 — Voice + Presets + Focus mode (first wave toward the final v4.5.0)
+
+new 🔊 "Read aloud" button on every agent reply (local, free text-to-speech via System.Speech, no cloud/API key), and a new 🎤 voice-input button next to the message field (push-to-talk: press, speak once, press again - not continuous listening). New "Presets" section in Agent settings: save the current agent + instructions combo under a name, apply it again later with one click instead of retyping the same instructions. New "Focus mode" (F11, or the View menu on Windows Classic): hides sidebar/menu bar/header/tool catalog/status bar, leaving only the conversation - Esc exits it. v4.5.0 has been set as Kombos's FINAL version - everything from here builds toward that point; see the full roadmap for what's left.
+
+## v4.1.0 — Real Light/Dark fix + conversation forking + Prompt Library
+
+dark mode visibly "didn't work" on the Windows Classic skin - the real cause was found (Classic's palette completely ignored dark mode) and a real dark variant was added. New "Theme" option in Appearance with 3 states: Light / Dark / System (automatically and live follows the Windows theme). Also fixed the language/Artifacts popup position on Windows Classic (correctly anchored but with the wrong Placement, landing outside the window) and the too-narrow title field in "+ New Project". Research into similar open-source apps (LibreChat, NextChat, Cherry Studio) produced two new, original implementations: "🔀 Fork" a conversation from any message (a new independent conversation with the history up to that point, without altering the original), and a "📚 Prompt Library" (10 original starter prompts across 5 categories - zero token cost until you send one). Search across ALL conversations (title + content) was already implemented earlier.
+
+## v4.0.0 — Milestone: skin/window fixes, Accounts, catalog pagination
+
+skin/window fixes + Accounts + catalog pagination. The Windows Classic skin had forgotten popups (language, Artifacts, Projects/history) that stayed rounded and appeared at the sidebar's now-hidden position - fully fixed, along with a deeper cause: a MenuItem in the classic menu bar isn't a safe anchor once its menu closes, so popups were silently failing to open. The Nexus skin in dark mode now uses a neutral charcoal/graphite palette (Adobe Acrobat Pro dark-mode style) instead of the previous very dark one. Maximizing now respects the exact screen boundaries (taskbar/multi-monitor setups) instead of overflowing. The tool catalog now pages through tiles with side arrows instead of a scrollbar. New "Accounts" window (from the tray icon) showing which tools have saved details and opening the tool's real login/signup page in your browser - Kombos never logs in or signs up on your behalf.
+
+## v3.9.0 — Projects (Claude Desktop style) + fixes
+
+new "PROJECTS" section above the conversation list with a "+ New Project" button - group conversations under a name, new chats started inside a Project are auto-assigned to it. The attach button now accepts ANY file type (not just images) - .md/.txt/.json/code get added as text context to the chat. New optional username/password fields per agent in settings (DPAPI-encrypted, for your own reference only - never auto-fills any website login). New catalog tool "OmniRoute" (a third-party local AI gateway, community project - you need to start it yourself). GitHub's MCP connector is pre-filled as an example in the MCP servers list (needs OAuth that isn't automated yet). Fixes: the "Orbit" animated background now shows the orbit path line, and the leftmost gear in "Gears" no longer overlaps the animated title icon.
+
+## v3.8.0 — Command Palette + Business Toolkit + Shared Projects
+
+new Ctrl+K quick-command window searching across tools/commands/settings. New Business Toolkit (local plugins, zero token cost): /vat, /loan, /percent, /workdays (business days aware of Greek public holidays), /iban, /invoice-number. New "Shared Projects": publish a Project Memory project as a ZIP inside the sync folder - every computer with the same folder sees the list with a status (Pending/In progress/Completed) and can download the ZIP (there's no public API for claude.ai's Projects, so this is the real alternative). Fixes: the Windows Classic skin now has the correct gray background/navy titlebar everywhere, and the Nexus skin's vertical tab labels no longer get cut off.
+
+## v3.7.0 — Visual upgrade + Creative Toolkit
+
+two new skins (Windows Classic — square corners everywhere, raised 3D-bevel tiles, navy titlebar, and a CLASSIC MENU BAR — File/Edit/View/Tools/Help — replacing the icon sidebar entirely; Nexus — original orange branding, vertical tab rail in Settings). Every skin now has an authentic period accent color (Aero blue, Metro blue, Fluent blue, Classic navy). New Creative Toolkit (local plugins, zero token cost): /gradient, /aspect-ratio, /palette, /contrast (WCAG contrast checker), /favicon-checklist.
+
+## v3.6.0 — Big "multi-tool" update
+
+a new "Download & Install" gallery in Settings → Extensions for one-click install/uninstall of official plugins (Dev Toolkit with /json /base64 /hash /uuid /color /timestamp /regex /git /http /cron, Office Toolkit with /wordcount /lorem /password /diff /case, a Weather plugin) - all local, zero token cost. New "Hive Memory": whatever one agent learns (/remember, /hive) every agent now knows. New Handoff pipeline (🔗 button next to the message box): a draft reply from one agent, refined by a second. New "Project Memory": import a project as a lightweight index (file tree) instead of full content, pull in a specific file on demand with /readfile, and run a local compatibility check with /verify (runs the project's own build/lint, no AI call). A prompt-cache hit-rate indicator in the status bar, the catalog JSON is now built once instead of on every message, and older messages are automatically trimmed in very long conversations to save tokens.
+
+## v3.0.0 — First complete, "shipped" release
+
+an installer (KombosSetup.exe), no admin rights needed, with an optional desktop shortcut and start-with-Windows during setup. Full plugin system, prompt caching + MCP servers for Claude, safe message delete/conversation duplicate, an Artifacts panel, a conversations sync folder across computers, a first-run guide, automated tests, and major memory/CPU fixes - everything built since v2.7.0, bundled into one stable, tested release.
+
+## v2.9.9 — Reduced memory/CPU usage
+
+tool logos are now cached instead of being re-downloaded from the web on every theme/language/search change, the tool search box no longer rebuilds the whole catalog on every keystroke, and animated backgrounds now fully stop while Kombos is running hidden in the system tray instead of continuing indefinitely in the background.
+
+## v2.9.5 — Clear split of settings entry points
+
+the gear opens general app settings (Behavior), the "C" avatar opens the central agent's own personalized settings and collaboration with other agents (MCP) - still the same two, and only two, entry points into settings; a new "Conversations" sidebar icon for quick access to current and older chats.
+
+## v2.9.0
+
+A first-run onboarding guide with tutorial pages, safe deletion of a single message, duplicate a conversation, an "Artifacts" panel in the sidebar listing every code block from every conversation (copy/save), a conversations sync folder (OneDrive/Dropbox/network) for sharing across computers, and a fix for a bug where "Regenerate" on an error bubble could erase real history.
+
+## v2.8.0
+
+Prompt caching for Claude (cheaper turns whenever the system prompt/catalog doesn't change), remote MCP server support in Settings → Agent (Claude only), and a minimum-token-cost rule applied to every agent without exception (documented in code per provider).
+
+## v2.7.0 — Plugin system
+
+a new "Plugins" tab in Settings, an %AppData%\Kombos\plugins\ folder for third-party extensions, "/something" chat commands registered by plugins (sample included: /weather <city>).
+
+## v2.6.0
+
+A tool search box next to the category tabs - searches across all categories at once.
+
+## v2.5.0
+
+Pin favorite tools (⭐ on every tile and in the details panel - pinned ones show first within their category), a new "Behavior" tab in Settings (always on top, start with Windows, start minimized, notification sound), export/import a full JSON backup of your conversations, keyboard shortcuts (Ctrl+N new chat, Ctrl+, settings, Esc to close), and a "jump to bottom" button when you scroll up to older messages.
+
+## v2.4.0
+
+A system-tray notification when a reply arrives while the window isn't in the foreground, searching saved conversations now also matches their content (not just the title), an unsent draft is kept when you switch conversations, adjustable chat text size (Small/Normal/Large, in Appearance) for accessibility, and a "delete all saved conversations" button (with confirmation) in Settings.
+
+## v2.3.0
+
+API keys are now encrypted with Windows DPAPI (tied to your Windows account) before being written to disk, instead of plain text.
+
+## v2.2.0
+
+Markdown rendering in replies (bold/italic/inline code, code blocks with their own copy button), edit your own message before resending it (✏ on every user bubble), search within saved conversations, and several stability fixes: "Regenerate" now correctly replaces the old reply instead of adding a second one below it and no longer erases real history on failure; API keys now persist across restarts; fixed a possible conversation mix-up if a delayed reply arrived after switching to another conversation.
+
+## v2.1.0
+
+Rename saved conversations (✏ in the history list), custom instructions for the central agent (Settings → Agent), bigger and more distinguishable buttons next to the message box, Help and Version history fully split into separate, bold-headed sections.
+
+## v2.0.0
+
+Regenerate a reply, compare answers from multiple agents at once (⚖ next to the message box), multiple saved conversations with their own history (🕘) instead of one continuous chat, a system tray icon so Kombos keeps running in the background when the window is closed, and a global hotkey (Ctrl+Alt+K) to summon it from anywhere in Windows.
+
+## v1.9.0
+
+Real web search (toggleable, 🌐 next to the message box) via Claude's official server-side web search tool — it decides on its own when it needs to search, and the sources it found show up as clickable links under the reply.
+
+## v1.8.0
+
+Paste an image from the clipboard with Ctrl+V (e.g. a screenshot) straight into the chat, drag & drop an image/file/folder onto the chat panel (auto-detects whether it's an image attachment or context to import), boosted contrast on every animated background so they read clearly in any theme/skin.
+
+## v1.7.0
+
+10 selectable animated header backgrounds (Gears/Orbit/Waves/Grid Pulse inspired by Windows Optimizer, plus Node Network/Bokeh/Aurora/Starfield), a "New chat" button, a copy button on every reply, the ability to stop a reply in progress, a multi-line input box (Shift+Enter now actually inserts a newline), a fixed palette icon in the Appearance window.
+
+## v1.6.0
+
+Image attachments in chat (Claude actually "sees" them via the vision API), a toggleable visible extended-thinking panel above replies, a new dedicated gear button for general app settings (Agent/Project/Info) while the palette button now opens its own smaller window just for Appearance/Themes/Skins.
+
+## v1.5.0
+
+Appearance Settings is now a separate tabbed window (Agent/Appearance/Project/Info) instead of a popup menu that closed itself whenever another window got focus; fixed a bug where tool logos would show a plain letter instead of the real icon after switching the Windows theme.
+
+## v1.4.0
+
+Selectable visual "themes" inspired by Windows Vista/7/8/10-11 (corners, shadows, glossy buttons, Windows 8 Metro tiles) in the Appearance menu.
+
+## v1.3.0
+
+Real window-level transparency (no longer on panels/buttons) with a custom title bar, a startup splash that shrinks into the title's position, custom vector icons on category tabs (instead of emoji), a central AI agent picker (beyond Claude) with real chat for ChatGPT/Mistral/DeepSeek/Grok/Perplexity/Gemini, adjustable transparency levels & animated background options, full catalog translations in French/German.
+
+## v1.2.0
+
+Grouped settings menu (Agent, Appearance, Project, Info), a globe icon for language selection (more universal than a flag), a corrected UK flag, a white backing plate behind every logo for contrast in dark mode, an Aero visual style (transparency/shadow/animated background), whole-folder project import, chat export to file, real usage tracking for ElevenLabs, settings persisted across restarts.
+
+## v1.1.0
+
+Multilingual UI in 4 languages (Greek/English/French/German) with a flag picker, per-tool logos (with a fix for Microsoft Copilot), this help/version panel, project import from file, sidebar position setting, animated title icon & title font, general contrast/rendering fixes.
+
+## v1.0.0 — First complete release
+
+confirmed build/run on Windows, app icon, category tabs with real content switching, agent/login menu on "C" with per-tool key storage.
