@@ -7,6 +7,12 @@ name: installer-e2e
 
 on:
   workflow_dispatch:
+    inputs:
+      allow_same_version_repair:
+        description: 'Allow explicitly labelled same-version repair (not upgrade evidence)'
+        type: boolean
+        default: false
+        required: false
   # Functional implementation first: run installer acceptance manually only after feature gates.
 
 concurrency:
@@ -57,6 +63,7 @@ jobs:
             scenario: fresh
     env:
       GH_TOKEN: ${{ github.token }}
+      ALLOW_SAME_VERSION_REPAIR: ${{ inputs.allow_same_version_repair }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -79,7 +86,7 @@ jobs:
           $exeHash = (Get-Content -LiteralPath "$PWD/setup/candidate-exe.sha256" -Raw).Trim()
           if ($exeHash -notmatch '^[0-9a-fA-F]{64}$') { throw 'Invalid candidate executable checksum' }
           $lateStartup = '${{ matrix.os }}' -eq 'windows-2025' -and '${{ matrix.scenario }}' -eq 'fresh'
-          ./tools/e2e-installer.ps1 -Scenario '${{ matrix.scenario }}' -NewSetup $setup -Repository '${{ github.repository }}' -Out "$env:RUNNER_TEMP/e2e" -ExpectedExeSha256 $exeHash -LateStartup:$lateStartup
+          ./tools/e2e-installer.ps1 -Scenario '${{ matrix.scenario }}' -NewSetup $setup -Repository '${{ github.repository }}' -Out "$env:RUNNER_TEMP/e2e" -ExpectedExeSha256 $exeHash -AllowSameVersionRepair:($env:ALLOW_SAME_VERSION_REPAIR -eq 'true') -LateStartup:$lateStartup
       - uses: actions/upload-artifact@v4
         if: always()
         with:

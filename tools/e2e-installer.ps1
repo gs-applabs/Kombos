@@ -13,6 +13,7 @@ param(
     [string]$PerUserTag = 'v4.9.1',
     [string]$Out = (Join-Path ([IO.Path]::GetTempPath()) 'kombos-e2e'),
     [string]$ExpectedExeSha256 = '',
+    [switch]$AllowSameVersionRepair,
     [switch]$LateStartup,
     [switch]$IAmADisposableMachine
 )
@@ -22,6 +23,7 @@ if ($env:GITHUB_ACTIONS -ne 'true' -and -not $IAmADisposableMachine) {
 }
 if ($ExpectedExeSha256 -and $ExpectedExeSha256 -notmatch '^[a-fA-F0-9]{64}$') { throw 'Invalid expected executable hash' }
 if ($LateStartup -and $Scenario -ne 'fresh') { throw 'Late startup requires a fresh install' }
+if ($AllowSameVersionRepair -and -not $ExpectedExeSha256) { throw 'Repair requires exact candidate executable SHA-256' }
 New-Item -ItemType Directory -Force $Out | Out-Null
 $AppId = '{B3D8F2A1-6C4E-4A9F-9D2B-1E7F5C8A3B60}_is1'
 $UninstallKey = "Software\Microsoft\Windows\CurrentVersion\Uninstall\$AppId"
@@ -155,7 +157,11 @@ if ($version) { Check ((Split-Path $NewSetup -Leaf) -eq "KombosSetup-$version.ex
 if ($oldVersion) {
     $newVersion = [version]($version.Split('-')[0])
     $previousVersion = [version]($oldVersion.Split('-')[0].Split('+')[0])
-    Check ([version]($version.Split('-')[0]) -gt [version]($oldVersion.Split('-')[0].Split('+')[0])) "the update really installed a NEWER version ($oldVersion -> $version)"
+    if ($newVersion -eq $previousVersion -and $AllowSameVersionRepair) {
+        Check $true "same-version repair ($oldVersion -> $version); NOT a newer-version upgrade; exact executable hash required below"
+    } else {
+        Check ($newVersion -gt $previousVersion) "the update really installed a NEWER version ($oldVersion -> $version)"
+    }
     $leftOld = @(Get-Process Kombos -ErrorAction SilentlyContinue | Where-Object { $_.Id -eq $oldRunning.Id })
     Check ($leftOld.Count -eq 0) 'the old running program was closed by the setup (not left holding the old files)'
 }
