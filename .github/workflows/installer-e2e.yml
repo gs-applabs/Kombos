@@ -72,9 +72,12 @@ jobs:
           $setups = @(Get-ChildItem "$PWD/setup" -Filter 'KombosSetup-*.exe')
           if ($setups.Count -ne 1) { throw 'Expected one exact setup' }
           $setup = $setups[0].FullName
-          $expected = ((Get-Content "$setup.sha256" -Raw).Trim() -split '\s+')[0]
-          if ($expected -notmatch '^[a-fA-F0-9]{64}$' -or (Get-FileHash $setup -Algorithm SHA256).Hash -ne $expected) { throw 'Candidate setup hash differs' }
-          $exeHash = (Get-Content "$PWD/setup/candidate-exe.sha256" -Raw).Trim()
+          $manifest = (Get-Content -LiteralPath "$setup.sha256" -Raw).Trim()
+          if ($manifest -notmatch '^(?<hash>[0-9a-fA-F]{64})(?:[ \t]+[^\r\n]+)?$') { throw 'Invalid installer checksum' }
+          $expected = $Matches.hash
+          if ((Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash -ne $expected) { throw 'Candidate setup hash differs' }
+          $exeHash = (Get-Content -LiteralPath "$PWD/setup/candidate-exe.sha256" -Raw).Trim()
+          if ($exeHash -notmatch '^[0-9a-fA-F]{64}$') { throw 'Invalid candidate executable checksum' }
           $lateStartup = '${{ matrix.os }}' -eq 'windows-2025' -and '${{ matrix.scenario }}' -eq 'fresh'
           ./tools/e2e-installer.ps1 -Scenario '${{ matrix.scenario }}' -NewSetup $setup -Repository '${{ github.repository }}' -Out "$env:RUNNER_TEMP/e2e" -ExpectedExeSha256 $exeHash -LateStartup:$lateStartup
       - uses: actions/upload-artifact@v4

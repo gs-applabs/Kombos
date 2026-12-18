@@ -1,0 +1,3 @@
+# R4.1 MERGE 04A — installer convergence
+
+First parent 6b290f33d196d59de04ed39fa3ab02ae9eae11f1. claude/uninstall-autostart 5233c600d9d8d8aa0037dfa3cda0be416ad9ace0: the only change is the unconditional HKCU Run value cleanup for startup enabled after install, already present in installer/Kombos.iss (comment differs only). codex/installer-integrity-qa 9dc4392b6a17d9aee37e41d9b833ce48fcdcfe51: exact single artifact check already present; port strict single-line checksum manifest parsing and LiteralPath hashing while retaining current exact executable checksum and late-startup scenario. Reject malformed executable hash before running E2E. No old branch triggers restored, no release, no branches removed. Windows installer acceptance pending.
