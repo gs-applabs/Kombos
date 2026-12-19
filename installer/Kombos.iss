@@ -87,10 +87,10 @@ greek.StartWithWindowsTask=Εκκίνηση του %1 μαζί με τα Windows
 english.StartWithWindowsTask=Start %1 with Windows
 french.StartWithWindowsTask=Démarrer %1 avec Windows
 german.StartWithWindowsTask=%1 mit Windows starten
-greek.OldInstallRemains=Δεν ήταν δυνατή η αφαίρεση του παλιού αντιγράφου του Κόμβου από τον φάκελο χρήστη (τρέχει ακόμη;). Κλείστε το και ξανατρέξτε την εγκατάσταση.
-english.OldInstallRemains=An earlier per-user copy of Kombos could not be removed (is it running?). Close it and run setup again.
-french.OldInstallRemains=Une ancienne copie de Kombos installée pour l'utilisateur n'a pas pu être supprimée (est-elle en cours d'exécution ?). Fermez-la et relancez l'installation.
-german.OldInstallRemains=Eine frühere benutzerbezogene Kopie von Kombos konnte nicht entfernt werden (läuft sie noch?). Schließen Sie sie und starten Sie das Setup erneut.
+greek.OldInstallRemains=Εντοπίστηκε παλαιότερη εγκατάσταση του Κόμβου ανά χρήστη. Απεγκαταστήστε την από τις Ρυθμίσεις των Windows με τον αρχικό λογαριασμό και εκτελέστε ξανά το Setup. Διατηρήστε τις ρυθμίσεις και τις συζητήσεις.
+english.OldInstallRemains=An earlier per-user Kombos installation was detected. Uninstall it from Windows Settings under its original user account, retain settings and conversations, then run Setup again.
+french.OldInstallRemains=Une ancienne installation de Kombos par utilisateur a été détectée. Désinstallez-la dans les paramètres Windows avec le compte d’origine, conservez les données et relancez le programme d’installation.
+german.OldInstallRemains=Eine ältere benutzerspezifische Kombos-Installation wurde erkannt. Deinstallieren Sie sie in den Windows-Einstellungen unter dem ursprünglichen Konto, behalten Sie die Daten und starten Sie Setup erneut.
 greek.DeleteSettings=Να διαγραφούν και οι ρυθμίσεις και οι συζητήσεις του Κόμβου (%AppData%\Kombos);
 english.DeleteSettings=Also delete the Kombos settings and conversations (%AppData%\Kombos)?
 french.DeleteSettings=Supprimer aussi les paramètres et les conversations de Kombos (%AppData%\Kombos) ?
@@ -120,134 +120,22 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
 [Code]
-// Παλιότερες εκδόσεις εγκαθίσταντο ανά χρήστη (%LocalAppData%\Programs\Kombos, καταχώριση απεγκατάστασης και εκκίνηση στο HKCU).
-// Το setup εγκαθιστά πλέον για όλους στο Program Files, άρα το per-user αντίγραφο αφαιρείται ΠΡΩΤΑ και το αποτέλεσμα ελέγχεται:
-//   1. τερματίζεται το πρόγραμμά του (μόνο εικόνα μέσα σε αυτόν ακριβώς τον φάκελο, ποτέ κάτι άλλο),
-//   2. τρέχει ο δικός του uninstaller σιωπηλά (οι ρυθμίσεις στο %AppData%\Kombos μένουν),
-//   3. η καταχώριση και ο φάκελος πρέπει να έχουν φύγει (λίγες επαναλήψεις)· ό,τι μένει από το ΔΙΚΟ μας παλιό αντίγραφο καθαρίζεται,
-//   4. σβήνονται η τιμή HKCU Run και η συντόμευση Startup· η επιθυμία "εκκίνηση με τα Windows" μεταφέρεται στη νέα εγκατάσταση.
-// Αν κάτι μείνει, το setup σταματά με μήνυμα αντί να αφήσει δύο αντίγραφα.
+// Machine-wide setup must never execute a user-controlled uninstall command
+// or recursively delete an InstallLocation obtained from HKCU. Ask the user
+// to remove the old per-user copy under their original account first.
 const
-  // ΜΙΑ αγκύλη: ένα string της Pascal δεν είναι τιμή του [Setup] - το "{{" θα έμενε δύο αγκύλες και δεν θα ταίριαζε ποτέ.
   OldUninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{B3D8F2A1-6C4E-4A9F-9D2B-1E7F5C8A3B60}_is1';
   RunKeyPath = 'Software\Microsoft\Windows\CurrentVersion\Run';
 
-var
-  HadAutostart: Boolean;
-
-function StartupShortcut: String;
-begin
-  Result := ExpandConstant('{userstartup}\{#MyAppName}.lnk');
-end;
-
-function PerUserCopyThere(Dir: String): Boolean;
-begin
-  Result := RegKeyExists(HKCU, OldUninstallKey) or ((Dir <> '') and DirExists(Dir));
-end;
-
-function RunValueSet(Root: Integer; Name: String): Boolean;
-var
-  Value: String;
-begin
-  Result := RegQueryStringValue(Root, RunKeyPath, Name, Value) and (Value <> '');
-end;
-
-// Τερματίζει τα προγράμματα της οποίας η εικόνα βρίσκεται μέσα στον παλιό per-user φάκελο (ακριβής διαδρομή).
-// Μέσω WMI (Win32_Process) μέσα από το ίδιο το setup - καμία κρυφή κονσόλα εντολών.
-procedure EndProgramsIn(Dir: String);
-var
-  Locator, Service, Procs, Proc: Variant;
-  I: Integer;
-  Prefix, Path: String;
-begin
-  Prefix := Lowercase(AddBackslash(Dir));
-  try
-    Locator := CreateOleObject('WbemScripting.SWbemLocator');
-    Service := Locator.ConnectServer('.', 'root\cimv2');
-    Procs := Service.ExecQuery('SELECT ExecutablePath FROM Win32_Process WHERE Name = ''{#MyAppExeName}''');
-    for I := 0 to Procs.Count - 1 do
-    begin
-      Proc := Procs.ItemIndex(I);
-      if not VarIsNull(Proc.ExecutablePath) then
-      begin
-        Path := Lowercase(Proc.ExecutablePath);
-        if Pos(Prefix, Path) = 1 then Proc.Terminate();
-      end;
-    end;
-  except
-    // WMI not available: the old uninstaller and the checks below still run; a program that stays makes setup stop with a message
-  end;
-end;
-
-// Επιστρέφει '' όταν το per-user αντίγραφο έφυγε, αλλιώς τον λόγο.
-function RemovePerUserInstall: String;
-var
-  Cmd, Uninstaller, Dir, Programs: String;
-  ResultCode, Attempt: Integer;
-begin
-  Result := '';
-  HadAutostart := RunValueSet(HKCU, '{#MyAppNameAscii}') or RunValueSet(HKLM, '{#MyAppNameAscii}') or FileExists(StartupShortcut);
-  Dir := '';
-  Uninstaller := '';
-  if RegQueryStringValue(HKCU, OldUninstallKey, 'InstallLocation', Dir) then Dir := RemoveBackslashUnlessRoot(Dir);
-  if RegQueryStringValue(HKCU, OldUninstallKey, 'UninstallString', Cmd) then
-  begin
-    Uninstaller := RemoveQuotes(Cmd);
-    if Dir = '' then Dir := ExtractFileDir(Uninstaller);
-  end;
-
-  Programs := Lowercase(ExpandConstant('{localappdata}\Programs\'));
-  if (Dir <> '') and (Pos(Programs, Lowercase(AddBackslash(Dir))) = 1) then
-  begin
-    EndProgramsIn(Dir);
-    // ο uninstaller πρέπει να βρίσκεται μέσα σε εκείνον τον φάκελο: τιμή μητρώου δεν εκτελείται ποτέ από αλλού
-    if (Uninstaller <> '') and FileExists(Uninstaller) and (Pos(Lowercase(AddBackslash(Dir)), Lowercase(Uninstaller)) = 1) then
-      Exec(Uninstaller, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-    Attempt := 0;
-    while PerUserCopyThere(Dir) and (Attempt < 5) do
-    begin
-      Sleep(1000);
-      Attempt := Attempt + 1;
-    end;
-    if PerUserCopyThere(Dir) then
-    begin
-      // ό,τι έμεινε από το δικό μας παλιό αντίγραφο: η καταχώριση και ο φάκελος (οι ρυθμίσεις στο %AppData% δεν αγγίζονται)
-      RegDeleteKeyIncludingSubkeys(HKCU, OldUninstallKey);
-      if DirExists(Dir) then DelTree(Dir, True, True, True);
-    end;
-    if PerUserCopyThere(Dir) then Result := Dir;
-  end
-  else if RegKeyExists(HKCU, OldUninstallKey) then
-  begin
-    // δική μας καταχώριση εκτός %LocalAppData%\Programs: δεν αγγίζεται, αλλά αναφέρεται (ποτέ δύο αντίγραφα σιωπηλά)
-    Result := OldUninstallKey;
-  end;
-  RegDeleteValue(HKCU, RunKeyPath, '{#MyAppNameAscii}');
-  DeleteFile(StartupShortcut);
-end;
-
 function PrepareToInstall(var NeedsRestart: Boolean): String;
-var
-  Left: String;
 begin
   Result := '';
-  Left := RemovePerUserInstall;
-  if Left <> '' then
-    Result := CustomMessage('OldInstallRemains') + #13#10 + Left;
-end;
-
-procedure CurPageChanged(CurPageID: Integer);
-begin
-  // το παλιό αντίγραφο ξεκινούσε με τα Windows: η ίδια επιθυμία προεπιλέγεται για το νέο
-  if (CurPageID = wpSelectTasks) and HadAutostart then
-    WizardSelectTasks('startupicon');
-end;
-
-procedure CurStepChanged(CurStep: TSetupStep);
-begin
-  // σιωπηλή αναβάθμιση από per-user με εκκίνηση Windows: δεν υπάρχει σελίδα επιλογών, η επιθυμία μεταφέρεται ρητά
-  if (CurStep = ssPostInstall) and WizardSilent and HadAutostart and not WizardIsTaskSelected('startupicon') then
-    RegWriteStringValue(HKCU, RunKeyPath, '{#MyAppNameAscii}', '"' + ExpandConstant('{app}\{#MyAppExeName}') + '"');
+  if RegKeyExists(HKCU, OldUninstallKey) or
+     FileExists(ExpandConstant('{localappdata}\Programs\Kombos\{#MyAppExeName}')) then
+  begin
+    Log('KOMBOS_LEGACY_PER_USER_MANUAL_MIGRATION_REQUIRED');
+    Result := CustomMessage('OldInstallRemains');
+  end;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
