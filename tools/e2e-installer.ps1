@@ -246,6 +246,25 @@ if ($VerifyRepair) {
     Check ((Get-FileHash -LiteralPath $fixture -Algorithm SHA256).Hash -eq $fixtureBefore) 'repair preserved synthetic private data byte-for-byte'
     Check ((Reg-Value 'HKCU' $RunKey 'Kombos') -eq $startupBefore) 'repair preserved exact startup preference'
     Check (@(Programs-Copies).Count -eq 1 -and (Reg-Key 'HKLM' $UninstallKey)) 'repair retained one installation and registration'
+    $repairCode = Run-Setup $NewSetup @('/REPAIR','/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') 'repair-repeat.log'
+    Check ($repairCode -eq 0) 'repeated same-version repair succeeded'
+    Check ((Get-FileHash -LiteralPath $repairExe -Algorithm SHA256).Hash -eq $ExpectedExeSha256) 'repeated repair retained exact executable'
+    Check ((Get-FileHash -LiteralPath $repairWpf -Algorithm SHA256).Hash -eq $wpfPin.sha256) 'repeated repair retained canonical shared UI'
+    Check ((Get-FileHash -LiteralPath $settings -Algorithm SHA256).Hash -eq $settingsBefore) 'repeated repair retained settings bytes'
+    Check ((Get-FileHash -LiteralPath $fixture -Algorithm SHA256).Hash -eq $fixtureBefore) 'repeated repair retained private fixture bytes'
+    Check ((Reg-Value 'HKCU' $RunKey 'Kombos') -eq $startupBefore) 'repeated repair retained startup choice'
+    # Test the explicit version gate using a synthetic registry mismatch on this disposable machine.
+    $registration="HKLM:\$UninstallKey"
+    $originalVersion=(Get-ItemProperty -LiteralPath $registration -Name DisplayVersion).DisplayVersion
+    try {
+        Set-ItemProperty -LiteralPath $registration -Name DisplayVersion -Value '0.0.0-repair-negative-fixture'
+        $deniedCode=Run-Setup $NewSetup @('/REPAIR','/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') 'repair-version-mismatch.log'
+        Check ($deniedCode -gt 0) 'explicit repair refused a mismatched registered version'
+        Check ((Get-ItemProperty -LiteralPath $registration -Name DisplayVersion).DisplayVersion -eq '0.0.0-repair-negative-fixture') 'rejected repair did not rewrite registration'
+        Check ((Get-FileHash -LiteralPath $repairExe -Algorithm SHA256).Hash -eq $ExpectedExeSha256) 'rejected repair did not alter executable'
+        Check ((Get-FileHash -LiteralPath $settings -Algorithm SHA256).Hash -eq $settingsBefore) 'rejected repair retained settings bytes'
+        Check ((Get-FileHash -LiteralPath $fixture -Algorithm SHA256).Hash -eq $fixtureBefore) 'rejected repair retained private fixture bytes'
+    } finally { Set-ItemProperty -LiteralPath $registration -Name DisplayVersion -Value $originalVersion }
     Note 'same-version repair only; not a new-version upgrade or interrupted installer rollback'
 }
 
@@ -288,6 +307,12 @@ Check (-not (Test-Path $menu)) 'the Start menu folder is gone'
 Check ($null -eq (Reg-Value 'HKLM' $RunKey 'Kombos') -and $null -eq (Reg-Value 'HKCU' $RunKey 'Kombos')) 'no start-up value is left (HKLM / HKCU Run)'
 Check (@(Programs-Copies).Count -eq 0) 'no Kombos.exe is left anywhere in the program folders'
 if ($Scenario -ne 'fresh') { Check (Test-Path $SettingsDir) 'the settings in %AppData% are kept by a silent uninstall (by design)' }
+if ($VerifyRepair) {
+    $absentCode=Run-Setup $NewSetup @('/REPAIR','/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') 'repair-absent.log'
+    Check ($absentCode -gt 0 -and -not (Reg-Key 'HKLM' $UninstallKey) -and @(Programs-Copies).Count -eq 0) 'repair without installation refused; did not create an installation'
+    Check ((Get-FileHash -LiteralPath $settings -Algorithm SHA256).Hash -eq $settingsBefore) 'uninstall and rejected repair retained settings bytes'
+    Check ((Get-FileHash -LiteralPath $fixture -Algorithm SHA256).Hash -eq $fixtureBefore) 'uninstall and rejected repair retained private fixture bytes'
+}
 
 # ---- 5. explicit recovery rollback (not an interrupted Inno transaction) ---------------------------------------------------------------
 # Only after all prior candidate checks passed: reinstall the already verified
