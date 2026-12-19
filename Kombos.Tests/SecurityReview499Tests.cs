@@ -36,6 +36,21 @@ namespace Kombos.Tests
         public void AnywhereSubmitRequiresLiveIdleNonemptyPrompt(bool closed,bool busy,string? prompt,bool expected) =>
             Assert.Equal(expected,AnywhereBarWindow.CanSubmitQuickAsk(closed,busy,prompt));
 
+        [Fact]
+        public void AnywherePromptBoundIncludesProgrammaticInput()
+        {
+            Assert.True(AnywhereBarWindow.CanSubmitQuickAsk(false,false,new string('a',16000)));
+            Assert.False(AnywhereBarWindow.CanSubmitQuickAsk(false,false,new string('a',16001)));
+        }
+        [Theory]
+        [InlineData(false,false,true,false,true)]
+        [InlineData(true,false,true,false,false)]
+        [InlineData(false,true,true,false,false)]
+        [InlineData(false,false,false,false,false)]
+        [InlineData(false,false,true,true,false)]
+        public void PaletteExecutesOnlyOneLiveSelection(bool closed,bool executed,bool selected,bool repeat,bool expected) =>
+            Assert.Equal(expected,CommandPaletteWindow.CanExecuteSelection(closed,executed,selected,repeat));
+
         [Theory]
         [InlineData(false,false,true,true)]
         [InlineData(true,false,true,false)]

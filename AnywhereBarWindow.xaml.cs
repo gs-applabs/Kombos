@@ -60,11 +60,12 @@ namespace Kombos
 
         private void AnywhereBarWindow_KeyDown(object sender, KeyEventArgs e)
         {
-            if (e.Key == Key.Escape) Close();
+            if (e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.None && !e.IsRepeat) { e.Handled = true; Close(); }
         }
 
+        internal const int MaxPromptLength = 16000;
         public static bool CanSubmitQuickAsk(bool closed, bool busy, string? prompt) =>
-            !closed && !busy && !string.IsNullOrWhiteSpace(prompt);
+            !closed && !busy && prompt is { Length: <= MaxPromptLength } && !string.IsNullOrWhiteSpace(prompt);
 
         private void UpdateSubmitState() =>
             AnywhereSendButton.IsEnabled = CanSubmitQuickAsk(_closed, _cts != null, AnywhereInputBox.Text);

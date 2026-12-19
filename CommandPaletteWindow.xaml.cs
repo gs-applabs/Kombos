@@ -25,6 +25,9 @@ namespace Kombos
     {
         private readonly MainWindow _owner;
         private List<PaletteItem> _allItems = new();
+        private bool _executed, _closed;
+        internal static bool CanExecuteSelection(bool closed, bool executed, bool selected, bool repeat) => !closed && !executed && selected && !repeat;
+        protected override void OnClosed(EventArgs e) { _closed = true; base.OnClosed(e); }
 
         public CommandPaletteWindow(MainWindow owner)
         {
@@ -73,6 +76,7 @@ namespace Kombos
         private void RefreshResults(string query)
         {
             if (PaletteResultsList is null || PaletteHintText is null) return;
+            if (query.Length > 300) { PaletteResultsList.ItemsSource = Array.Empty<PaletteItem>(); PaletteResultsList.SelectedIndex = -1; PaletteHintText.Text = L.CommandPaletteHint + " · 0/0"; return; }
             query = query.Trim();
             IEnumerable<PaletteItem> filtered = string.IsNullOrWhiteSpace(query)
                 ? _allItems
@@ -87,9 +91,10 @@ namespace Kombos
 
         private void ExecuteSelected()
         {
-            if (PaletteResultsList.SelectedItem is not PaletteItem item) return;
+            if (!CanExecuteSelection(_closed, _executed, PaletteResultsList.SelectedItem is PaletteItem, false) || PaletteResultsList.SelectedItem is not PaletteItem item) return;
+            _executed = true;
             Close();
-            item.Execute();
+            if (!_owner.Dispatcher.HasShutdownStarted && !_owner.Dispatcher.HasShutdownFinished) item.Execute();
         }
 
         private void PaletteResultsList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
@@ -110,7 +115,7 @@ namespace Kombos
                     break;
                 case Key.Enter:
                     e.Handled = true;
-                    ExecuteSelected();
+                    if (!e.IsRepeat) ExecuteSelected();
                     break;
                 case Key.Down:
                     e.Handled = true;
@@ -125,6 +130,6 @@ namespace Kombos
             }
         }
 
-        private void CommandPaletteWindow_Deactivated(object sender, EventArgs e) => Close();
+        private void CommandPaletteWindow_Deactivated(object sender, EventArgs e) { if (!_closed && !_executed) Close(); }
     }
 }

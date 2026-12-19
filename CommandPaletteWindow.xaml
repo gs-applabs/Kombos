@@ -28,7 +28,7 @@
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
-            <TextBox x:Name="PaletteSearchBox" Grid.Row="0" Padding="10,8" FontSize="14"
+            <TextBox x:Name="PaletteSearchBox" MaxLength="300" Grid.Row="0" Padding="10,8" FontSize="14"
                      Background="{DynamicResource PaperBrush}" Foreground="{DynamicResource InkBrush}"
                      BorderBrush="{DynamicResource ClaudeBrush}" BorderThickness="1.5"
                      AutomationProperties.Name="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"

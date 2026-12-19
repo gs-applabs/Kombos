@@ -2730,6 +2730,7 @@ namespace Kombos
         /// το command palette του VS Code / Claude Desktop.</summary>
         private void OpenCommandPalette()
         {
+            if (_reallyExiting || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
             if (_commandPalette != null) { _commandPalette.Activate(); return; }
             _commandPalette = new CommandPaletteWindow(this);
             _commandPalette.Closed += (s, e) => _commandPalette = null;
@@ -4097,6 +4098,8 @@ namespace Kombos
         /// να δημιουργεί ένα καινούριο, μη-cached system prompt (standing κανόνας ελάχιστου κόστους).</summary>
         internal async Task<string> QuickAskAsync(string prompt, CancellationToken ct)
         {
+            ct.ThrowIfCancellationRequested();
+            if (!AnywhereBarWindow.CanSubmitQuickAsk(_reallyExiting, false, prompt)) throw new ArgumentException("Invalid quick question.", nameof(prompt));
             var scratchHistory = new List<ChatTurn> { new ChatTurn { Role = "user", Content = prompt } };
             ClaudeResult result;
             if (_centralAgentName == "Claude")

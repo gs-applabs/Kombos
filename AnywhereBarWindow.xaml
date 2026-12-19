@@ -30,7 +30,7 @@
             </DockPanel>
             <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBox x:Name="AnywhereInputBox" AutomationProperties.Name="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}" FontSize="15" Padding="8"
+                <TextBox x:Name="AnywhereInputBox" MaxLength="16000" AutomationProperties.Name="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}" FontSize="15" Padding="8"
                          Background="{DynamicResource PaperBrush}" Foreground="{DynamicResource InkBrush}"
                          BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
                          KeyDown="AnywhereInputBox_KeyDown"/>
