@@ -17,6 +17,7 @@ param(
     [string]$ExpectedIntroPosterSha256 = '',
     [switch]$AllowSameVersionRepair,
     [switch]$LateStartup,
+    [switch]$VerifyRepair,
     [switch]$IAmADisposableMachine
 )
 $ErrorActionPreference = 'Stop'
@@ -30,6 +31,7 @@ foreach ($digest in @($ExpectedIntroVideoSha256,$ExpectedIntroPosterSha256)) {
 }
 if ($ExpectedIntroVideoSha256 -and -not $ExpectedExeSha256) { throw 'Intro verification requires exact executable digest' }
 if ($LateStartup -and $Scenario -ne 'fresh') { throw 'Late startup requires a fresh install' }
+if ($VerifyRepair -and ($Scenario -ne 'fresh' -or -not $ExpectedExeSha256)) { throw 'Repair fixture requires a fresh exact candidate on a disposable machine' }
 if ($AllowSameVersionRepair -and -not $ExpectedExeSha256) { throw 'Repair requires exact candidate executable SHA-256' }
 New-Item -ItemType Directory -Force $Out | Out-Null
 $AppId = '{B3D8F2A1-6C4E-4A9F-9D2B-1E7F5C8A3B60}_is1'
@@ -215,6 +217,38 @@ if ($LateStartup) {
     Check ($runValue -and $runValue -like '*Program Files*') "the wish 'start with Windows' ends as a Run value pointing into Program Files ($runValue)"
 }
 
+# ---- same-version repair (optional disposable fresh fixture) ----
+if ($VerifyRepair) {
+    if ($failures -ne 0) { throw 'Do not damage an already failing fixture' }
+    $repairExe = Join-Path $MachineDir 'Kombos.exe'
+    $repairWpf = Join-Path $MachineDir 'Opsis.UI.Wpf.dll'
+    $settings = Join-Path $SettingsDir 'settings.json'
+    $fixture = Join-Path $SettingsDir 'repair-private-fixture.txt'
+    New-Item -ItemType Directory -Force $SettingsDir | Out-Null
+    if (!(Test-Path $settings)) { Set-Content -LiteralPath $settings '{"Language":"DE","ThemeMode":"Dark","OnboardingSeen":true}' -Encoding utf8 }
+    Set-Content -LiteralPath $fixture 'synthetic private data; must remain byte-identical' -Encoding utf8
+    $settingsBefore = (Get-FileHash -LiteralPath $settings -Algorithm SHA256).Hash
+    $fixtureBefore = (Get-FileHash -LiteralPath $fixture -Algorithm SHA256).Hash
+    $startupBefore = Reg-Value 'HKCU' $RunKey 'Kombos'
+    [IO.File]::AppendAllText($repairExe,'R41 disposable corruption fixture')
+    Remove-Item -LiteralPath $repairWpf -Force
+    if ($ExpectedIntroPosterSha256) { Remove-Item -LiteralPath (Join-Path $MachineDir 'Assets/intro/poster-clean.png') -Force }
+    Check ((Get-FileHash -LiteralPath $repairExe -Algorithm SHA256).Hash -ne $ExpectedExeSha256) 'repair fixture executable deliberately damaged'
+    $repairCode = Run-Setup $NewSetup @('/REPAIR','/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') 'repair.log'
+    Check ($repairCode -eq 0) "same-version repair exit code $repairCode"
+    Check ((Get-FileHash -LiteralPath $repairExe -Algorithm SHA256).Hash -eq $ExpectedExeSha256) 'repair restored exact executable bytes'
+    Check ((Get-FileHash -LiteralPath $repairWpf -Algorithm SHA256).Hash -eq $wpfPin.sha256) 'repair restored missing canonical shared UI DLL'
+    if ($ExpectedIntroPosterSha256) {
+        Check ((Get-FileHash -LiteralPath (Join-Path $MachineDir 'Assets/intro/poster-clean.png') -Algorithm SHA256).Hash -eq $ExpectedIntroPosterSha256) 'repair restored missing exact R7 poster'
+        Check ((Get-FileHash -LiteralPath (Join-Path $MachineDir 'Assets/intro/intro.mp4') -Algorithm SHA256).Hash -eq $ExpectedIntroVideoSha256) 'repair preserved exact R7 video'
+    }
+    Check ((Get-FileHash -LiteralPath $settings -Algorithm SHA256).Hash -eq $settingsBefore) 'repair preserved settings byte-for-byte'
+    Check ((Get-FileHash -LiteralPath $fixture -Algorithm SHA256).Hash -eq $fixtureBefore) 'repair preserved synthetic private data byte-for-byte'
+    Check ((Reg-Value 'HKCU' $RunKey 'Kombos') -eq $startupBefore) 'repair preserved exact startup preference'
+    Check (@(Programs-Copies).Count -eq 1 -and (Reg-Key 'HKLM' $UninstallKey)) 'repair retained one installation and registration'
+    Note 'same-version repair only; not a new-version upgrade or interrupted installer rollback'
+}
+
 # ---- 3. start it ------------------------------------------------------------------------------------------------------------------------
 $exe = Join-Path $MachineDir 'Kombos.exe'
 $env:KOMBOS_DATA_DIR = Join-Path $Out 'smoke-data'        # isolated data: the smoke start never writes into the settings checked above
@@ -298,3 +332,4 @@ $report.Add("**Result: $(if ($failures -eq 0) { 'all checks passed' } else { "$f
 $report | Set-Content (Join-Path $Out 'report.md')
 if ($env:GITHUB_STEP_SUMMARY) { $report | Add-Content $env:GITHUB_STEP_SUMMARY }
 if ($failures -gt 0) { exit 1 }
+exit 0

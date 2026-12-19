@@ -54,6 +54,7 @@ WizardImageBackColorDynamicDark=#1B1713
 WizardSmallImageFile=wizard\small-100.png,wizard\small-125.png,wizard\small-150.png,wizard\small-200.png
 WizardSmallImageFileDynamicDark=wizard\small-100.png,wizard\small-125.png,wizard\small-150.png,wizard\small-200.png
 DisableProgramGroupPage=yes
+DisableWelcomePage=no
 ; v4.9.4: εγκατάσταση για όλους τους χρήστες στο Program Files (το εκτελέσιμο δεν είναι εγγράψιμο από απλό χρήστη). Οι ρυθμίσεις
 ; μένουν στο %AppData%\Kombos. Παλιά per-user εγκατάσταση (%LocalAppData%\Programs\Kombos) αφαιρείται πρώτα, βλ. RemovePerUserInstall.
 PrivilegesRequired=admin
@@ -83,6 +84,18 @@ Name: "french"; MessagesFile: "compiler:Languages\French.isl"
 Name: "german"; MessagesFile: "compiler:Languages\German.isl"
 
 [CustomMessages]
+greek.RepairTitle=Επιδιόρθωση εγκατάστασης Κόμβου
+english.RepairTitle=Repair Kombos installation
+french.RepairTitle=Réparer l’installation de Kombos
+german.RepairTitle=Kombos-Installation reparieren
+greek.RepairDetails=Επαναφορά των αρχείων της ίδιας έκδοσης χωρίς διαγραφή ρυθμίσεων, συζητήσεων ή αλλαγή εκκίνησης.
+english.RepairDetails=Restore files of the same version without deleting settings, conversations or changing startup preferences.
+french.RepairDetails=Restaurer les fichiers de la même version sans supprimer les paramètres ou conversations ni modifier le démarrage.
+german.RepairDetails=Dateien derselben Version wiederherstellen, ohne Einstellungen, Unterhaltungen oder Autostart zu ändern.
+greek.RepairUnavailable=Απαιτείται εγκατεστημένη ίδια έκδοση του Κόμβου. Η επιδιόρθωση ακυρώθηκε.
+english.RepairUnavailable=Repair requires the same installed version of Kombos. Repair cancelled.
+french.RepairUnavailable=La réparation nécessite la même version installée de Kombos. Réparation annulée.
+german.RepairUnavailable=Die Reparatur erfordert dieselbe installierte Kombos-Version. Reparatur abgebrochen.
 greek.StartWithWindowsTask=Εκκίνηση του %1 μαζί με τα Windows
 english.StartWithWindowsTask=Start %1 with Windows
 french.StartWithWindowsTask=Démarrer %1 avec Windows
@@ -111,13 +124,13 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 [Registry]
 ; "Εκκίνηση με τα Windows": ίδια τιμή Run του χρήστη που γράφει και η ίδια η εφαρμογή (Ρυθμίσεις), όχι συντόμευση στον φάκελο Startup
 ; (στην εγκατάσταση admin αυτός θα ήταν του λογαριασμού που ανέβηκε με UAC). Σβήνεται στην απεγκατάσταση.
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#MyAppNameAscii}"; ValueData: """{app}\{#MyAppExeName}"""; Tasks: startupicon; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#MyAppNameAscii}"; ValueData: """{app}\{#MyAppExeName}"""; Tasks: startupicon; Flags: uninsdeletevalue; Check: IsNormalInstall
 
 ; Also clean an autostart entry enabled later in the app.
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "{#MyAppNameAscii}"; Flags: dontcreatekey uninsdeletevalue
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "{#MyAppNameAscii}"; Flags: dontcreatekey uninsdeletevalue; Check: IsNormalInstall
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent; Check: IsNormalInstall
 
 [Code]
 // Παλιότερες εκδόσεις εγκαθίσταντο ανά χρήστη (%LocalAppData%\Programs\Kombos, καταχώριση απεγκατάστασης και εκκίνηση στο HKCU).
@@ -134,6 +147,57 @@ const
 
 var
   HadAutostart: Boolean;
+  RepairMode: Boolean;
+  RepairDir: String;
+
+function IsNormalInstall: Boolean;
+begin
+  Result := not RepairMode;
+end;
+
+function ReadRepairTarget(var Dir: String): Boolean;
+var
+  Version: String;
+begin
+  Dir := '';
+  Result := RegQueryStringValue(HKLM64, OldUninstallKey, 'DisplayVersion', Version) and
+    (Version = '{#MyAppVersion}') and
+    RegQueryStringValue(HKLM64, OldUninstallKey, 'InstallLocation', Dir) and (Dir <> '');
+  if Result then Dir := RemoveBackslashUnlessRoot(Dir);
+end;
+
+function InitializeSetup: Boolean;
+var
+  I: Integer;
+  ExplicitRepair: Boolean;
+begin
+  ExplicitRepair := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/REPAIR') = 0 then ExplicitRepair := True;
+  RepairMode := ReadRepairTarget(RepairDir);
+  Result := not ExplicitRepair or RepairMode;
+  if not Result then
+  begin
+    Log('Repair refused: matching installed version and scope required.');
+    SuppressibleMsgBox(CustomMessage('RepairUnavailable'), mbError, MB_OK, IDOK);
+  end;
+end;
+
+procedure InitializeWizard();
+begin
+  if RepairMode then
+  begin
+    WizardForm.Caption := CustomMessage('RepairTitle');
+    WizardForm.WelcomeLabel1.Caption := CustomMessage('RepairTitle');
+    WizardForm.WelcomeLabel2.Caption := CustomMessage('RepairDetails');
+    WizardForm.DirEdit.Text := RepairDir;
+  end;
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := RepairMode and ((PageID = wpSelectDir) or (PageID = wpSelectTasks));
+end;
 
 function StartupShortcut: String;
 begin
@@ -231,6 +295,15 @@ var
   Left: String;
 begin
   Result := '';
+  if RepairMode then
+  begin
+    if not ReadRepairTarget(Left) then Result := CustomMessage('RepairUnavailable')
+    else if (CompareText(Left, RepairDir) <> 0) or
+      (CompareText(RemoveBackslashUnlessRoot(WizardDirValue), RepairDir) <> 0) then
+      Result := CustomMessage('RepairUnavailable');
+    // No per-user migration, task or autostart rewrite on same-version repair.
+    Exit;
+  end;
   Left := RemovePerUserInstall;
   if Left <> '' then
     Result := CustomMessage('OldInstallRemains') + #13#10 + Left;
@@ -239,14 +312,14 @@ end;
 procedure CurPageChanged(CurPageID: Integer);
 begin
   // το παλιό αντίγραφο ξεκινούσε με τα Windows: η ίδια επιθυμία προεπιλέγεται για το νέο
-  if (CurPageID = wpSelectTasks) and HadAutostart then
+  if not RepairMode and (CurPageID = wpSelectTasks) and HadAutostart then
     WizardSelectTasks('startupicon');
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   // σιωπηλή αναβάθμιση από per-user με εκκίνηση Windows: δεν υπάρχει σελίδα επιλογών, η επιθυμία μεταφέρεται ρητά
-  if (CurStep = ssPostInstall) and WizardSilent and HadAutostart and not WizardIsTaskSelected('startupicon') then
+  if not RepairMode and (CurStep = ssPostInstall) and WizardSilent and HadAutostart and not WizardIsTaskSelected('startupicon') then
     RegWriteStringValue(HKCU, RunKeyPath, '{#MyAppNameAscii}', '"' + ExpandConstant('{app}\{#MyAppExeName}') + '"');
 end;
 
