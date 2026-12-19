@@ -72,12 +72,15 @@ namespace Kombos
 
         private void RefreshResults(string query)
         {
+            if (PaletteResultsList is null || PaletteHintText is null) return;
+            query = query.Trim();
             IEnumerable<PaletteItem> filtered = string.IsNullOrWhiteSpace(query)
                 ? _allItems
                 : _allItems.Where(i => i.Label.Contains(query, StringComparison.OrdinalIgnoreCase) || i.Category.Contains(query, StringComparison.OrdinalIgnoreCase));
-
-            PaletteResultsList.ItemsSource = filtered.Take(60).ToList();
-            if (PaletteResultsList.Items.Count > 0) PaletteResultsList.SelectedIndex = 0;
+            var matches = filtered.ToList();
+            PaletteResultsList.ItemsSource = matches.Take(60).ToList();
+            PaletteResultsList.SelectedIndex = matches.Count > 0 ? 0 : -1;
+            PaletteHintText.Text = L.CommandPaletteHint + $" · {Math.Min(60, matches.Count)}/{matches.Count}";
         }
 
         private void PaletteSearchBox_TextChanged(object sender, TextChangedEventArgs e) => RefreshResults(PaletteSearchBox.Text);
@@ -89,10 +92,16 @@ namespace Kombos
             item.Execute();
         }
 
-        private void PaletteResultsList_MouseDoubleClick(object sender, MouseButtonEventArgs e) => ExecuteSelected();
+        private void PaletteResultsList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ChangedButton != MouseButton.Left || e.OriginalSource is not DependencyObject source) return;
+            if (ItemsControl.ContainerFromElement(PaletteResultsList, source) is ListBoxItem item && item.IsSelected)
+                ExecuteSelected();
+        }
 
         private void CommandPaletteWindow_PreviewKeyDown(object sender, KeyEventArgs e)
         {
+            if (Keyboard.Modifiers != ModifierKeys.None) return;
             switch (e.Key)
             {
                 case Key.Escape:
@@ -106,12 +115,12 @@ namespace Kombos
                 case Key.Down:
                     e.Handled = true;
                     if (PaletteResultsList.SelectedIndex < PaletteResultsList.Items.Count - 1) PaletteResultsList.SelectedIndex++;
-                    PaletteResultsList.ScrollIntoView(PaletteResultsList.SelectedItem);
+                    if (PaletteResultsList.SelectedItem is not null) PaletteResultsList.ScrollIntoView(PaletteResultsList.SelectedItem);
                     break;
                 case Key.Up:
                     e.Handled = true;
                     if (PaletteResultsList.SelectedIndex > 0) PaletteResultsList.SelectedIndex--;
-                    PaletteResultsList.ScrollIntoView(PaletteResultsList.SelectedItem);
+                    if (PaletteResultsList.SelectedItem is not null) PaletteResultsList.ScrollIntoView(PaletteResultsList.SelectedItem);
                     break;
             }
         }

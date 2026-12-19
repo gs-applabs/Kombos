@@ -768,10 +768,10 @@ namespace Kombos.Localization
         /// <summary>Kombos Anywhere (v4.5.0) - global-hotkey mini quick-capture bar, βλ. AnywhereBarWindow.</summary>
         public static string AnywhereHint => Current switch
         {
-            Lang.EL => "Enter για αποστολή · Esc για κλείσιμο · Ctrl+Alt+Space ανοίγει από οπουδήποτε",
-            Lang.EN => "Enter to send · Esc to close · Ctrl+Alt+Space opens this from anywhere",
-            Lang.FR => "Entrée pour envoyer · Échap pour fermer · Ctrl+Alt+Espace ouvre ceci de n'importe où",
-            _ => "Enter zum Senden · Esc zum Schließen · Strg+Alt+Leertaste öffnet dies von überall"
+            Lang.EL => "Enter για αποστολή · Esc για κλείσιμο · Άνοιγμα από το εικονίδιο περιοχής ειδοποιήσεων",
+            Lang.EN => "Enter to send · Esc to close · Open from the notification area icon",
+            Lang.FR => "Entrée pour envoyer · Échap pour fermer · Ouvrir depuis l’icône de notification",
+            _ => "Enter zum Senden · Esc zum Schließen · Über das Infobereichssymbol öffnen"
         };
 
         public static string AnywhereThinking => Current switch

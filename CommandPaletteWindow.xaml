@@ -31,10 +31,12 @@
             <TextBox x:Name="PaletteSearchBox" Grid.Row="0" Padding="10,8" FontSize="14"
                      Background="{DynamicResource PaperBrush}" Foreground="{DynamicResource InkBrush}"
                      BorderBrush="{DynamicResource ClaudeBrush}" BorderThickness="1.5"
+                     AutomationProperties.Name="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
                      TextChanged="PaletteSearchBox_TextChanged"/>
 
             <ListBox x:Name="PaletteResultsList" Grid.Row="1" Margin="0,10,0,0" Background="Transparent"
                      BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     AutomationProperties.Name="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
                      MouseDoubleClick="PaletteResultsList_MouseDoubleClick">
                 <ListBox.ItemTemplate>
                     <DataTemplate>
@@ -43,7 +45,7 @@
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="{Binding Label}" FontSize="12.5"
+                            <TextBlock Grid.Column="0" Text="{Binding Label}" FontSize="12.5" TextWrapping="Wrap"
                                        Foreground="{DynamicResource InkBrush}"/>
                             <TextBlock Grid.Column="1" Text="{Binding Category}" FontSize="10" Margin="14,0,0,0" VerticalAlignment="Center"
                                        Foreground="{DynamicResource InkSoftBrush}"/>
@@ -52,7 +54,7 @@
                 </ListBox.ItemTemplate>
             </ListBox>
 
-            <TextBlock x:Name="PaletteHintText" Grid.Row="2" Margin="0,10,0,0" FontSize="10"
+            <TextBlock x:Name="PaletteHintText" Grid.Row="2" Margin="0,10,0,0" FontSize="11" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
                        Foreground="{DynamicResource InkSoftBrush}"/>
         </Grid>
     </Border>

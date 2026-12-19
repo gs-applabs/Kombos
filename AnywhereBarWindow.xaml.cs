@@ -8,7 +8,7 @@ using Kombos.Localization;
 
 namespace Kombos
 {
-    /// <summary>Kombos Anywhere (v4.5.0) - global-hotkey (Ctrl+Alt+Space, βλ. MainWindow.RegisterGlobalHotkey)
+    /// <summary>Kombos Anywhere (v4.5.0) - tray-activated (global shortcuts intentionally disabled)
     /// mini quick-capture bar. Στέλνει ΜΙΑ αυτόνομη ερώτηση στον κεντρικό agent χωρίς να αγγίζει την
     /// τρέχουσα κύρια συζήτηση (βλ. MainWindow.QuickAskAsync) - πατώντας "Προσθήκη στη συζήτηση" το Q&amp;A
     /// καταγράφεται κανονικά στο ιστορικό. Κλείνει με Esc ή μόλις χάσει το focus (σαν launcher, όχι
@@ -36,8 +36,11 @@ namespace Kombos
             UpdateSubmitState();
 
             var workArea = SystemParameters.WorkArea;
+            Width = Math.Min(Width, Math.Max(1, workArea.Width - 24));
+            MaxHeight = Math.Max(1, workArea.Height - 24);
             Left = workArea.Left + (workArea.Width - Width) / 2;
-            Top = workArea.Top + 120;
+            Top = workArea.Top + 12;
+            SizeChanged += (_, _) => Top = Math.Max(workArea.Top, Math.Min(workArea.Top + 120, workArea.Bottom - ActualHeight));
 
             Loaded += (s, e) => AnywhereInputBox.Focus();
         }
@@ -68,7 +71,7 @@ namespace Kombos
 
         private async void AnywhereInputBox_KeyDown(object sender, KeyEventArgs e)
         {
-            if (e.Key != Key.Enter) return;
+            if (e.Key != Key.Enter || Keyboard.Modifiers != ModifierKeys.None || e.IsRepeat) return;
             e.Handled = true;
             await SubmitAsync();
         }

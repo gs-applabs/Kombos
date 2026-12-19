@@ -22,7 +22,8 @@
             <DropShadowEffect Color="Black" BlurRadius="28" ShadowDepth="4" Opacity="0.4"/>
         </Border.Effect>
 
-        <StackPanel Margin="16">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="16">
+        <StackPanel>
             <DockPanel Margin="0,0,0,12">
                 <Path Stroke="{DynamicResource ClaudeBrush}" StrokeThickness="2" StrokeLineJoin="Round" VerticalAlignment="Center" Margin="0,0,10,0" Data="M2,2 H21 V15 H11 L5,20 V15 H2 Z M6,7 H17 M6,11 H13"/>
                 <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="{DynamicResource InkBrush}" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center"/>
@@ -53,10 +54,11 @@
                         </WrapPanel>
                         <TextBox x:Name="AnywhereResultText" TextWrapping="Wrap" FontSize="14" TextOptions.TextFormattingMode="Ideal"
                                  MaxHeight="260" MinHeight="38" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                                 AutomationProperties.LiveSetting="Polite" IsReadOnly="True" IsReadOnlyCaretVisible="True" BorderThickness="0"
+                                 AutomationProperties.Name="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}" AutomationProperties.LiveSetting="Polite" IsReadOnly="True" IsReadOnlyCaretVisible="True" BorderThickness="0"
                                  Background="Transparent" Foreground="{DynamicResource InkBrush}"/>
                 </DockPanel>
             </Border>
         </StackPanel>
+        </ScrollViewer>
     </Border>
 </Window>
