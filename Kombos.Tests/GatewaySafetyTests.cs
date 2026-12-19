@@ -271,6 +271,45 @@ namespace Kombos.Tests
             Assert.Contains("native-ok",await allowed.Content.ReadAsStringAsync());
             Assert.Equal(new[]{"first","second"},calls);
         }
+        [Theory]
+        [InlineData("success",200)]
+        [InlineData("failure",502)]
+        [InlineData("blank",502)]
+        public async Task ExplicitLocalRouteNeverReadsOrCallsRemoteProviders(string outcome,int expected)
+        {
+            int remoteSnapshots=0,remoteCalls=0,localCalls=0;
+            var logs=new List<GatewayRequestLogEntry>();
+            var token=GatewayServer.CreateAccessToken();
+            using var server=new GatewayServer(
+                ()=>{Interlocked.Increment(ref remoteSnapshots);return TestAgents();},logs.Add,
+                (_,_,_,_)=>{Interlocked.Increment(ref remoteCalls);return Task.FromResult(new ClaudeResult{ReplyText="unexpected remote"});},
+                TimeSpan.FromSeconds(5),accessTokenHash:GatewayServer.HashAccessToken(token),localModel:"fixture:local",
+                sendLocal:(model,system,history,ct)=>{
+                    Interlocked.Increment(ref localCalls);
+                    Assert.Equal("fixture:local",model);Assert.Single(history);
+                    if(outcome=="failure")throw new InvalidOperationException("private-fixture-error");
+                    return Task.FromResult(new ClaudeResult{ReplyText=outcome=="blank"?" ":"local-only"});
+                });
+            Assert.True(server.TryStart(28479,out var error),error);
+            using var http=new HttpClient(new HttpClientHandler{UseProxy=false,AllowAutoRedirect=false}){Timeout=TimeSpan.FromSeconds(10)};
+            const string url="http://127.0.0.1:28479/v1/chat/completions";
+            StringContent LocalRequest()=>new("{\"model\":\"kombos-local\",\"messages\":[{\"role\":\"user\",\"content\":\"hello\"}]}",Encoding.UTF8,"application/json");
+            using(var denied=await http.PostAsync(url,LocalRequest()))
+                Assert.Equal(HttpStatusCode.Unauthorized,denied.StatusCode);
+            Assert.Equal(0,localCalls);Assert.Equal(0,remoteSnapshots);
+            http.DefaultRequestHeaders.Authorization=new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer",token);
+            using var response=await http.PostAsync(url,LocalRequest());
+            var body=await response.Content.ReadAsStringAsync();
+            Assert.Equal(expected,(int)response.StatusCode);
+            Assert.Equal(1,localCalls);Assert.Equal(0,remoteCalls);Assert.Equal(0,remoteSnapshots);
+            Assert.DoesNotContain("private-fixture-error",body);
+            Assert.DoesNotContain(token,body);
+            Assert.Single(logs);Assert.Equal("kombos-local",logs[0].Agent);
+            Assert.Equal(outcome=="success",logs[0].Success);
+            if(outcome=="success"){Assert.Contains("local-only",body);Assert.Contains("kombos-local",body);}
+            else Assert.Contains("Local provider failed.",body);
+        }
+
         [Fact]
         public async Task TokenGateDeniesBeforeProviderAndAllowsAuthorizedFallback()
         {

@@ -44,6 +44,7 @@ namespace Kombos.Services
         private readonly GatewayAttemptBudget _attemptBudget;
         private readonly int _attemptsPerHour;
         private readonly string? _localModel;
+        private readonly Func<string,string,List<ChatTurn>,CancellationToken,Task<ClaudeResult>> _sendLocal;
         private readonly object _lifecycle = new();
         private HttpListener? _listener;
         private CancellationTokenSource? _cts;
@@ -66,7 +67,8 @@ namespace Kombos.Services
         internal GatewayServer(Func<List<GatewayAgentEntry>> getPriorityAgents, Action<GatewayRequestLogEntry> onRequestLogged,
             Func<GatewayAgentEntry,string,List<ChatTurn>,CancellationToken,Task<ClaudeResult>> send, TimeSpan requestDeadline,
             Func<HttpListenerContext,object,Task>? writeSuccess = null, string? accessTokenHash = null,
-            GatewayAttemptBudget? attemptBudget = null, int attemptsPerHour = 0, string? localModel = null)
+            GatewayAttemptBudget? attemptBudget = null, int attemptsPerHour = 0, string? localModel = null,
+            Func<string,string,List<ChatTurn>,CancellationToken,Task<ClaudeResult>>? sendLocal = null)
         {
             _getPriorityAgents = getPriorityAgents;
             _onRequestLogged = onRequestLogged;
@@ -78,6 +80,7 @@ namespace Kombos.Services
             _attemptBudget = attemptBudget ?? new GatewayAttemptBudget();
             _attemptsPerHour = Math.Clamp(attemptsPerHour, 0, 10000);
             _localModel = LocalGatewayClient.ValidModel(localModel) ? localModel : null;
+            _sendLocal = sendLocal ?? LocalGatewayClient.SendAsync;
         }
         public static string CreateAccessToken() => Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
         public static string HashAccessToken(string token) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(token)));
@@ -403,9 +406,12 @@ namespace Kombos.Services
                     {
                         ct.ThrowIfCancellationRequested();
                         result = localOnly
-                            ? await LocalGatewayClient.SendAsync(_localModel!, systemPrompt, history, ct)
+                            ? await _sendLocal(_localModel!, systemPrompt, history, ct)
                             : await _send(agent,systemPrompt,history,ct);
                         ct.ThrowIfCancellationRequested();
+                        // A blank completion is not a successful answer. In particular,
+                        // the explicit local route must fail locally, never select remote providers.
+                        if (string.IsNullOrWhiteSpace(result.ReplyText)) throw new InvalidDataException("Empty completion.");
                     }
                     catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
                     catch (Exception)
@@ -432,7 +438,7 @@ namespace Kombos.Services
 
                 ct.ThrowIfCancellationRequested();
                 ctx.Response.StatusCode = 502;
-                await WriteJsonAsync(ctx, new { error = "All configured providers failed." });
+                await WriteJsonAsync(ctx, new { error = localOnly ? "Local provider failed." : "All configured providers failed." });
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
