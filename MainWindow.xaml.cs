@@ -596,7 +596,9 @@ namespace Kombos
             }
             else if (e.Key == Key.Escape)
             {
-                if (HistoryPopup.IsOpen) { HistoryPopup.IsOpen = false; e.Handled = true; }
+                if (Keyboard.FocusedElement is TextBox { Tag: InlineHistoryEdit edit } editor && edit.IsPending)
+                { e.Handled = true; edit.Finish(editor.Text, false); }
+                else if (HistoryPopup.IsOpen) { HistoryPopup.IsOpen = false; e.Handled = true; }
                 else if (BreakdownPopup.IsOpen) { BreakdownPopup.IsOpen = false; e.Handled = true; }
                 else if (DetailsPanel.Visibility == Visibility.Visible) { DetailsPanel.Visibility = Visibility.Collapsed; e.Handled = true; }
                 else if (ToolSearchBox.IsKeyboardFocused && ToolSearchBox.Text.Length > 0 && Keyboard.Modifiers == ModifierKeys.None)
@@ -1598,17 +1600,21 @@ namespace Kombos
             ProjectsSectionLabel.Text = L.ProjectsSectionLabel;
             ProjectChipsPanel.Children.Clear();
 
-            Border MakeChip(string label, bool active, Action onClick)
+            Button MakeChip(string label, bool active, Action onClick)
             {
-                var chip = new Border
+                var chip = new Button
                 {
-                    CornerRadius = new CornerRadius(11), Padding = new Thickness(10, 4, 10, 4),
-                    Margin = new Thickness(0, 0, 6, 0), Cursor = Cursors.Hand
+                    Content = label, FontSize = 10.5, Padding = new Thickness(10, 4, 10, 4),
+                    MinHeight = 28, Margin = new Thickness(0, 0, 6, 0), Cursor = Cursors.Hand,
+                    BorderThickness = new Thickness(1)
                 };
-                if (active) { chip.SetResourceReference(Border.BackgroundProperty, "ClaudeBrush"); }
-                else { chip.Background = Brushes.Transparent; chip.SetResourceReference(Border.BorderBrushProperty, "LineBrush"); chip.BorderThickness = new Thickness(1); }
-                chip.Child = new TextBlock { Text = label, FontSize = 10.5, Foreground = active ? Brushes.White : (Brush)FindResource("InkBrush") };
-                chip.MouseLeftButtonUp += (s, e) => onClick();
+                chip.SetResourceReference(Control.BackgroundProperty, active ? "ClaudeBrush" : "PanelBrush");
+                chip.SetResourceReference(Control.BorderBrushProperty, active ? "ClaudeBrush" : "LineBrush");
+                if (active) chip.Foreground = Brushes.White;
+                else chip.SetResourceReference(Control.ForegroundProperty, "InkBrush");
+                System.Windows.Automation.AutomationProperties.SetName(chip, label);
+                chip.Click += (_, _) => { onClick(); ProjectChipsPanel.Children.OfType<Button>()
+                    .FirstOrDefault(x => Equals(x.Content, label))?.Focus(); };
                 return chip;
             }
 
@@ -1630,15 +1636,13 @@ namespace Kombos
                 }));
             }
 
-            var addChip = new Border
-            {
-                CornerRadius = new CornerRadius(11), Padding = new Thickness(10, 4, 10, 4),
-                Background = Brushes.Transparent, BorderThickness = new Thickness(1), Cursor = Cursors.Hand
-            };
-            addChip.SetResourceReference(Border.BorderBrushProperty, "ClaudeBrush");
-            addChip.Child = new TextBlock { Text = L.ProjectsNewButton, FontSize = 10.5 };
-            ((TextBlock)addChip.Child).SetResourceReference(TextBlock.ForegroundProperty, "ClaudeBrush");
-            addChip.MouseLeftButtonUp += (s, e) => PromptNewProject();
+            var addChip = new Button { Content = L.ProjectsNewButton, FontSize = 10.5,
+                MinHeight = 28, Padding = new Thickness(10, 4, 10, 4), BorderThickness = new Thickness(1),
+                Background = Brushes.Transparent, Cursor = Cursors.Hand };
+            addChip.SetResourceReference(Control.BorderBrushProperty, "ClaudeBrush");
+            addChip.SetResourceReference(Control.ForegroundProperty, "ClaudeBrush");
+            System.Windows.Automation.AutomationProperties.SetName(addChip, L.ProjectsNewButton);
+            addChip.Click += (_, _) => PromptNewProject();
             ProjectChipsPanel.Children.Add(addChip);
         }
 
@@ -1655,10 +1659,9 @@ namespace Kombos
             inputBox.Focus();
             inputBox.BringIntoView();
 
-            void Commit()
+            BindInlineHistoryEdit(inputBox, name =>
             {
-                var name = inputBox.Text.Trim();
-                if (!string.IsNullOrEmpty(name))
+                if (name != null)
                 {
                     var project = new KombosProject { Name = name };
                     _projects.Add(project);
@@ -1666,12 +1669,21 @@ namespace Kombos
                     _activeProjectFilterId = project.Id;
                 }
                 BuildProjectChips();
-            }
-            inputBox.LostFocus += (s, e) => Commit();
-            inputBox.KeyDown += (s, e) =>
+                BuildHistoryList();
+            });
+            System.Windows.Automation.AutomationProperties.SetName(inputBox, L.ProjectsNewButton);
+        }
+
+        private static void BindInlineHistoryEdit(TextBox box, Action<string?> complete)
+        {
+            var edit = new InlineHistoryEdit(complete);
+            box.Tag = edit;
+            box.LostFocus += (_, _) => edit.Finish(box.Text, true);
+            box.PreviewKeyDown += (_, e) =>
             {
-                if (e.Key == Key.Enter) Commit();
-                else if (e.Key == Key.Escape) BuildProjectChips();
+                if (e.Key is not (Key.Enter or Key.Escape)) return;
+                e.Handled = true;
+                edit.Finish(box.Text, e.Key == Key.Enter);
             };
         }
 
@@ -1723,8 +1735,12 @@ namespace Kombos
                     TextTrimming = TextTrimming.CharacterEllipsis
                 };
                 itemText.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
-                item.Child = itemText;
-                item.MouseLeftButtonUp += (s, e) => LoadConversation(conv.Id);
+                var openButton = new Button { Content = itemText, Background = Brushes.Transparent,
+                    BorderThickness = new Thickness(0), Padding = new Thickness(0),
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch, Cursor = Cursors.Hand };
+                System.Windows.Automation.AutomationProperties.SetName(openButton, conv.Title);
+                openButton.Click += (_, _) => LoadConversation(conv.Id);
+                item.Child = openButton;
                 Grid.SetColumn(item, 0);
 
                 var renameButton = new Button
@@ -1742,18 +1758,12 @@ namespace Kombos
                     item.Child = renameBox;
                     renameBox.Focus();
                     renameBox.SelectAll();
-                    void Commit()
+                    System.Windows.Automation.AutomationProperties.SetName(renameBox, L.RenameButton);
+                    BindInlineHistoryEdit(renameBox, newTitle =>
                     {
-                        var newTitle = renameBox.Text.Trim();
-                        if (!string.IsNullOrEmpty(newTitle)) RenameConversation(conv.Id, newTitle);
+                        if (newTitle != null) RenameConversation(conv.Id, newTitle);
                         else BuildHistoryList();
-                    }
-                    renameBox.LostFocus += (s2, e2) => Commit();
-                    renameBox.KeyDown += (s2, e2) =>
-                    {
-                        if (e2.Key == Key.Enter) Commit();
-                        else if (e2.Key == Key.Escape) BuildHistoryList();
-                    };
+                    });
                 };
                 Grid.SetColumn(renameButton, 1);
 
