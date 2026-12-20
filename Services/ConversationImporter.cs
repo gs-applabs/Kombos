@@ -93,7 +93,7 @@ namespace Kombos.Services
                     }
                     if (string.IsNullOrWhiteSpace(text)) continue;
 
-                    double time = msg.TryGetProperty("create_time", out var ct) && ct.ValueKind == JsonValueKind.Number ? ct.TryGetDouble(out var timestamp) && double.IsFinite(timestamp) ? timestamp : 0;
+                    double time = msg.TryGetProperty("create_time", out var ct) && ct.ValueKind == JsonValueKind.Number && ct.TryGetDouble(out var timestamp) && double.IsFinite(timestamp) ? timestamp : 0;
                     turns.Add((time, new ChatTurn { Role = role, Content = text }));
                 }
             }
