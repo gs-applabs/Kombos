@@ -1600,7 +1600,7 @@ namespace Kombos
             ProjectsSectionLabel.Text = L.ProjectsSectionLabel;
             ProjectChipsPanel.Children.Clear();
 
-            Button MakeChip(string label, bool active, Action onClick)
+            Button MakeChip(string label, string? projectId, bool active, Action onClick)
             {
                 var chip = new Button
                 {
@@ -1612,13 +1612,22 @@ namespace Kombos
                 chip.SetResourceReference(Control.BorderBrushProperty, active ? "ClaudeBrush" : "LineBrush");
                 if (active) chip.Foreground = Brushes.White;
                 else chip.SetResourceReference(Control.ForegroundProperty, "InkBrush");
+                chip.Tag = new HistoryProjectChipKey(projectId);
                 System.Windows.Automation.AutomationProperties.SetName(chip, label);
-                chip.Click += (_, _) => { onClick(); ProjectChipsPanel.Children.OfType<Button>()
-                    .FirstOrDefault(x => Equals(x.Content, label))?.Focus(); };
+                System.Windows.Automation.AutomationProperties.SetAutomationId(chip,
+                    projectId == null ? "ProjectFilter.All" : "ProjectFilter.Id." + projectId);
+                chip.Click += (_, _) =>
+                {
+                    onClick();
+                    // Names can be duplicated (including the translated All chip).
+                    // Restore keyboard focus by immutable project identity.
+                    var replacement = HistoryProjectChipKey.Find(ProjectChipsPanel.Children.OfType<Button>(), projectId);
+                    if (replacement != null) { replacement.Focus(); replacement.BringIntoView(); }
+                };
                 return chip;
             }
 
-            ProjectChipsPanel.Children.Add(MakeChip(L.ProjectsAllChip, _activeProjectFilterId == null, () =>
+            ProjectChipsPanel.Children.Add(MakeChip(L.ProjectsAllChip, null, _activeProjectFilterId == null, () =>
             {
                 _activeProjectFilterId = null;
                 BuildProjectChips();
@@ -1628,7 +1637,7 @@ namespace Kombos
             foreach (var project in _projects)
             {
                 var capturedId = project.Id;
-                ProjectChipsPanel.Children.Add(MakeChip(project.Name, _activeProjectFilterId == capturedId, () =>
+                ProjectChipsPanel.Children.Add(MakeChip(project.Name, capturedId, _activeProjectFilterId == capturedId, () =>
                 {
                     _activeProjectFilterId = capturedId;
                     BuildProjectChips();
@@ -1749,6 +1758,7 @@ namespace Kombos
                     Background = Brushes.Transparent, BorderThickness = new Thickness(0), Cursor = Cursors.Hand,
                     Foreground = (Brush)FindResource("InkSoftBrush"), ToolTip = L.RenameButton
                 };
+                System.Windows.Automation.AutomationProperties.SetName(renameButton, L.RenameButton + ": " + conv.Title);
                 renameButton.Click += (s, e) =>
                 {
                     var renameBox = new TextBox
@@ -1773,6 +1783,7 @@ namespace Kombos
                     Background = Brushes.Transparent, BorderThickness = new Thickness(0), Cursor = Cursors.Hand,
                     Foreground = (Brush)FindResource("InkSoftBrush"), ToolTip = L.DuplicateButton
                 };
+                System.Windows.Automation.AutomationProperties.SetName(duplicateButton, L.DuplicateButton + ": " + conv.Title);
                 duplicateButton.Click += (s, e) => DuplicateConversation(conv.Id);
                 Grid.SetColumn(duplicateButton, 2);
 
@@ -1782,6 +1793,7 @@ namespace Kombos
                     Background = Brushes.Transparent, BorderThickness = new Thickness(0), Cursor = Cursors.Hand,
                     Foreground = (Brush)FindResource("InkSoftBrush"), ToolTip = L.DetachButton
                 };
+                System.Windows.Automation.AutomationProperties.SetName(detachButton, L.DetachButton + ": " + conv.Title);
                 detachButton.Click += (s, e) => new ConversationViewerWindow(this, conv).Show();
                 Grid.SetColumn(detachButton, 3);
 
