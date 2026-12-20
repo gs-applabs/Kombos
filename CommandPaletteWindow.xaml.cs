@@ -16,6 +16,7 @@ namespace Kombos
         public string Label { get; init; } = "";
         public string Category { get; init; } = "";
         public Action Execute { get; init; } = () => { };
+        public string AccessibleName => $"{Label} · {Category}";
     }
 
     /// <summary>Command Palette (Ctrl+K) - γρήγορη, φιλτραρισμένη αναζήτηση σε εργαλεία/εντολές/ρυθμίσεις σε
@@ -35,6 +36,9 @@ namespace Kombos
             _owner = owner;
             Owner = owner;
 
+            Title = L.CommandPaletteTitle;
+            System.Windows.Automation.AutomationProperties.SetName(PaletteSearchBox, L.CommandPaletteQuery);
+            System.Windows.Automation.AutomationProperties.SetName(PaletteResultsList, L.CommandPaletteResults);
             PaletteHintText.Text = L.CommandPaletteHint;
             BuildItems();
             RefreshResults("");
@@ -77,14 +81,12 @@ namespace Kombos
         {
             if (PaletteResultsList is null || PaletteHintText is null) return;
             if (query.Length > 300) { PaletteResultsList.ItemsSource = Array.Empty<PaletteItem>(); PaletteResultsList.SelectedIndex = -1; PaletteHintText.Text = L.CommandPaletteHint + " · 0/0"; return; }
-            query = query.Trim();
-            IEnumerable<PaletteItem> filtered = string.IsNullOrWhiteSpace(query)
-                ? _allItems
-                : _allItems.Where(i => i.Label.Contains(query, StringComparison.OrdinalIgnoreCase) || i.Category.Contains(query, StringComparison.OrdinalIgnoreCase));
-            var matches = filtered.ToList();
+            var matches = PaletteSearch.Find(_allItems, query);
             PaletteResultsList.ItemsSource = matches.Take(60).ToList();
             PaletteResultsList.SelectedIndex = matches.Count > 0 ? 0 : -1;
-            PaletteHintText.Text = L.CommandPaletteHint + $" · {Math.Min(60, matches.Count)}/{matches.Count}";
+            if (PaletteResultsList.SelectedItem is not null) PaletteResultsList.ScrollIntoView(PaletteResultsList.SelectedItem);
+            PaletteHintText.Text = matches.Count == 0 ? L.CommandPaletteNoResults + " · " + L.CommandPaletteHint :
+                L.CommandPaletteHint + $" · {Math.Min(60, matches.Count)}/{matches.Count}";
         }
 
         private void PaletteSearchBox_TextChanged(object sender, TextChangedEventArgs e) => RefreshResults(PaletteSearchBox.Text);

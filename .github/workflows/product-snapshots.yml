@@ -2,16 +2,16 @@ name: Product snapshots
 on:
   workflow_dispatch:
   push:
-    branches: [master]
-    paths: ['.github/workflows/product-snapshots.yml']
+    branches: [master, 'chatgpt/r41-source-closure-51']
+    paths: ['.github/workflows/product-snapshots.yml', 'CommandPaletteWindow.xaml', 'CommandPaletteWindow.xaml.cs', 'Services/PaletteSearch.cs']
 permissions:
   contents: write
 concurrency:
-  group: product-snapshots
+  group: product-snapshots-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   capture:
-    if: github.ref == 'refs/heads/master'
+    if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/chatgpt/r41-source-closure-51'
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -79,6 +79,12 @@ jobs:
                     SelectCategory(category.Id);CaptureSave(this,Path.Combine(output,$"{theme}-catalog-{category.Id}.png"));
                   }
                   ToggleFocusMode();CaptureSave(this,Path.Combine(output,$"{theme}-focus.png"));ToggleFocusMode();
+                  OpenCommandPalette();CapturePump(300);
+                  var palette=_commandPalette ?? throw new Exception("Command palette did not open");
+                  CaptureSave(palette,Path.Combine(output,$"{theme}-command-palette.png"));
+                  if(palette.FindName("PaletteSearchBox") is not System.Windows.Controls.TextBox query)throw new Exception("Palette query unavailable");
+                  query.Text="zzzzzz-no-match-fixture-zzzzzz";CaptureSave(palette,Path.Combine(output,$"{theme}-command-empty.png"));
+                  palette.Close();CapturePump(200);
                 }
                 OpenSettingsWindow("behavior");CapturePump(600);
                 foreach(var win in Application.Current.Windows.OfType<Window>().Where(x=>x!=this&&x.IsVisible).ToArray())
@@ -116,6 +122,13 @@ jobs:
             $image = [Drawing.Image]::FromFile($file.FullName)
             try { if ($image.Width -lt 32 -or $image.Height -lt 32) { throw "Invalid image: $($file.Name)" } } finally { $image.Dispose() }
           }
+          foreach ($theme in @(0,1)) {
+            foreach ($surface in @('command-palette','command-empty')) {
+              if (!(Test-Path (Join-Path $src "$theme-$surface.png"))) { throw "Missing $theme-$surface.png" }
+            }
+          }
+          # Candidate captures are artifacts only. Never publish branch UI onto master.
+          if ($env:GITHUB_REF -ne 'refs/heads/master') { exit 0 }
           $dest = 'docs/product-snapshots'
           if (Test-Path $dest) { Remove-Item $dest -Recurse -Force }
           New-Item -ItemType Directory -Force $dest | Out-Null

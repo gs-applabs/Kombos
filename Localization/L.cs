@@ -3208,6 +3208,38 @@ namespace Kombos.Localization
             _ => "Keine erkennbaren Chats in dieser Datei gefunden (erwartet wird eine conversations.json von ChatGPT oder Claude.ai)."
         };
 
+        public static string CommandPaletteTitle => Current switch
+        {
+            Lang.EL => "Γρήγορη εντολή",
+            Lang.EN => "Command palette",
+            Lang.FR => "Palette de commandes",
+            _ => "Befehlspalette"
+        };
+
+        public static string CommandPaletteQuery => Current switch
+        {
+            Lang.EL => "Αναζήτηση εντολής",
+            Lang.EN => "Search commands",
+            Lang.FR => "Rechercher des commandes",
+            _ => "Befehle suchen"
+        };
+
+        public static string CommandPaletteResults => Current switch
+        {
+            Lang.EL => "Αποτελέσματα εντολών",
+            Lang.EN => "Command results",
+            Lang.FR => "Résultats des commandes",
+            _ => "Befehlsergebnisse"
+        };
+
+        public static string CommandPaletteNoResults => Current switch
+        {
+            Lang.EL => "Δεν βρέθηκαν εντολές",
+            Lang.EN => "No commands found",
+            Lang.FR => "Aucune commande trouvée",
+            _ => "Keine Befehle gefunden"
+        };
+
         public static string CommandPaletteHint => Current switch
         {
             Lang.EL => "↑↓ πλοήγηση · Enter επιλογή · Esc κλείσιμο",
