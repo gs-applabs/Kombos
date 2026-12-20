@@ -26,9 +26,27 @@ namespace Kombos
     {
         private readonly MainWindow _owner;
         private List<PaletteItem> _allItems = new();
-        private bool _executed, _closed;
+        private bool _executed, _closed, _closing;
         internal static bool CanExecuteSelection(bool closed, bool executed, bool selected, bool repeat) => !closed && !executed && selected && !repeat;
+        internal static bool CanDismiss(bool closing, bool closed, bool executed, bool active, bool shuttingDown) =>
+            !closing && !closed && !executed && !active && !shuttingDown;
+
+        protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+        {
+            // Close can itself trigger native deactivation before OnClosed runs.
+            _closing = true;
+            base.OnClosing(e);
+            if (e.Cancel) _closing = false;
+        }
+
         protected override void OnClosed(EventArgs e) { _closed = true; base.OnClosed(e); }
+
+        private void RequestClose()
+        {
+            if (_closing || _closed || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
+            _closing = true;
+            Close();
+        }
 
         public CommandPaletteWindow(MainWindow owner)
         {
@@ -93,9 +111,10 @@ namespace Kombos
 
         private void ExecuteSelected()
         {
-            if (!CanExecuteSelection(_closed, _executed, PaletteResultsList.SelectedItem is PaletteItem, false) || PaletteResultsList.SelectedItem is not PaletteItem item) return;
+            if (!CanExecuteSelection(_closed || _closing, _executed, PaletteResultsList.SelectedItem is PaletteItem, false) || PaletteResultsList.SelectedItem is not PaletteItem item) return;
             _executed = true;
-            Close();
+            RequestClose();
+            if (!_closed) { _executed = false; return; }
             if (!_owner.Dispatcher.HasShutdownStarted && !_owner.Dispatcher.HasShutdownFinished) item.Execute();
         }
 
@@ -113,7 +132,7 @@ namespace Kombos
             {
                 case Key.Escape:
                     e.Handled = true;
-                    Close();
+                    RequestClose();
                     break;
                 case Key.Enter:
                     e.Handled = true;
@@ -132,6 +151,16 @@ namespace Kombos
             }
         }
 
-        private void CommandPaletteWindow_Deactivated(object sender, EventArgs e) { if (!_closed && !_executed) Close(); }
+        private void CommandPaletteWindow_Deactivated(object sender, EventArgs e)
+        {
+            if (!CanDismiss(_closing, _closed, _executed, IsActive,
+                Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)) return;
+            // Do not call Close synchronously from the HWND activation callback.
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
+            {
+                if (CanDismiss(_closing, _closed, _executed, IsActive,
+                    Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)) RequestClose();
+            }));
+        }
     }
 }

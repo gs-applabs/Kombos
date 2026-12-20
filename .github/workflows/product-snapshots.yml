@@ -101,7 +101,9 @@ jobs:
                   CaptureSave(palette,Path.Combine(output,$"{theme}-command-palette.png"));
                   if(palette.FindName("PaletteSearchBox") is not System.Windows.Controls.TextBox query)throw new Exception("Palette query unavailable");
                   query.Text="zzzzzz-no-match-fixture-zzzzzz";CaptureSave(palette,Path.Combine(output,$"{theme}-command-empty.png"));
+                  CaptureTrace(output,"palette theme "+theme+" closing");
                   if(palette.IsLoaded)palette.Close();
+                  CaptureTrace(output,"palette theme "+theme+" Close returned");
                   CapturePump(900);
                   if(_commandPalette!=null)throw new Exception("Command palette close not completed");
                   CaptureTrace(output,"palette theme "+theme+" closed");

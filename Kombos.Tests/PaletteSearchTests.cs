@@ -42,6 +42,16 @@ namespace Kombos.Tests
             Assert.Empty(PaletteSearch.Find(items, new string('x', 301)));
         }
 
+        [Theory]
+        [InlineData(false,false,false,false,false,true)]
+        [InlineData(true,false,false,false,false,false)]
+        [InlineData(false,true,false,false,false,false)]
+        [InlineData(false,false,true,false,false,false)]
+        [InlineData(false,false,false,true,false,false)]
+        [InlineData(false,false,false,false,true,false)]
+        public void DismissalRejectsReentrantCloseAndReactivation(bool closing,bool closed,bool executed,bool active,bool shuttingDown,bool expected)
+            => Assert.Equal(expected,CommandPaletteWindow.CanDismiss(closing,closed,executed,active,shuttingDown));
+
         [Fact]
         public void AccessibleResultIdentifiesBothLabelAndCategory()
             => Assert.Equal("History · Action", Item("History").AccessibleName);
