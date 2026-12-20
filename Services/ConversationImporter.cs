@@ -40,11 +40,34 @@ namespace Kombos.Services
             return result;
         }
 
-        /// <summary>Το ChatGPT export αποθηκεύει τα μηνύματα σαν δέντρο (κλαδιά/επεξεργασίες) αντί για
-        /// γραμμική λίστα. Αντί να ακολουθήσουμε parent/children (πολύπλοκο, εύκολο να σπάσει σε edge cases),
-        /// παίρνουμε ΟΛΟΥΣ τους κόμβους με πραγματικό μήνυμα και τους ταξινομούμε κατά create_time - δίνει
-        /// τη σωστή γραμμική σειρά ανάγνωσης για το happy-path (καμία επεξεργασία branch), που καλύπτει τη
-        /// συντριπτική πλειοψηφία πραγματικών συζητήσεων.</summary>
+        /// <summary>Follow the selected ChatGPT branch in parent order when current_node
+        /// is provided. Older exports without a selection retain the chronological fallback.
+        /// Invalid selected paths are rejected rather than mixing alternative replies.</summary>
+        private static IEnumerable<JsonElement> SelectedNodes(JsonElement item, JsonElement mapping)
+        {
+            if (!item.TryGetProperty("current_node", out var current) || current.ValueKind == JsonValueKind.Null)
+                return mapping.EnumerateObject().Select(p => p.Value);
+            if (current.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(current.GetString()))
+                throw new JsonException("Invalid current_node.");
+            var id = current.GetString()!;
+            var visited = new HashSet<string>(StringComparer.Ordinal);
+            var nodes = new List<JsonElement>();
+            while (true)
+            {
+                if (!visited.Add(id) || !mapping.TryGetProperty(id, out var node) ||
+                    node.ValueKind != JsonValueKind.Object)
+                    throw new JsonException("Invalid or cyclic selected conversation path.");
+                nodes.Add(node);
+                if (!node.TryGetProperty("parent", out var parent) || parent.ValueKind == JsonValueKind.Null)
+                    break;
+                if (parent.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(parent.GetString()))
+                    throw new JsonException("Invalid parent.");
+                id = parent.GetString()!;
+            }
+            nodes.Reverse();
+            return nodes;
+        }
+
         private static Conversation ImportChatGptConversation(JsonElement item)
         {
             var title = item.TryGetProperty("title", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() ?? "" : "";
@@ -52,16 +75,16 @@ namespace Kombos.Services
 
             if (item.TryGetProperty("mapping", out var mapping) && mapping.ValueKind == JsonValueKind.Object)
             {
-                foreach (var node in mapping.EnumerateObject())
+                foreach (var node in SelectedNodes(item, mapping))
                 {
-                    if (!node.Value.TryGetProperty("message", out var msg) || msg.ValueKind != JsonValueKind.Object) continue;
+                    if (node.ValueKind != JsonValueKind.Object || !node.TryGetProperty("message", out var msg) || msg.ValueKind != JsonValueKind.Object) continue;
                     if (!msg.TryGetProperty("author", out var author) || author.ValueKind != JsonValueKind.Object) continue;
 
-                    var role = author.TryGetProperty("role", out var r) ? r.GetString() ?? "" : "";
+                    var role = author.TryGetProperty("role", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() ?? "" : "";
                     if (role != "user" && role != "assistant") continue;
 
                     string text = "";
-                    if (msg.TryGetProperty("content", out var content) &&
+                    if (msg.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.Object &&
                         content.TryGetProperty("parts", out var parts) && parts.ValueKind == JsonValueKind.Array)
                     {
                         text = string.Join("\n", parts.EnumerateArray()
@@ -70,7 +93,7 @@ namespace Kombos.Services
                     }
                     if (string.IsNullOrWhiteSpace(text)) continue;
 
-                    double time = msg.TryGetProperty("create_time", out var ct) && ct.ValueKind == JsonValueKind.Number ? ct.GetDouble() : 0;
+                    double time = msg.TryGetProperty("create_time", out var ct) && ct.ValueKind == JsonValueKind.Number ? ct.TryGetDouble(out var timestamp) && double.IsFinite(timestamp) ? timestamp : 0;
                     turns.Add((time, new ChatTurn { Role = role, Content = text }));
                 }
             }
@@ -79,7 +102,8 @@ namespace Kombos.Services
             {
                 Id = Guid.NewGuid().ToString("N"),
                 Title = string.IsNullOrWhiteSpace(title) ? "ChatGPT import" : title,
-                History = turns.OrderBy(x => x.Time).Select(x => x.Turn).ToList(),
+                History = (item.TryGetProperty("current_node", out var selected) && selected.ValueKind == JsonValueKind.String
+                    ? turns : turns.OrderBy(x => x.Time).ToList()).Select(x => x.Turn).ToList(),
                 UpdatedAtUtc = DateTime.UtcNow.ToString("O")
             };
         }
@@ -93,7 +117,9 @@ namespace Kombos.Services
             {
                 foreach (var m in messages.EnumerateArray())
                 {
-                    var sender = m.TryGetProperty("sender", out var s) ? s.GetString() ?? "" : "";
+                    if (m.ValueKind != JsonValueKind.Object) continue;
+                    var sender = m.TryGetProperty("sender", out var s) && s.ValueKind == JsonValueKind.String ? s.GetString() ?? "" : "";
+                    if (sender is not ("human" or "assistant")) continue;
                     var text = m.TryGetProperty("text", out var tx) && tx.ValueKind == JsonValueKind.String ? tx.GetString() ?? "" : "";
                     if (string.IsNullOrWhiteSpace(text)) continue;
                     turns.Add(new ChatTurn { Role = sender == "human" ? "user" : "assistant", Content = text });
