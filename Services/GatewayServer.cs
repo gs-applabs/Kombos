@@ -199,7 +199,9 @@ namespace Kombos.Services
             using var ms = new MemoryStream();
             var buffer = new byte[16 * 1024];
             int n;
-            while ((n = await input.ReadAsync(buffer.AsMemory(), ct)) > 0)
+            // Η ανάγνωση σώματος του HttpListener δεν διακόπτεται από το token όσο εκκρεμεί: χωρίς το WaitAsync
+            // ένας πελάτης που σταματά στη μέση κρατά τη θέση του πέρα από την προθεσμία του αιτήματος.
+            while ((n = await input.ReadAsync(buffer.AsMemory(), ct).AsTask().WaitAsync(ct)) > 0)
             {
                 if (ms.Length + n > maxBytes) return null;
                 ms.Write(buffer, 0, n);
