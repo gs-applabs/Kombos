@@ -13,12 +13,18 @@ namespace Kombos.Services
         public static string ProjectsRoot => Path.Combine(
             AppPaths.Root, "plugin-projects");
 
-        public static string Scaffold(string pluginName, string kombosExePath)
+        public static string Scaffold(string pluginName, string kombosExePath) => Scaffold(pluginName, kombosExePath, ProjectsRoot);
+
+        internal static string Scaffold(string pluginName, string kombosExePath, string projectsRoot)
         {
+            // Το Kombos.exe είναι ο native εκκινητής· η βιβλιοθήκη αναφοράς είναι το Kombos.dll δίπλα του.
+            var kombosDllPath = Path.ChangeExtension(kombosExePath, ".dll");
+            // Το όνομα μπαίνει μέσα σε C# string: χωρίς escape ένα εισαγωγικό χαλάει ή αλλάζει τον κώδικα.
+            var nameLiteral = System.Text.Json.JsonSerializer.Serialize(pluginName);
             var safeName = new string(pluginName.Where(char.IsLetterOrDigit).ToArray());
             if (string.IsNullOrEmpty(safeName)) safeName = "MyKombosPlugin";
 
-            var projectDir = Path.Combine(ProjectsRoot, safeName);
+            var projectDir = Path.Combine(projectsRoot, safeName);
             Directory.CreateDirectory(projectDir);
 
             var csprojPath = Path.Combine(projectDir, $"{safeName}.csproj");
@@ -30,9 +36,9 @@ namespace Kombos.Services
                 "    <ImplicitUsings>enable</ImplicitUsings>\n" +
                 "  </PropertyGroup>\n" +
                 "  <ItemGroup>\n" +
-                "    <!-- Reference στο ήδη εγκατεστημένο Kombos.exe - δεν χρειάζεται NuGet πακέτο. -->\n" +
+                "    <!-- Reference στο ήδη εγκατεστημένο Kombos.dll - δεν χρειάζεται NuGet πακέτο. -->\n" +
                 "    <Reference Include=\"Kombos\">\n" +
-                $"      <HintPath>{kombosExePath}</HintPath>\n" +
+                $"      <HintPath>{System.Security.SecurityElement.Escape(kombosDllPath)}</HintPath>\n" +
                 "      <Private>false</Private>\n" +
                 "    </Reference>\n" +
                 "  </ItemGroup>\n" +
@@ -46,7 +52,7 @@ namespace Kombos.Services
                 "{\n" +
                 $"    public class {safeName}Plugin : IKombosPlugin\n" +
                 "    {\n" +
-                $"        public string Name => \"{pluginName}\";\n" +
+                $"        public string Name => {nameLiteral};\n" +
                 "        public string Version => \"1.0.0\";\n\n" +
                 "        public void Initialize(IKombosHost host)\n" +
                 "        {\n" +

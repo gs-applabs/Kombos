@@ -25,16 +25,30 @@ namespace Kombos.Services
     internal class PluginLoadContext : AssemblyLoadContext
     {
         private readonly AssemblyDependencyResolver _resolver;
+        private readonly string _folder;
+        internal static readonly string HostAssemblyName = typeof(IKombosPlugin).Assembly.GetName().Name!;
 
         public PluginLoadContext(string name, string pluginDllPath) : base(name, isCollectible: true)
         {
             _resolver = new AssemblyDependencyResolver(pluginDllPath);
+            _folder = Path.GetDirectoryName(Path.GetFullPath(pluginDllPath))!;
         }
 
         protected override Assembly? Load(AssemblyName assemblyName)
         {
-            var path = _resolver.ResolveAssemblyToPath(assemblyName);
+            // Ο host δεν φορτώνεται ποτέ δεύτερη φορά από αντίγραφο μέσα στον φάκελο του plugin.
+            if (string.Equals(assemblyName.Name, HostAssemblyName, StringComparison.OrdinalIgnoreCase)) return null;
+            var path = ResolveDependency(assemblyName);
             return path != null ? LoadFromAssemblyPath(path) : null;
+        }
+
+        /// <summary>Μόνο αρχεία που καλύπτει η έγκριση (το hash του PluginTrust: τα .dll του ίδιου του φακέλου).
+        /// Ένα .deps.json δεν μπορεί να στρέψει τη φόρτωση σε υποφάκελο ή αλλού.</summary>
+        internal string? ResolveDependency(AssemblyName assemblyName)
+        {
+            var path = _resolver.ResolveAssemblyToPath(assemblyName);
+            return path != null && path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(Path.GetDirectoryName(Path.GetFullPath(path)), _folder, StringComparison.OrdinalIgnoreCase) ? path : null;
         }
     }
 
@@ -124,21 +138,24 @@ namespace Kombos.Services
         /// <param name="approve">Καλείται για plugin που ΔΕΝ είναι έμπιστο (άγνωστο ή αλλαγμένο)· αν λείπει ή επιστρέψει false,
         /// το plugin δεν φορτώνεται.</param>
         public static List<LoadedPlugin> LoadAll(IKombosHost host, ISet<string> disabledFolders,
-            Func<PluginApproval, bool>? approve = null, PluginAllowListStore? store = null)
+            Func<PluginApproval, bool>? approve = null, PluginAllowListStore? store = null) =>
+            LoadAll(PluginsRoot, host, disabledFolders, approve, store);
+
+        internal static List<LoadedPlugin> LoadAll(string pluginsRoot, IKombosHost host, ISet<string> disabledFolders,
+            Func<PluginApproval, bool>? approve, PluginAllowListStore? store)
         {
             store ??= new PluginAllowListStore();
             var loaded = new List<LoadedPlugin>();
             try
             {
-                if (!Directory.Exists(PluginsRoot)) return loaded;
+                if (!Directory.Exists(pluginsRoot)) return loaded;
 
-                foreach (var dir in Directory.GetDirectories(PluginsRoot))
+                foreach (var dir in Directory.GetDirectories(pluginsRoot))
                 {
                     var folderName = Path.GetFileName(dir);
                     if (disabledFolders.Contains(folderName)) continue;
 
-                    var dll = Directory.GetFiles(dir, "*.dll").FirstOrDefault();
-                    if (dll == null) continue;
+                    if (PluginTrust.DllFiles(dir).Count == 0) continue;
 
                     // Εμπιστοσύνη: ο φάκελος του χρήστη είναι εγγράψιμος - φορτώνονται μόνο plugins ίδια με τα bundled του
                     // Program Files ή εγκεκριμένα με hash.
@@ -155,10 +172,8 @@ namespace Kombos.Services
 
                     try
                     {
-                        var alc = new PluginLoadContext(folderName, dll);
-                        var asm = alc.LoadFromAssemblyPath(dll);
-                        var pluginType = asm.GetTypes().FirstOrDefault(t =>
-                            typeof(IKombosPlugin).IsAssignableFrom(t) && !t.IsInterface && !t.IsAbstract);
+                        var pluginType = FindPluginType(folderName, dir, out var loadError);
+                        if (pluginType == null && loadError != null) throw loadError;
                         if (pluginType == null)
                         {
                             host.Log($"Plugin '{folderName}': δεν βρέθηκε κλάση που υλοποιεί IKombosPlugin.");
@@ -180,6 +195,26 @@ namespace Kombos.Services
                 host.Log($"Plugin loader: {ex.Message}");
             }
             return loaded;
+        }
+
+        /// <summary>Ο φάκελος μπορεί να έχει και βιβλιοθήκες του plugin: η κλάση αναζητείται σε όλα τα .dll, όχι μόνο στο πρώτο.</summary>
+        private static Type? FindPluginType(string folderName, string dir, out Exception? loadError)
+        {
+            loadError = null;
+            foreach (var dll in PluginTrust.DllFiles(dir))
+            {
+                if (string.Equals(Path.GetFileNameWithoutExtension(dll), PluginLoadContext.HostAssemblyName, StringComparison.OrdinalIgnoreCase)) continue;
+                var context = new PluginLoadContext(folderName, dll);
+                try
+                {
+                    var type = context.LoadFromAssemblyPath(dll).GetTypes().FirstOrDefault(t =>
+                        typeof(IKombosPlugin).IsAssignableFrom(t) && !t.IsInterface && !t.IsAbstract);
+                    if (type != null) return type;
+                }
+                catch (Exception ex) { loadError ??= ex; }
+                context.Unload();
+            }
+            return null;
         }
     }
 }
