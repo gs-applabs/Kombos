@@ -1,0 +1,520 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+
+using Kombos.Localization;
+using Kombos.Services;
+using Kombos.Services.Lab;
+
+namespace Kombos
+{
+    /// <summary>Το "Εργαστήριο" του Κόμβου: ροές εργασίας, έρευνα με παραπομπές, πάροχοι (δρομολόγηση και
+    /// αξιολόγηση), εξουσιοδοτημένοι πελάτες της πύλης και μνήμη. Μόνο οθόνη· η λογική ζει στο Services.</summary>
+    internal sealed class LabWindow : Window
+    {
+        private readonly MainWindow _owner;
+        private readonly CancellationTokenSource _closing = new();
+        private static string T(string el, string en, string fr, string de) => L.PickToolText(el, en, fr, de);
+        private static string RunsRoot => Path.Combine(AppPaths.Root, "workflow-runs");
+
+        public LabWindow(MainWindow owner)
+        {
+            _owner = owner;
+            Owner = owner;
+            Title = T("Εργαστήριο Κόμβου", "Kombos Lab", "Atelier Kombos", "Kombos-Werkstatt");
+            Width = 860; Height = 640; MinWidth = 640; MinHeight = 440;
+            WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            SetResourceReference(BackgroundProperty, "PanelBrush");
+            SetResourceReference(ForegroundProperty, "InkBrush");
+
+            var tabs = new TabControl { Margin = new Thickness(8), Background = System.Windows.Media.Brushes.Transparent };
+            tabs.Items.Add(Tab("lab.workflows", T("Ροές εργασίας", "Workflows", "Flux de travail", "Abläufe"), BuildWorkflows()));
+            tabs.Items.Add(Tab("lab.research", T("Έρευνα", "Research", "Recherche", "Recherche"), BuildResearch()));
+            tabs.Items.Add(Tab("lab.providers", T("Πάροχοι", "Providers", "Fournisseurs", "Anbieter"), BuildProviders()));
+            tabs.Items.Add(Tab("lab.clients", T("Πελάτες πύλης", "Gateway clients", "Clients de la passerelle", "Gateway-Clients"), BuildClients()));
+            tabs.Items.Add(Tab("lab.memory", T("Μνήμη", "Memory", "Mémoire", "Speicher"), BuildMemory()));
+            Content = tabs;
+            Closed += (_, _) => _closing.Cancel();
+        }
+
+        // ---------- κοινά ----------
+
+        private static TabItem Tab(string id, string header, UIElement content)
+        {
+            var item = new TabItem { Header = header, Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = content, Padding = new Thickness(10) } };
+            AutomationProperties.SetAutomationId(item, id);
+            return item;
+        }
+
+        private TextBlock Label(string text, bool strong = false)
+        {
+            var block = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 3), FontWeight = strong ? FontWeights.SemiBold : FontWeights.Normal };
+            block.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
+            return block;
+        }
+
+        private TextBox Box(string name, int lines = 1, bool readOnly = false, string text = "")
+        {
+            var box = new TextBox
+            {
+                Text = text, IsReadOnly = readOnly, Padding = new Thickness(6, 4, 6, 4),
+                AcceptsReturn = lines > 1, TextWrapping = lines > 1 ? TextWrapping.Wrap : TextWrapping.NoWrap,
+                MinHeight = lines > 1 ? lines * 18 : 0, MaxHeight = lines > 1 ? 360 : double.PositiveInfinity,
+                VerticalScrollBarVisibility = lines > 1 ? ScrollBarVisibility.Auto : ScrollBarVisibility.Hidden,
+            };
+            box.SetResourceReference(Control.BackgroundProperty, "PaperBrush");
+            box.SetResourceReference(Control.ForegroundProperty, "InkBrush");
+            box.SetResourceReference(Control.BorderBrushProperty, "LineBrush");
+            AutomationProperties.SetName(box, name);
+            return box;
+        }
+
+        private static Button Action(string text, Action click)
+        {
+            var button = new Button { Content = text, Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(0, 6, 8, 2) };
+            button.Click += (_, _) =>
+            {
+                try { click(); }
+                catch (Exception ex) { MessageBox.Show(Window.GetWindow(button), ex.Message, L.WindowTitle); }
+            };
+            return button;
+        }
+
+        private static Button ActionAsync(string text, Func<Task> click)
+        {
+            var button = new Button { Content = text, Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(0, 6, 8, 2) };
+            button.Click += async (_, _) =>
+            {
+                button.IsEnabled = false;      // όχι δεύτερη (χρεώσιμη) εκτέλεση όσο τρέχει η πρώτη
+                try { await click(); }
+                catch (OperationCanceledException) { }
+                catch (Exception ex) { MessageBox.Show(Window.GetWindow(button), ex.Message, L.WindowTitle); }
+                finally { button.IsEnabled = true; }
+            };
+            return button;
+        }
+
+        private static WrapPanel Row(params UIElement[] items)
+        {
+            var row = new WrapPanel();
+            foreach (var item in items) row.Children.Add(item);
+            return row;
+        }
+
+        private static StackPanel Stack(params UIElement[] items)
+        {
+            var panel = new StackPanel();
+            foreach (var item in items) panel.Children.Add(item);
+            return panel;
+        }
+
+        private bool Confirm(string message) =>
+            MessageBox.Show(this, message, Title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
+
+        private string? SavePath(string fileName, string filter)
+        {
+            var dialog = new Microsoft.Win32.SaveFileDialog { FileName = fileName, Filter = filter };
+            return dialog.ShowDialog(this) == true ? dialog.FileName : null;
+        }
+
+        private (string Root, List<string> Files) Project()
+        {
+            var root = _owner._activeProjectPath;
+            var index = string.IsNullOrEmpty(root) ? null : ProjectMemoryStore.LoadIndex(root);
+            if (index == null || index.Files.Count == 0) throw new InvalidOperationException(L.NoActiveProject);
+            return (root, index.Files.Select(f => f.RelativePath).ToList());
+        }
+
+        private string ProjectText() => string.IsNullOrEmpty(_owner._activeProjectPath) ? L.NoActiveProject
+            : T("Project: ", "Project: ", "Projet : ", "Projekt: ") + _owner._activeProjectPath;
+
+        // ---------- ροές εργασίας ----------
+
+        private UIElement BuildWorkflows()
+        {
+            var store = new WorkflowStore();
+            var templates = new List<WorkflowTemplate>();
+            var picker = new ComboBox();
+            AutomationProperties.SetName(picker, T("Πρότυπο", "Template", "Modèle", "Vorlage"));
+            var description = Label("");
+            var inputs = new StackPanel();
+            var boxes = new Dictionary<string, TextBox>();
+            var calls = Box(T("Μέγιστες κλήσεις παρόχου", "Maximum provider calls", "Appels fournisseur maximum", "Maximale Anbieteraufrufe"), text: "3");
+            calls.Width = 60;
+            var output = Box(T("Αποτέλεσμα", "Result", "Résultat", "Ergebnis"), 14, readOnly: true);
+
+            var editor = Box(T("Πρότυπο σε JSON", "Template as JSON", "Modèle en JSON", "Vorlage als JSON"), 12);
+            var contract = Label("");
+            void Reload(string? id = null, int version = 0)
+            {
+                templates = WorkflowTemplates.All.Concat(store.Load()).ToList();
+                picker.ItemsSource = templates.Select(t => $"{t.Title} (v{t.Version})").ToList();
+                picker.SelectedIndex = Math.Max(0, templates.FindIndex(t => t.Id == id && t.Version == version));
+            }
+
+            picker.SelectionChanged += (_, _) =>
+            {
+                if (picker.SelectedIndex < 0) return;
+                var template = templates[picker.SelectedIndex];
+                description.Text = template.Description;
+                editor.Text = WorkflowStore.ToJson(template);
+                var (reads, sends, writes) = WorkflowStore.Permissions(template);
+                contract.Text = string.Join(" · ", new[]
+                {
+                    reads ? T("Διαβάζει αρχεία του project", "Reads project files", "Lit les fichiers du projet", "Liest Projektdateien") : null,
+                    sends ? T("Στέλνει κείμενο σε πάροχο", "Sends text to a provider", "Envoie du texte à un fournisseur", "Sendet Text an einen Anbieter") : null,
+                    writes.Count > 0 ? T("Γράφει (με έγκριση): ", "Writes (after approval): ", "Écrit (après accord) : ", "Schreibt (nach Zustimmung): ") + string.Join(", ", writes) : null,
+                }.Where(x => x != null));
+                inputs.Children.Clear();
+                boxes.Clear();
+                foreach (var input in template.Inputs)
+                {
+                    inputs.Children.Add(Label(input.Label));
+                    inputs.Children.Add(boxes[input.Key] = Box(input.Label, text: input.Example));
+                }
+                output.Clear();
+            };
+            Reload();
+
+            async Task Run(bool dryRun)
+            {
+                var template = templates[picker.SelectedIndex];
+                var (root, files) = Project();
+                if (!int.TryParse(calls.Text, out var cap) || cap is < 0 or > 20) throw new ArgumentException("0-20");
+                var values = boxes.ToDictionary(b => b.Key, b => b.Value.Text.Trim());
+                WorkflowEngine.CheckInputs(template, values);
+
+                var checkpoint = Path.Combine(RunsRoot, $"{template.Id}.v{template.Version}.json");
+                WorkflowRun? saved = null;
+                try { saved = JsonFile.Load<WorkflowRun>(checkpoint); } catch (JsonException) { }
+                // Συνέχιση μόνο αν ίδια έκδοση, ίδιες είσοδοι και ίδιο project.
+                var same = saved != null && saved.Version == template.Version && saved.Inputs.Count == values.Count + 1 &&
+                           values.All(v => saved.Inputs.GetValueOrDefault(v.Key) == v.Value) && saved.Inputs.GetValueOrDefault("$project") == root;
+                var run = same ? saved! : new WorkflowRun { Inputs = new Dictionary<string, string>(values) { ["$project"] = root } };
+
+                string? provider = null;
+                if (template.Steps.Any(s => s.Kind == StepKind.Ask) && !dryRun)
+                {
+                    var (order, localModel) = await _owner.ResolveLabProvidersAsync(template.Task, _closing.Token);
+                    provider = order.FirstOrDefault();
+                    if (provider != null && !Confirm(T($"Το βήμα αυτό θα στείλει κείμενο των αρχείων σου στον πάροχο «{provider}». Συνέχεια;",
+                            $"This step will send text from your files to the provider “{provider}”. Continue?",
+                            $"Cette étape enverra du texte de vos fichiers au fournisseur « {provider} ». Continuer ?",
+                            $"Dieser Schritt sendet Text aus Ihren Dateien an den Anbieter „{provider}“. Fortfahren?"))) return;
+                    _labLocalModel = localModel;
+                }
+
+                var context = new WorkflowContext
+                {
+                    ProjectRoot = root, ProjectFiles = files, MaxProviderCalls = cap,
+                    Ask = provider == null ? null : async (_, prompt, ct) => (await _owner.CallProviderAsync(provider, _labLocalModel, prompt, ct)).Reply,
+                    ApproveWrite = plan => Confirm(T("Να γραφτεί;", "Write this?", "Écrire ceci ?", "Dies schreiben?") + "\n\n" + plan),
+                    Checkpoint = r => { if (!dryRun) JsonFile.Save(checkpoint, r); },
+                };
+                output.Text = "…";
+                var reports = await WorkflowEngine.RunAsync(template, run, context, dryRun, _closing.Token);
+                output.Text = string.Join("\n\n", reports.Select(r =>
+                    $"[{r.Status}] {r.Id} ({r.Kind})\n{(r.Output.Length > 1500 ? r.Output[..1500] + "…" : r.Output)}"));
+            }
+
+            var edit = new Expander
+            {
+                Header = T("Επεξεργασία βημάτων (JSON)", "Edit steps (JSON)", "Modifier les étapes (JSON)", "Schritte bearbeiten (JSON)"),
+                Margin = new Thickness(0, 8, 0, 0),
+                Content = Stack(editor, Row(Action(T("Αποθήκευση ως νέα έκδοση", "Save as new version", "Enregistrer une nouvelle version", "Als neue Version speichern"), () =>
+                {
+                    var saved = store.Save(editor.Text);
+                    Reload(saved.Id, saved.Version);
+                }))),
+            };
+            edit.SetResourceReference(Control.ForegroundProperty, "InkBrush");
+
+            return Stack(Label(ProjectText()), picker, description, contract, inputs,
+                Row(Label(T("Μέγιστες κλήσεις παρόχου", "Maximum provider calls", "Appels fournisseur maximum", "Maximale Anbieteraufrufe") + "  "), calls),
+                Row(ActionAsync(T("Δοκιμή χωρίς αλλαγές", "Dry run", "Essai à blanc", "Probelauf"), () => Run(true)),
+                    ActionAsync(T("Εκτέλεση / συνέχιση", "Run / resume", "Exécuter / reprendre", "Ausführen / fortsetzen"), () => Run(false)),
+                    Action(T("Νέα εκτέλεση", "Start over", "Recommencer", "Neu beginnen"), () =>
+                    {
+                        var chosen = templates[picker.SelectedIndex];
+                        var path = Path.Combine(RunsRoot, $"{chosen.Id}.v{chosen.Version}.json");
+                        if (File.Exists(path)) File.Delete(path);
+                        output.Clear();
+                    })),
+                output, edit);
+        }
+
+        private string? _labLocalModel;
+
+        // ---------- έρευνα ----------
+
+        private UIElement BuildResearch()
+        {
+            var notebook = new EvidenceNotebook();
+            var query = Box(T("Αναζήτηση στο project", "Search the project", "Chercher dans le projet", "Im Projekt suchen"));
+            var list = new ListBox { MinHeight = 90, MaxHeight = 160 };
+            AutomationProperties.SetName(list, T("Αποσπάσματα", "Passages", "Passages", "Textstellen"));
+            list.SetResourceReference(Control.BackgroundProperty, "PaperBrush");
+            list.SetResourceReference(Control.ForegroundProperty, "InkBrush");
+            var passage = Box(T("Απόσπασμα", "Passage", "Passage", "Textstelle"), 8, readOnly: true);
+            var note = Box(T("Σημείωση", "Note", "Note", "Notiz"));
+            var saved = Box(T("Σημειωματάριο", "Notebook", "Carnet", "Notizbuch"), 8, readOnly: true);
+            var hits = new List<SearchHit>();
+            var lastQuery = "";
+            var lastRoot = "";
+
+            void ShowNotebook() => saved.Text = notebook.ExportMarkdown();
+            list.SelectionChanged += (_, _) => passage.Text = list.SelectedIndex >= 0 ? hits[list.SelectedIndex].Citation.Quote : "";
+            ShowNotebook();
+
+            return Stack(Label(ProjectText()), Label(T("Τοπική αναζήτηση, χωρίς καμία αποστολή σε πάροχο.", "Local search; nothing is sent to any provider.", "Recherche locale ; rien n'est envoyé à un fournisseur.", "Lokale Suche; nichts wird an Anbieter gesendet.")), query,
+                Row(ActionAsync(T("Αναζήτηση", "Search", "Chercher", "Suchen"), async () =>
+                {
+                    var (root, files) = Project();
+                    var text = query.Text;
+                    hits = await Task.Run(() => Retrieval.Search(root, files, text, 10, _closing.Token), _closing.Token);
+                    lastQuery = text;
+                    lastRoot = root;
+                    passage.Clear();
+                    list.ItemsSource = hits.Select(h => h.Citation.Label).ToList();
+                })),
+                list, passage, Label(T("Σημείωση για το τεκμήριο", "Note for the evidence", "Note sur la preuve", "Notiz zum Beleg")), note,
+                Row(Action(T("Κράτησε το τεκμήριο", "Keep evidence", "Garder la preuve", "Beleg behalten"), () =>
+                    {
+                        if (list.SelectedIndex < 0) return;
+                        notebook.Add(lastRoot, lastQuery, hits[list.SelectedIndex].Citation, note.Text);
+                        note.Clear();
+                        ShowNotebook();
+                    }),
+                    Action(T("Επαλήθευση παραπομπών", "Verify citations", "Vérifier les citations", "Quellen prüfen"), ShowNotebook),
+                    Action(T("Εξαγωγή…", "Export…", "Exporter…", "Exportieren…"), () =>
+                    {
+                        if (SavePath("evidence.md", "Markdown|*.md") is { } path) File.WriteAllText(path, notebook.ExportMarkdown());
+                    }),
+                    Action(T("Διαγραφή όλων", "Purge all", "Tout effacer", "Alles löschen"), () =>
+                    {
+                        if (!Confirm(T("Οριστική διαγραφή του σημειωματαρίου;", "Permanently delete the notebook?", "Supprimer définitivement le carnet ?", "Notizbuch endgültig löschen?"))) return;
+                        notebook.Purge();
+                        ShowNotebook();
+                    }),
+                    Action(T("Διαγραφή ευρετηρίου project", "Delete project index", "Supprimer l'index du projet", "Projektindex löschen"), () =>
+                    {
+                        var root = _owner._activeProjectPath;
+                        if (string.IsNullOrEmpty(root) || !Confirm(T("Διαγραφή του ευρετηρίου; Τα αρχεία σου δεν αγγίζονται.", "Delete the index? Your files are not touched.",
+                                "Supprimer l'index ? Vos fichiers restent intacts.", "Index löschen? Ihre Dateien bleiben unberührt."))) return;
+                        ProjectMemoryStore.DeleteIndex(root);
+                        hits.Clear();
+                        list.ItemsSource = null;
+                        passage.Clear();
+                    })),
+                saved);
+        }
+
+        // ---------- πάροχοι ----------
+
+        private UIElement BuildProviders()
+        {
+            var rules = RoutingRules.Load();
+            var store = new EvalStore();
+            var localFirst = new CheckBox { Content = T("Πρώτα το τοπικό μοντέλο, όταν υπάρχει", "Local model first, when available", "Modèle local d'abord, s'il existe", "Lokales Modell zuerst, falls vorhanden"), IsChecked = rules.LocalFirst };
+            localFirst.SetResourceReference(Control.ForegroundProperty, "InkBrush");
+            var available = _owner.GetGatewayPriorityAgents().Select(a => a.Name).ToList();
+            var taskBoxes = RoutingRules.Tasks.ToDictionary(t => t, t => Box(t, text: string.Join(", ", rules.Preferred.GetValueOrDefault(t) ?? new())));
+            var panel = Stack(Label(T("Κανόνες ανά εργασία (ονόματα παρόχων με κόμμα· «local» = τοπικό μοντέλο)", "Rules per task (provider names separated by commas; “local” = local model)", "Règles par tâche (noms séparés par des virgules ; « local » = modèle local)", "Regeln je Aufgabe (Anbieternamen durch Komma; „local“ = lokales Modell)"), true),
+                Label(T("Ρυθμισμένοι: ", "Configured: ", "Configurés : ", "Eingerichtet: ") + (available.Count == 0 ? "—" : string.Join(", ", available))), localFirst);
+            var taskNames = new Dictionary<string, string>
+            {
+                ["general"] = T("Γενικά (και η πύλη)", "General (also the gateway)", "Général (et la passerelle)", "Allgemein (auch Gateway)"),
+                ["code"] = T("Κώδικας", "Code", "Code", "Code"),
+                ["summarize"] = T("Περίληψη", "Summarize", "Résumé", "Zusammenfassen"),
+                ["translate"] = T("Μετάφραση", "Translate", "Traduction", "Übersetzen"),
+            };
+            foreach (var (task, box) in taskBoxes) { panel.Children.Add(Label(taskNames[task])); panel.Children.Add(box); }
+            var local = Label("");
+            panel.Children.Add(Row(
+                Action(T("Αποθήκευση κανόνων", "Save rules", "Enregistrer les règles", "Regeln speichern"), () =>
+                {
+                    var next = new RoutingRules { LocalFirst = localFirst.IsChecked == true };
+                    foreach (var (task, box) in taskBoxes)
+                    {
+                        var names = box.Text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+                        if (names.Count > 0) next.Preferred[task] = names;
+                    }
+                    next.Save();
+                }),
+                ActionAsync(T("Έλεγχος τοπικών μοντέλων", "Check local models", "Vérifier les modèles locaux", "Lokale Modelle prüfen"), async () =>
+                {
+                    var models = await LocalCapabilities.ModelsAsync(_closing.Token);
+                    local.Text = models.Count == 0 ? T("Δεν απαντά τοπικό Ollama.", "No local Ollama is responding.", "Aucun Ollama local ne répond.", "Kein lokales Ollama antwortet.") : string.Join(", ", models);
+                })));
+            panel.Children.Add(local);
+
+            panel.Children.Add(Label(T("Αξιολόγηση με δικές σου ερωτήσεις (μία ανά γραμμή)", "Evaluation with your own prompts (one per line)", "Évaluation avec vos propres questions (une par ligne)", "Bewertung mit eigenen Fragen (eine je Zeile)"), true));
+            var prompts = Box(T("Ερωτήσεις", "Prompts", "Questions", "Fragen"), 4);
+            panel.Children.Add(prompts);
+            var checks = available.Append(RoutingRules.Local).Select(name =>
+            {
+                var check = new CheckBox { Content = name, Margin = new Thickness(0, 4, 12, 0) };
+                check.SetResourceReference(Control.ForegroundProperty, "InkBrush");
+                return check;
+            }).ToList();
+            panel.Children.Add(Row(checks.ToArray()));
+
+            var results = store.Load();
+            var summary = Box(T("Σύνοψη", "Summary", "Synthèse", "Übersicht"), 5, readOnly: true);
+            var list = new ListBox { MaxHeight = 150, MinHeight = 60 };
+            AutomationProperties.SetName(list, T("Απαντήσεις", "Replies", "Réponses", "Antworten"));
+            list.SetResourceReference(Control.BackgroundProperty, "PaperBrush");
+            list.SetResourceReference(Control.ForegroundProperty, "InkBrush");
+            var reply = Box(T("Απάντηση", "Reply", "Réponse", "Antwort"), 6, readOnly: true);
+            var rating = new ComboBox { ItemsSource = new[] { "—", "1", "2", "3", "4", "5" }, Width = 70, Margin = new Thickness(0, 6, 8, 2) };
+            AutomationProperties.SetName(rating, T("Ο βαθμός σου", "Your rating", "Votre note", "Ihre Note"));
+            var refreshing = false;
+
+            void Show()
+            {
+                refreshing = true;
+                var selected = list.SelectedIndex;
+                summary.Text = string.Join("\n", Evaluation.Summarize(results).Select(s =>
+                    $"{s.Provider}: {s.Succeeded}/{s.Runs} · {s.MedianMilliseconds} ms · {s.Tokens} tokens · " +
+                    (s.AverageRating is { } r ? $"★ {r:0.0}" : T("χωρίς βαθμό", "not rated", "non noté", "nicht bewertet"))));
+                list.ItemsSource = results.Select(r => $"{r.Workload} #{r.Prompt} · {r.Provider} · {(r.Success ? "ok" : "fail")} · {r.Milliseconds} ms" + (r.Rating > 0 ? $" · ★ {r.Rating}" : "")).ToList();
+                list.SelectedIndex = selected < results.Count ? selected : -1;
+                refreshing = false;
+            }
+            list.SelectionChanged += (_, _) =>
+            {
+                var index = list.SelectedIndex;
+                reply.Text = index >= 0 ? results[index].Reply : "";
+                if (!refreshing && index >= 0) { refreshing = true; rating.SelectedIndex = results[index].Rating; refreshing = false; }
+            };
+            rating.SelectionChanged += (_, _) =>
+            {
+                if (refreshing || list.SelectedIndex < 0 || rating.SelectedIndex < 0) return;
+                results[list.SelectedIndex].Rating = rating.SelectedIndex;
+                store.Save(results);
+                Show();
+            };
+            Show();
+
+            panel.Children.Add(Row(ActionAsync(T("Εκτέλεση αξιολόγησης", "Run evaluation", "Lancer l'évaluation", "Bewertung starten"), async () =>
+            {
+                var lines = prompts.Text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+                var chosen = checks.Where(c => c.IsChecked == true).Select(c => (string)c.Content).ToList();
+                string? localModel = null;
+                if (chosen.Contains(RoutingRules.Local))
+                {
+                    (_, localModel) = await _owner.ResolveLabProvidersAsync("general", _closing.Token);
+                    if (localModel == null) throw new InvalidOperationException(T("Δεν υπάρχει τοπικό μοντέλο.", "No local model is available.", "Aucun modèle local disponible.", "Kein lokales Modell verfügbar."));
+                }
+                var added = await Evaluation.RunAsync(DateTime.Now.ToString("yyyy-MM-dd HH:mm"), lines, chosen,
+                    (provider, prompt, ct) => _owner.CallProviderAsync(provider, localModel, prompt, ct),
+                    count => Confirm(T($"Θα γίνουν {count} πραγματικές κλήσεις παρόχων (πιθανή χρέωση). Συνέχεια;", $"{count} real provider calls will be made (they may cost money). Continue?",
+                        $"{count} appels réels seront effectués (éventuellement payants). Continuer ?", $"Es erfolgen {count} echte Anbieteraufrufe (möglicherweise kostenpflichtig). Fortfahren?")), _closing.Token);
+                results.AddRange(added);
+                store.Save(results);
+                Show();
+            })));
+            panel.Children.Add(summary);
+            panel.Children.Add(list);
+            panel.Children.Add(reply);
+            panel.Children.Add(Row(Label(T("Ο βαθμός σου  ", "Your rating  ", "Votre note  ", "Ihre Note  ")), rating,
+                Action(T("Εξαγωγή CSV…", "Export CSV…", "Exporter CSV…", "CSV exportieren…"), () =>
+                {
+                    if (SavePath("evaluation.csv", "CSV|*.csv") is { } path) File.WriteAllText(path, Evaluation.ToCsv(results), new System.Text.UTF8Encoding(true));
+                }),
+                Action(T("Διαγραφή αποτελεσμάτων", "Delete results", "Supprimer les résultats", "Ergebnisse löschen"), () =>
+                {
+                    if (!Confirm(T("Οριστική διαγραφή των αποτελεσμάτων;", "Permanently delete the results?", "Supprimer définitivement les résultats ?", "Ergebnisse endgültig löschen?"))) return;
+                    store.Purge();
+                    results.Clear();
+                    Show();
+                })));
+            return panel;
+        }
+
+        // ---------- πελάτες πύλης ----------
+
+        private UIElement BuildClients()
+        {
+            var list = new ListBox { MinHeight = 80, MaxHeight = 220 };
+            AutomationProperties.SetName(list, T("Πελάτες", "Clients", "Clients", "Clients"));
+            list.SetResourceReference(Control.BackgroundProperty, "PaperBrush");
+            list.SetResourceReference(Control.ForegroundProperty, "InkBrush");
+            var name = Box(T("Όνομα εφαρμογής", "Application name", "Nom de l'application", "Anwendungsname"));
+            CheckBox Check(string text, bool on)
+            {
+                var check = new CheckBox { Content = text, IsChecked = on, Margin = new Thickness(0, 6, 16, 0) };
+                check.SetResourceReference(Control.ForegroundProperty, "InkBrush");
+                return check;
+            }
+            var local = Check(T("Τοπικό μοντέλο", "Local model", "Modèle local", "Lokales Modell"), true);
+            var remote = Check(T("Απομακρυσμένοι πάροχοι (πιθανή χρέωση)", "Remote providers (may cost money)", "Fournisseurs distants (éventuellement payants)", "Externe Anbieter (evtl. kostenpflichtig)"), false);
+
+            void Show() => list.ItemsSource = _owner._gatewayClients.Select(c => $"{c.Name} · local: {(c.AllowLocal ? "✓" : "✗")} · remote: {(c.AllowRemote ? "✓" : "✗")}").ToList();
+            void Apply() { _owner.ApplyGatewaySetting(); _owner.SaveSettings(); Show(); }
+            Show();
+
+            return Stack(Label(T("Κάθε εφαρμογή παίρνει δικό της token και μόνο τα δικαιώματα που της δίνεις. Με έστω έναν πελάτη, κανείς δεν συνδέεται χωρίς token.",
+                    "Each application gets its own token and only the permissions you give it. Once any client exists, nobody connects without a token.",
+                    "Chaque application reçoit son propre jeton et seulement les droits accordés. Dès qu'un client existe, aucune connexion sans jeton.",
+                    "Jede Anwendung erhält ein eigenes Token und nur die erteilten Rechte. Sobald ein Client existiert, geht nichts ohne Token.")),
+                list, Label(T("Όνομα εφαρμογής", "Application name", "Nom de l'application", "Anwendungsname")), name, Row(local, remote),
+                Row(Action(T("Προσθήκη και αντιγραφή token", "Add and copy token", "Ajouter et copier le jeton", "Hinzufügen und Token kopieren"), () =>
+                    {
+                        if (_owner._gatewayClients.Count >= GatewayClientGrant.MaxClients || !GatewayClientGrant.ValidName(name.Text, _owner._gatewayClients)) return;
+                        if (local.IsChecked != true && remote.IsChecked != true) return;
+                        var token = GatewayServer.CreateAccessToken();
+                        try { Clipboard.SetText(token); }
+                        catch (System.Runtime.InteropServices.ExternalException) { MessageBox.Show(this, L.AnywhereClipboardUnavailable); return; }
+                        _owner._gatewayClients.Add(new GatewayClientGrant(name.Text.Trim(), GatewayServer.HashAccessToken(token), remote.IsChecked == true, local.IsChecked == true));
+                        name.Clear();
+                        Apply();
+                        MessageBox.Show(this, L.GatewayTokenCopied);
+                    }),
+                    Action(T("Ανάκληση επιλεγμένου", "Revoke selected", "Révoquer la sélection", "Auswahl widerrufen"), () =>
+                    {
+                        if (list.SelectedIndex < 0) return;
+                        var last = _owner._gatewayClients.Count == 1 && string.IsNullOrEmpty(_owner._gatewayAccessTokenHash);
+                        if (!Confirm(last
+                                ? T("Ήταν ο τελευταίος πελάτης και δεν υπάρχει γενικό token: η πύλη θα δέχεται ξανά κάθε τοπικό πρόγραμμα. Συνέχεια;", "This is the last client and there is no general token: the gateway will accept any local program again. Continue?",
+                                    "Dernier client et aucun jeton général : la passerelle acceptera de nouveau tout programme local. Continuer ?", "Letzter Client ohne allgemeines Token: Das Gateway akzeptiert dann wieder jedes lokale Programm. Fortfahren?")
+                                : T("Ανάκληση του token;", "Revoke this token?", "Révoquer ce jeton ?", "Dieses Token widerrufen?"))) return;
+                        _owner._gatewayClients.RemoveAt(list.SelectedIndex);
+                        Apply();
+                    })));
+        }
+
+        // ---------- μνήμη ----------
+
+        private UIElement BuildMemory()
+        {
+            var facts = Box(T("Κοινή μνήμη", "Shared memory", "Mémoire partagée", "Gemeinsamer Speicher"), 12, readOnly: true);
+            void Show() => facts.Text = string.Join("\n", _owner.MemoryFacts.Select(f => "• " + f));
+            Show();
+            return Stack(Label(T("Ό,τι στέλνεται σε κάθε πάροχο μαζί με τις οδηγίες σου.", "What is sent to every provider along with your instructions.", "Ce qui est envoyé à chaque fournisseur avec vos instructions.", "Was mit Ihren Anweisungen an jeden Anbieter geht.")), facts,
+                Row(Action(T("Εξαγωγή…", "Export…", "Exporter…", "Exportieren…"), () =>
+                    {
+                        if (SavePath("kombos-memory.json", "JSON|*.json") is { } path) File.WriteAllText(path, HiveMemoryStore.Export(_owner.MemoryFacts));
+                    }),
+                    Action(T("Εισαγωγή…", "Import…", "Importer…", "Importieren…"), () =>
+                    {
+                        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "JSON|*.json" };
+                        if (dialog.ShowDialog(this) != true) return;
+                        if (new FileInfo(dialog.FileName).Length > 2 * 1024 * 1024) throw new InvalidOperationException("2 MB max.");
+                        var merged = HiveMemoryStore.Merge(_owner.MemoryFacts, File.ReadAllText(dialog.FileName));
+                        var added = merged.Count - _owner.MemoryFacts.Count;
+                        if (added == 0 || !Confirm(T($"Να προστεθούν {added} στοιχεία; Θα στέλνονται στους παρόχους.", $"Add {added} items? They will be sent to providers.",
+                                $"Ajouter {added} éléments ? Ils seront envoyés aux fournisseurs.", $"{added} Einträge hinzufügen? Sie werden an Anbieter gesendet."))) return;
+                        _owner.ReplaceMemory(merged);
+                        Show();
+                    })));
+        }
+    }
+}

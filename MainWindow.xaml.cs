@@ -4203,6 +4203,7 @@ namespace Kombos
                 await Task.CompletedTask;
                 return _hiveMemory.Count == 0 ? L.HiveMemoryEmpty : string.Join("\n", _hiveMemory.Select(f => $"• {f}"));
             });
+            _pluginHost.RegisterSlashCommand("/lab", async _ => { await Task.CompletedTask; OpenLabWindow(); return ""; });
             _pluginHost.RegisterSlashCommand("/readfile", ReadProjectFileAsync);
             _pluginHost.RegisterSlashCommand("/search", SearchProjectAsync);
             _pluginHost.RegisterSlashCommand("/image", GenerateImageAsync);
@@ -4737,6 +4738,13 @@ namespace Kombos
         internal static List<string> GatewayProviderOrder(string central, IEnumerable<string> names) =>
             new[] { central, "Claude" }.Concat(names).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.Ordinal).ToList();
 
+        /// <summary>Οι προτιμήσεις του χρήστη για "general" προηγούνται· οι υπόλοιποι ακολουθούν με την ίδια σειρά.</summary>
+        private static List<string> PreferredFirst(List<string> ordered)
+        {
+            var preferred = Services.Lab.RoutingRules.Load().Preferred.GetValueOrDefault("general");
+            return preferred == null ? ordered : preferred.Where(ordered.Contains).Concat(ordered).Distinct(StringComparer.Ordinal).ToList();
+        }
+
         internal List<GatewayAgentEntry> GetGatewayPriorityAgents()
         {
             if (!Dispatcher.CheckAccess())
@@ -4745,7 +4753,7 @@ namespace Kombos
                 return Dispatcher.Invoke(() => GetGatewayPriorityAgents());
             }
             if (_reallyExiting) return new List<GatewayAgentEntry>();
-            var ordered = GatewayProviderOrder(_centralAgentName, Catalog.Tools.Select(t => t.Name));
+            var ordered = PreferredFirst(GatewayProviderOrder(_centralAgentName, Catalog.Tools.Select(t => t.Name)));
 
             var result = new List<GatewayAgentEntry>();
             foreach (var name in ordered)

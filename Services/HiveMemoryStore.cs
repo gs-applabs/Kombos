@@ -38,7 +38,8 @@ namespace Kombos.Services
 
         public const int MaxFacts = 500, MaxFactChars = 2000;
 
-        public static string Export(List<string> facts) => JsonSerializer.Serialize(facts, new JsonSerializerOptions { WriteIndented = true });
+        public static string Export(List<string> facts) =>
+            JsonSerializer.Serialize(facts.Select(Lab.Redactor.Clean), new JsonSerializerOptions { WriteIndented = true });
 
         /// <summary>Συγχώνευση εξαγμένης μνήμης: μόνο λίστα από κείμενα, χωρίς διπλά και με όρια (η μνήμη στέλνεται σε κάθε αίτημα).</summary>
         public static List<string> Merge(List<string> facts, string json)

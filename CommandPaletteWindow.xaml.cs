@@ -84,6 +84,7 @@ namespace Kombos
                 });
             }
 
+            _allItems.Add(new PaletteItem { Label = L.LabTitle, Category = L.CommandPaletteCategoryAction, Execute = () => _owner.OpenLabWindow() });
             _allItems.Add(new PaletteItem { Label = L.NewChatButton, Category = L.CommandPaletteCategoryAction, Execute = () => _owner.NewChatButton_Click(_owner, new RoutedEventArgs()) });
             _allItems.Add(new PaletteItem { Label = L.SectionAgent, Category = L.CommandPaletteCategoryAction, Execute = () => _owner.OpenAgentSettingsWindow() });
             _allItems.Add(new PaletteItem { Label = L.SectionBehavior, Category = L.CommandPaletteCategoryAction, Execute = () => _owner.OpenSettingsWindow("behavior") });

@@ -5,14 +5,17 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace Kombos.Services.Lab
 {
+    [JsonConverter(typeof(JsonStringEnumConverter))]
     public enum InputType { Text, ProjectFile, Number }
 
+    [JsonConverter(typeof(JsonStringEnumConverter))]
     public enum StepKind { Search, Read, Inventory, Filter, Unique, Sort, Compare, Sum, Checklist, Calendar, Compose, Ask, Write, Backup }
 
     public sealed record WorkflowInput(string Key, string Label, InputType Type, string Example);
@@ -131,7 +134,9 @@ namespace Kombos.Services.Lab
                     m.Groups[1].Value == "input" ? run.Inputs[m.Groups[2].Value] : outputs.GetValueOrDefault(m.Groups[2].Value, "")));
                 var signature = Signature(step, args);
 
-                if (run.Done.TryGetValue(step.Id, out var saved) && saved.Signature == signature)
+                // Συνέχιση μόνο για ό,τι κοστίζει ή γράφει. Οι τοπικές αναγνώσεις ξανατρέχουν, ώστε ένα αλλαγμένο
+                // αρχείο να αλλάζει και την υπογραφή των επόμενων βημάτων αντί να δοθεί παλιό αποτέλεσμα.
+                if (step.Kind is StepKind.Ask or StepKind.Write && run.Done.TryGetValue(step.Id, out var saved) && saved.Signature == signature)
                 {
                     outputs[step.Id] = saved.Output;
                     Report("checkpoint", saved.Output);
@@ -143,7 +148,7 @@ namespace Kombos.Services.Lab
                     string output;
                     if (step.Kind == StepKind.Ask)
                     {
-                        var prompt = args["prompt"];
+                        var prompt = Redactor.Clean(args["prompt"]);
                         if (prompt.Length > MaxPromptChars) prompt = prompt[..MaxPromptChars];
                         if (++plannedCalls > context.MaxProviderCalls) throw new InvalidOperationException("Provider call limit reached.");
                         if (dryRun) output = $"[dry-run] provider call, {prompt.Length} characters";

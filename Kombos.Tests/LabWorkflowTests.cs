@@ -108,8 +108,33 @@ namespace Kombos.Tests
             var resumed = await WorkflowEngine.RunAsync(template, run, Context(prompts: prompts), dryRun: false);
 
             Assert.Single(prompts);
-            Assert.Equal(new[] { "checkpoint", "checkpoint", "ok" }, resumed.Select(r => r.Status));
+            Assert.Equal(new[] { "ok", "checkpoint", "ok" }, resumed.Select(r => r.Status));
             Assert.Equal(1, run.ProviderCalls);
+
+            // Αλλαγμένο αρχείο: το παλιό αποτέλεσμα δεν ξαναχρησιμοποιείται.
+            File.WriteAllText(Path.Combine(_root, "notes.md"), "new content");
+            var again = await WorkflowEngine.RunAsync(template, run, Context(prompts: prompts), dryRun: false);
+            Assert.Equal(2, prompts.Count);
+            Assert.Contains("new content", prompts[1]);
+            Assert.Equal(new[] { "ok", "ok", "checkpoint" }, again.Select(r => r.Status));   // ίδια απάντηση: καμία δεύτερη εγγραφή
+        }
+
+        [Fact]
+        public void EditedTemplatesAreValidatedAndKeptAsVersions()
+        {
+            var store = new WorkflowStore(Path.Combine(_root, "templates"));
+            var json = WorkflowStore.ToJson(Template("todo-checklist"));
+            var first = store.Save(json);
+            var second = store.Save(json.Replace("checklist.md", "open.md"));
+
+            Assert.Equal(("todo-checklist-custom", 1), (first.Id, first.Version));
+            Assert.Equal(2, second.Version);
+            Assert.Equal(new[] { 2, 1 }, store.Load().Select(t => t.Version));
+            Assert.Equal(new[] { "kombos-output/open.md" }, WorkflowStore.Permissions(second).Writes);
+            Assert.Throws<InvalidDataException>(() => store.Save("{ not json"));
+            Assert.Throws<InvalidDataException>(() => store.Save(json.Replace("\"Read\"", "\"Shell\"")));
+            Assert.Throws<InvalidDataException>(() => store.Save("{\"Id\":\"x\",\"Title\":\"x\",\"Description\":\"\",\"Task\":\"general\",\"Inputs\":[],\"Steps\":[{\"Id\":\"a\",\"Kind\":\"Read\",\"After\":[],\"Args\":{}}]}"));
+            Assert.Equal(2, store.Load().Count);
         }
 
         [Fact]

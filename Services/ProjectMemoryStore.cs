@@ -98,6 +98,13 @@ namespace Kombos.Services
             return index;
         }
 
+        /// <summary>Διαγράφει το τοπικό ευρετήριο ενός project (διαδρομές και hashes)· τα αρχεία του δεν αγγίζονται.</summary>
+        public static void DeleteIndex(string projectRootPath)
+        {
+            var path = IndexFilePath(projectRootPath);
+            if (File.Exists(path)) File.Delete(path);
+        }
+
         public static ProjectIndex? LoadIndex(string rootPath)
         {
             try

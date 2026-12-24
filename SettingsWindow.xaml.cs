@@ -466,7 +466,8 @@ namespace Kombos
                 sb.AppendLine();
             }
 
-            try { System.IO.File.WriteAllText(dialog.FileName, sb.ToString()); }
+            // Η εξαγωγή είναι για ανάγνωση/κοινοποίηση: γνωστές μορφές κλειδιών κρύβονται. Το backup (JSON) μένει πιστό.
+            try { System.IO.File.WriteAllText(dialog.FileName, Services.Lab.Redactor.Clean(sb.ToString())); }
             catch (Exception ex) { MessageBox.Show(this, ex.Message, L.LinkOpenError); return; }
 
             Close();

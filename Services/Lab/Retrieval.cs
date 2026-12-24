@@ -158,7 +158,7 @@ namespace Kombos.Services.Lab
                 sb.Append($"Query: {e.Query} · {e.AddedUtc:yyyy-MM-dd HH:mm} UTC · sha256:{e.Citation.Hash}\n\n");
                 foreach (var line in e.Citation.Quote.Split('\n')) sb.Append("> ").Append(line).Append('\n');
             }
-            return sb.ToString();
+            return Redactor.Clean(sb.ToString());
         }
     }
 

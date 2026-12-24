@@ -69,6 +69,21 @@ namespace Kombos.Tests
         }
 
         [Fact]
+        public void RedactorMasksKnownSecretShapesAndLeavesTextAlone()
+        {
+            var fake = "sk-" + new string('a', 24);
+            var text = $"key {fake}\npassword = hunter2hunter2\nAuthorization: Bearer abcdefgh12345678\n-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----";
+            var clean = Redactor.Clean(text);
+            Assert.DoesNotContain(fake, clean);
+            Assert.DoesNotContain("hunter2", clean);
+            Assert.DoesNotContain("abcdefgh12345678", clean);
+            Assert.DoesNotContain("AAAA", clean);
+            Assert.Contains("password = [REDACTED]", clean);
+            const string plain = "Ο κωδικός προϊόντος και το token της πύλης εξηγούνται στη σελίδα 4.";
+            Assert.Equal(plain, Redactor.Clean(plain));
+        }
+
+        [Fact]
         public async Task GatewayClientsGetOnlyTheirOwnRoutes()
         {
             var localOnly = GatewayServer.CreateAccessToken();

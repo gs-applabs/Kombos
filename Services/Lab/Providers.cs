@@ -133,6 +133,7 @@ namespace Kombos.Services.Lab
         {
             static string Cell(string value)
             {
+                value = Redactor.Clean(value);
                 if (value.Length > 0 && "=+-@".Contains(value[0])) value = "'" + value;   // όχι τύποι σε υπολογιστικό φύλλο
                 return "\"" + value.Replace("\"", "\"\"") + "\"";
             }
