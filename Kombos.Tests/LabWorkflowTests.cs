@@ -1,0 +1,196 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+
+using Kombos.Services.Lab;
+
+using Xunit;
+
+namespace Kombos.Tests
+{
+    public class LabWorkflowTests : IDisposable
+    {
+        private readonly string _root = Path.Combine(Path.GetTempPath(), "kombos-lab-" + Guid.NewGuid().ToString("N"));
+        private readonly List<string> _files;
+
+        public LabWorkflowTests()
+        {
+            Directory.CreateDirectory(_root);
+            var fixtures = new Dictionary<string, string>
+            {
+                ["notes.md"] = "TODO renew license terms\nDone already\nTODO send invoice",
+                ["a.csv"] = "x\ny", ["b.csv"] = "y\nz",
+                ["a.txt"] = "beta\nalpha", ["b.txt"] = "alpha\ngamma",
+                ["invoices.csv"] = "id;amount\n1;1.200,50\n2;10,00\n3;n/a",
+                ["sales.csv"] = "id,amount\n1,5.5\n2,4.5",
+                ["plan.md"] = "2027-02-01 Submit report\n2027-01-15 Call, confirm; bring file",
+                ["app.txt"] = "error disk\nok\nerror disk",
+                ["letter.txt"] = "Καλημέρα", ["program.cs"] = "class P {}", ["minutes.md"] = "Anna sends the file",
+            };
+            foreach (var (name, text) in fixtures) File.WriteAllText(Path.Combine(_root, name), text);
+            _files = fixtures.Keys.ToList();
+        }
+
+        public void Dispose() { try { Directory.Delete(_root, true); } catch (IOException) { } }
+
+        private WorkflowContext Context(bool approve = true, int maxCalls = 3, Func<string, string>? reply = null, List<string>? prompts = null, List<string>? writes = null) => new()
+        {
+            ProjectRoot = _root, ProjectFiles = _files, MaxProviderCalls = maxCalls,
+            ApproveWrite = plan => { writes?.Add(plan); return approve; },
+            Ask = (task, prompt, _) => { prompts?.Add(prompt); return Task.FromResult(reply?.Invoke(prompt) ?? "- reply line"); },
+        };
+
+        private static WorkflowTemplate Template(string id) => WorkflowTemplates.All.Single(t => t.Id == id);
+
+        private static WorkflowRun Example(WorkflowTemplate template) => new() { Inputs = template.Inputs.ToDictionary(i => i.Key, i => i.Example) };
+
+        [Fact]
+        public void FifteenDistinctTemplatesAreValidGraphs()
+        {
+            Assert.Equal(15, WorkflowTemplates.All.Count);
+            Assert.Equal(15, WorkflowTemplates.All.Select(t => t.Id).Distinct().Count());
+            foreach (var template in WorkflowTemplates.All) Assert.Equal(template.Steps.Count, WorkflowEngine.Order(template).Count);
+        }
+
+        [Fact]
+        public async Task EveryTemplateRunsItsExampleAndDryRunNeitherCallsNorWrites()
+        {
+            foreach (var template in WorkflowTemplates.All)
+            {
+                var prompts = new List<string>();
+                var writes = new List<string>();
+                var dry = await WorkflowEngine.RunAsync(template, Example(template), Context(prompts: prompts, writes: writes), dryRun: true);
+                Assert.True(dry.All(r => r.Status is "ok" or "planned"), template.Id + ": " + string.Join(" | ", dry.Select(r => r.Id + "=" + r.Status + " " + r.Output)));
+                Assert.Empty(prompts);
+                Assert.Empty(writes);
+            }
+            Assert.False(Directory.Exists(Path.Combine(_root, ProjectPaths.OutputFolder)));
+
+            foreach (var template in WorkflowTemplates.All)
+            {
+                var real = await WorkflowEngine.RunAsync(template, Example(template), Context(), dryRun: false);
+                Assert.True(real.All(r => r.Status == "ok"), template.Id + ": " + string.Join(" | ", real.Select(r => r.Id + "=" + r.Status + " " + r.Output)));
+            }
+            string Output(string name) => File.ReadAllText(Path.Combine(_root, ProjectPaths.OutputFolder, name));
+            Assert.Contains("total=1210.50", Output("total.txt"));
+            Assert.Contains("skipped=1", Output("total.txt"));
+            Assert.Equal("alpha\nbeta\ngamma", Output("merged.txt"));
+            Assert.Equal("error disk", Output("errors.txt"));
+            var calendar = Output("calendar.ics");
+            Assert.True(calendar.IndexOf("20270115", StringComparison.Ordinal) < calendar.IndexOf("20270201", StringComparison.Ordinal));
+            Assert.Contains(@"SUMMARY:Call\, confirm\; bring file", calendar);
+            Assert.Contains("- [ ] TODO send invoice", Output("checklist.md"));
+            Assert.Single(Directory.GetDirectories(Path.Combine(_root, ProjectPaths.OutputFolder), "backup-*"));
+        }
+
+        [Fact]
+        public async Task WritesNeedApprovalAndNeverOverwrite()
+        {
+            var template = Template("merge-unique");
+            var denied = await WorkflowEngine.RunAsync(template, Example(template), Context(approve: false), dryRun: false);
+            Assert.Equal("not approved", denied.Last().Status);
+            Assert.False(Directory.Exists(Path.Combine(_root, ProjectPaths.OutputFolder)));
+
+            await WorkflowEngine.RunAsync(template, Example(template), Context(), dryRun: false);
+            var second = await WorkflowEngine.RunAsync(template, Example(template), Context(), dryRun: false);
+            Assert.EndsWith("merged-2.txt", second.Last().Output);
+        }
+
+        [Fact]
+        public async Task ResumeReusesCheckpointsWithoutPayingAgain()
+        {
+            var template = Template("summarize-note");
+            var run = Example(template);
+            var prompts = new List<string>();
+            await WorkflowEngine.RunAsync(template, run, Context(approve: false, prompts: prompts), dryRun: false);
+            var resumed = await WorkflowEngine.RunAsync(template, run, Context(prompts: prompts), dryRun: false);
+
+            Assert.Single(prompts);
+            Assert.Equal(new[] { "checkpoint", "checkpoint", "ok" }, resumed.Select(r => r.Status));
+            Assert.Equal(1, run.ProviderCalls);
+        }
+
+        [Fact]
+        public async Task CallCapStopsBeforeTheProviderAndBlocksDependents()
+        {
+            var template = Template("summarize-note");
+            var prompts = new List<string>();
+            var reports = await WorkflowEngine.RunAsync(template, Example(template), Context(maxCalls: 0, prompts: prompts), dryRun: false);
+
+            Assert.Empty(prompts);
+            Assert.Equal(new[] { "ok", "failed", "blocked" }, reports.Select(r => r.Status));
+        }
+
+        [Fact]
+        public async Task InputsCannotEscapeTheProjectOrPlantPlaceholders()
+        {
+            var sibling = _root + "-secret";
+            Directory.CreateDirectory(sibling);
+            File.WriteAllText(Path.Combine(sibling, "s.txt"), "secret");
+            try
+            {
+                var escape = "..\\" + Path.GetFileName(sibling) + "\\s.txt";
+                Assert.Throws<UnauthorizedAccessException>(() => ProjectPaths.Resolve(_root, escape));
+                var template = Template("summarize-note");
+                var prompts = new List<string>();
+                var reports = await WorkflowEngine.RunAsync(template, new WorkflowRun { Inputs = new() { ["file"] = escape } }, Context(prompts: prompts), dryRun: false);
+                Assert.Equal("failed", reports[0].Status);
+                Assert.Empty(prompts);
+            }
+            finally { Directory.Delete(sibling, true); }
+
+            // Κείμενο αρχείου που μοιάζει με placeholder μένει απλό κείμενο.
+            File.WriteAllText(Path.Combine(_root, "a.txt"), "{{input.first}}");
+            var merge = Template("merge-unique");
+            var merged = await WorkflowEngine.RunAsync(merge, Example(merge), Context(), dryRun: false);
+            Assert.Contains("{{input.first}}", merged.Single(r => r.Id == "sorted").Output);
+        }
+
+        [Fact]
+        public void CyclesAndUndeclaredReferencesAreRejected()
+        {
+            WorkflowStep Step(string id, string[] after, string text) => new(id, StepKind.Compose, after, new() { ["text"] = text });
+            WorkflowTemplate Make(params WorkflowStep[] steps) => new("t", 1, "t", "t", "general", Array.Empty<WorkflowInput>(), steps);
+            Assert.Throws<InvalidDataException>(() => WorkflowEngine.Order(Make(Step("a", new[] { "b" }, ""), Step("b", new[] { "a" }, ""))));
+            Assert.Throws<InvalidDataException>(() => WorkflowEngine.Order(Make(Step("a", Array.Empty<string>(), "{{step.b}}"), Step("b", Array.Empty<string>(), ""))));
+        }
+
+        [Fact]
+        public void SearchCitesPassagesIgnoresAccentsAndDetectsChanges()
+        {
+            var lines = Enumerable.Range(1, 60).Select(i => i == 42 ? "Η άδεια χρήσης λήγει στο τέλος του έτους" : "γραμμή " + i).ToList();
+            var path = Path.Combine(_root, "contract.txt");
+            File.WriteAllLines(path, lines);
+
+            var hit = Retrieval.Search(_root, new[] { "contract.txt", "app.txt" }, "ΑΔΕΙΑ ΧΡΗΣΗΣ").Single();
+            Assert.Equal("contract.txt", hit.Citation.File);
+            Assert.InRange(42, hit.Citation.StartLine, hit.Citation.EndLine);
+            Assert.Equal(CitationState.Verified, Retrieval.Verify(_root, hit.Citation));
+
+            File.WriteAllLines(path, new[] { "νέα πρώτη γραμμή" }.Concat(lines));
+            Assert.Equal(CitationState.Moved, Retrieval.Verify(_root, hit.Citation));
+            lines[41] = "άλλαξε";
+            File.WriteAllLines(path, lines);
+            Assert.Equal(CitationState.Changed, Retrieval.Verify(_root, hit.Citation));
+            File.Delete(path);
+            Assert.Equal(CitationState.Missing, Retrieval.Verify(_root, hit.Citation));
+        }
+
+        [Fact]
+        public void NotebookExportsAndPurges()
+        {
+            var store = new EvidenceNotebook(Path.Combine(_root, "notebook.json"));
+            var hit = Retrieval.Search(_root, new[] { "notes.md" }, "license").Single();
+            store.Add(_root, "license", hit.Citation, "check in January");
+
+            var markdown = store.ExportMarkdown();
+            Assert.Contains("notes.md:1-3 [Verified]", markdown);
+            Assert.Contains("check in January", markdown);
+            store.Purge();
+            Assert.Empty(store.Load());
+            Assert.False(File.Exists(Path.Combine(_root, "notebook.json")));
+        }
+    }
+}

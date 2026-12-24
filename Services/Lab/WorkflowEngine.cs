@@ -1,0 +1,370 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Kombos.Services.Lab
+{
+    public enum InputType { Text, ProjectFile, Number }
+
+    public enum StepKind { Search, Read, Inventory, Filter, Unique, Sort, Compare, Sum, Checklist, Calendar, Compose, Ask, Write, Backup }
+
+    public sealed record WorkflowInput(string Key, string Label, InputType Type, string Example);
+
+    public sealed record WorkflowStep(string Id, StepKind Kind, string[] After, Dictionary<string, string> Args);
+
+    public sealed record WorkflowTemplate(string Id, int Version, string Title, string Description, string Task,
+        IReadOnlyList<WorkflowInput> Inputs, IReadOnlyList<WorkflowStep> Steps);
+
+    public sealed class StepRecord
+    {
+        public string Signature { get; set; } = "";
+        public string Output { get; set; } = "";
+    }
+
+    public sealed class WorkflowRun
+    {
+        public string RunId { get; set; } = Guid.NewGuid().ToString("N");
+        public string TemplateId { get; set; } = "";
+        public int Version { get; set; }
+        public Dictionary<string, string> Inputs { get; set; } = new();
+        public Dictionary<string, StepRecord> Done { get; set; } = new();
+        public int ProviderCalls { get; set; }
+    }
+
+    public sealed record StepReport(string Id, StepKind Kind, string Status, string Output);
+
+    public sealed class WorkflowContext
+    {
+        public string ProjectRoot { get; init; } = "";
+        public IReadOnlyList<string> ProjectFiles { get; init; } = Array.Empty<string>();
+        /// <summary>Πραγματική κλήση παρόχου (task, prompt). Null = δεν υπάρχει πάροχος.</summary>
+        public Func<string, string, CancellationToken, Task<string>>? Ask { get; init; }
+        /// <summary>Ρητή έγκριση πριν από κάθε εγγραφή· παίρνει περιγραφή του τι θα γραφτεί.</summary>
+        public Func<string, bool> ApproveWrite { get; init; } = _ => false;
+        public int MaxProviderCalls { get; init; } = 3;
+        public Action<WorkflowRun>? Checkpoint { get; init; }
+    }
+
+    /// <summary>KOM-01: μικρή μηχανή βημάτων (DAG) με τυποποιημένες εισόδους, dry-run, checkpoint/συνέχιση,
+    /// ρητή έγκριση εγγραφών και όριο κλήσεων παρόχου. Κανένα βήμα δεν εκτελεί εντολές ή κώδικα.</summary>
+    internal static class WorkflowEngine
+    {
+        private static readonly Regex Placeholder = new(@"\{\{(input|step)\.([A-Za-z0-9_-]+)\}\}", RegexOptions.Compiled);
+        public const int MaxOutputChars = 200_000, MaxPromptChars = 20_000;
+
+        /// <summary>Σειρά εκτέλεσης· απορρίπτει διπλά ids, άγνωστες εξαρτήσεις, κύκλους και αναφορές εκτός εξαρτήσεων.</summary>
+        public static List<WorkflowStep> Order(WorkflowTemplate template)
+        {
+            var byId = new Dictionary<string, WorkflowStep>();
+            foreach (var step in template.Steps)
+                if (!byId.TryAdd(step.Id, step)) throw new InvalidDataException("Duplicate step id: " + step.Id);
+            var ordered = new List<WorkflowStep>();
+            var state = new Dictionary<string, bool>();   // false = σε επίσκεψη, true = ολοκληρώθηκε
+            void Visit(WorkflowStep step)
+            {
+                if (state.TryGetValue(step.Id, out var finished))
+                {
+                    if (!finished) throw new InvalidDataException("Cycle at step: " + step.Id);
+                    return;
+                }
+                state[step.Id] = false;
+                foreach (var dependency in step.After)
+                {
+                    if (!byId.TryGetValue(dependency, out var next)) throw new InvalidDataException("Unknown dependency: " + dependency);
+                    Visit(next);
+                }
+                foreach (Match match in step.Args.Values.SelectMany(v => Placeholder.Matches(v)))
+                {
+                    var name = match.Groups[2].Value;
+                    if (match.Groups[1].Value == "input" ? template.Inputs.All(i => i.Key != name) : !step.After.Contains(name))
+                        throw new InvalidDataException($"Step {step.Id}: unresolved reference {match.Value}");
+                }
+                state[step.Id] = true;
+                ordered.Add(step);
+            }
+            foreach (var step in template.Steps) Visit(step);
+            return ordered;
+        }
+
+        public static void CheckInputs(WorkflowTemplate template, IReadOnlyDictionary<string, string> inputs)
+        {
+            foreach (var input in template.Inputs)
+            {
+                if (!inputs.TryGetValue(input.Key, out var value) || string.IsNullOrWhiteSpace(value))
+                    throw new ArgumentException("Missing input: " + input.Label);
+                if (value.Length > 4000) throw new ArgumentException("Input too long: " + input.Label);
+                if (input.Type == InputType.Number && !decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out _))
+                    throw new ArgumentException("Not a number: " + input.Label);
+            }
+        }
+
+        public static async Task<List<StepReport>> RunAsync(WorkflowTemplate template, WorkflowRun run, WorkflowContext context,
+            bool dryRun, CancellationToken ct = default)
+        {
+            var ordered = Order(template);
+            CheckInputs(template, run.Inputs);
+            if (run.TemplateId.Length > 0 && (run.TemplateId != template.Id || run.Version != template.Version))
+                throw new InvalidOperationException("The saved run belongs to another template version.");
+            run.TemplateId = template.Id;
+            run.Version = template.Version;
+
+            var outputs = new Dictionary<string, string>();
+            var blocked = new HashSet<string>();
+            var reports = new List<StepReport>();
+            var plannedCalls = run.ProviderCalls;
+
+            foreach (var step in ordered)
+            {
+                ct.ThrowIfCancellationRequested();
+                StepReport Report(string status, string output) { var r = new StepReport(step.Id, step.Kind, status, output); reports.Add(r); return r; }
+
+                if (step.After.Any(blocked.Contains)) { blocked.Add(step.Id); Report("blocked", ""); continue; }
+
+                var args = step.Args.ToDictionary(a => a.Key, a => Placeholder.Replace(a.Value, m =>
+                    m.Groups[1].Value == "input" ? run.Inputs[m.Groups[2].Value] : outputs.GetValueOrDefault(m.Groups[2].Value, "")));
+                var signature = Signature(step, args);
+
+                if (run.Done.TryGetValue(step.Id, out var saved) && saved.Signature == signature)
+                {
+                    outputs[step.Id] = saved.Output;
+                    Report("checkpoint", saved.Output);
+                    continue;
+                }
+
+                try
+                {
+                    string output;
+                    if (step.Kind == StepKind.Ask)
+                    {
+                        var prompt = args["prompt"];
+                        if (prompt.Length > MaxPromptChars) prompt = prompt[..MaxPromptChars];
+                        if (++plannedCalls > context.MaxProviderCalls) throw new InvalidOperationException("Provider call limit reached.");
+                        if (dryRun) output = $"[dry-run] provider call, {prompt.Length} characters";
+                        else
+                        {
+                            if (context.Ask == null) throw new InvalidOperationException("No provider is configured.");
+                            run.ProviderCalls++;          // μετρά και η αποτυχημένη προσπάθεια
+                            context.Checkpoint?.Invoke(run);
+                            output = await context.Ask(template.Task, prompt, ct);
+                            if (string.IsNullOrWhiteSpace(output)) throw new InvalidDataException("Empty provider reply.");
+                        }
+                    }
+                    else if (step.Kind is StepKind.Write or StepKind.Backup)
+                    {
+                        var plan = step.Kind == StepKind.Write
+                            ? $"{ProjectPaths.OutputFolder}/{SafeFileName(args["file"])} ({args["content"].Length} characters)"
+                            : $"{ProjectPaths.OutputFolder}/backup-* ({Lines(args["files"]).Count} files)";
+                        if (dryRun) output = "[dry-run] would write " + plan;
+                        else
+                        {
+                            if (!context.ApproveWrite(plan)) { blocked.Add(step.Id); Report("not approved", plan); continue; }
+                            output = step.Kind == StepKind.Write ? Write(context, args) : Backup(context, args, ct);
+                        }
+                    }
+                    else output = Local(context, step.Kind, args, ct);
+
+                    if (output.Length > MaxOutputChars) output = output[..MaxOutputChars];
+                    outputs[step.Id] = output;
+                    if (!dryRun)
+                    {
+                        run.Done[step.Id] = new StepRecord { Signature = signature, Output = output };
+                        context.Checkpoint?.Invoke(run);
+                    }
+                    Report(dryRun && step.Kind is StepKind.Ask or StepKind.Write or StepKind.Backup ? "planned" : "ok", output);
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
+                {
+                    blocked.Add(step.Id);
+                    // Τα σφάλματα παρόχου μπορεί να κουβαλούν στοιχεία του αιτήματος: δεν προβάλλονται.
+                    Report("failed", step.Kind == StepKind.Ask && ex is System.Net.Http.HttpRequestException ? "Provider request failed." : ex.Message);
+                }
+            }
+            return reports;
+        }
+
+        private static string Signature(WorkflowStep step, Dictionary<string, string> args) =>
+            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(step.Kind + "\n" +
+                string.Join("\n", args.OrderBy(a => a.Key, StringComparer.Ordinal).Select(a => a.Key + "=" + a.Value.Length + ":" + a.Value)))));
+
+        private static List<string> Lines(string text) =>
+            text.Replace("\r", "").Split('\n').Select(l => l.TrimEnd()).Where(l => l.Length > 0).ToList();
+
+        private static string SafeFileName(string name)
+        {
+            var file = Path.GetFileName(name.Trim());
+            if (file.Length is 0 or > 100 || file != name.Trim() || file.Trim('.').Length == 0 || file.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                throw new ArgumentException("Invalid output file name.");
+            var extension = Path.GetExtension(file).ToLowerInvariant();
+            if (extension is not (".md" or ".txt" or ".csv" or ".ics" or ".json")) throw new ArgumentException("Only .md, .txt, .csv, .ics and .json outputs are allowed.");
+            return file;
+        }
+
+        /// <summary>Ποτέ αντικατάσταση υπάρχοντος αρχείου.</summary>
+        private static string Write(WorkflowContext context, Dictionary<string, string> args)
+        {
+            var file = SafeFileName(args["file"]);
+            var folder = ProjectPaths.Resolve(context.ProjectRoot, ProjectPaths.OutputFolder);
+            Directory.CreateDirectory(folder);
+            var path = Path.Combine(folder, file);
+            for (int n = 2; File.Exists(path); n++)
+                path = Path.Combine(folder, $"{Path.GetFileNameWithoutExtension(file)}-{n}{Path.GetExtension(file)}");
+            using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
+            var bytes = new UTF8Encoding(false).GetBytes(args["content"]);
+            stream.Write(bytes, 0, bytes.Length);
+            return Path.GetRelativePath(context.ProjectRoot, path);
+        }
+
+        private static string Backup(WorkflowContext context, Dictionary<string, string> args, CancellationToken ct)
+        {
+            var files = Lines(args["files"]);
+            if (files.Count == 0) throw new InvalidOperationException("Nothing to back up.");
+            var target = ProjectPaths.Resolve(context.ProjectRoot, Path.Combine(ProjectPaths.OutputFolder, $"backup-{DateTime.UtcNow:yyyyMMdd-HHmmss-fff}"));
+            var manifest = new StringBuilder();
+            foreach (var relative in files)
+            {
+                ct.ThrowIfCancellationRequested();
+                var source = ProjectPaths.Resolve(context.ProjectRoot, relative);
+                var destination = ProjectPaths.Resolve(target, relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(source, destination, overwrite: false);
+                using var copy = File.OpenRead(destination);
+                manifest.Append(Convert.ToHexString(SHA256.HashData(copy)).ToLowerInvariant()).Append("  ").Append(relative).Append('\n');
+            }
+            File.WriteAllText(Path.Combine(target, "SHA256SUMS.txt"), manifest.ToString());
+            return $"{files.Count} files -> {Path.GetRelativePath(context.ProjectRoot, target)}";
+        }
+
+        private static string ReadProject(WorkflowContext context, string relative)
+        {
+            var path = ProjectPaths.Resolve(context.ProjectRoot, relative);
+            if (new FileInfo(path).Length > Retrieval.MaxFileBytes) throw new InvalidOperationException("File too large: " + relative);
+            return File.ReadAllText(path);
+        }
+
+        private static IEnumerable<string> Matching(WorkflowContext context, string extensions)
+        {
+            var wanted = extensions.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(e => "." + e.TrimStart('.', '*')).ToList();
+            return context.ProjectFiles
+                .Where(f => !f.StartsWith(ProjectPaths.OutputFolder, StringComparison.OrdinalIgnoreCase))
+                .Where(f => extensions.Trim() == "*" || wanted.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase))
+                .OrderBy(f => f, StringComparer.OrdinalIgnoreCase);
+        }
+
+        private static string Local(WorkflowContext context, StepKind kind, Dictionary<string, string> args, CancellationToken ct)
+        {
+            switch (kind)
+            {
+                case StepKind.Search:
+                    var hits = Retrieval.Search(context.ProjectRoot, Matching(context, "*"), args["query"], 8, ct);
+                    if (hits.Count == 0) throw new InvalidOperationException("No matching passages.");
+                    return string.Join("\n\n", hits.Select(h => $"[{h.Citation.Label}]\n{h.Citation.Quote}"));
+                case StepKind.Read:
+                    return ReadProject(context, args["file"]);
+                case StepKind.Inventory:
+                    var list = Matching(context, args["extensions"]).ToList();
+                    if (list.Count == 0) throw new InvalidOperationException("No matching files.");
+                    if (args.GetValueOrDefault("details") != "yes") return string.Join("\n", list);
+                    return "path,bytes,modified_utc\n" + string.Join("\n", list.Select(f =>
+                    {
+                        var info = new FileInfo(ProjectPaths.Resolve(context.ProjectRoot, f));
+                        return $"{Csv(f)},{(info.Exists ? info.Length : 0)},{(info.Exists ? info.LastWriteTimeUtc.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) : "missing")}";
+                    }));
+                case StepKind.Filter:
+                    var term = string.Join(" ", Retrieval.Terms(args["contains"]));
+                    var matched = Lines(args["source"]).Where(l => string.Join(" ", Retrieval.Terms(l)).Contains(term, StringComparison.Ordinal)).ToList();
+                    if (matched.Count == 0) throw new InvalidOperationException("No matching lines.");
+                    return string.Join("\n", matched);
+                case StepKind.Unique:
+                    return string.Join("\n", Lines(args["source"]).Distinct(StringComparer.Ordinal));
+                case StepKind.Sort:
+                    return string.Join("\n", Lines(args["source"]).OrderBy(l => l, StringComparer.CurrentCultureIgnoreCase));
+                case StepKind.Compare:
+                    var left = Lines(args["left"]);
+                    var right = Lines(args["right"]);
+                    var onlyLeft = left.Except(right).ToList();
+                    var onlyRight = right.Except(left).ToList();
+                    return $"Only in first ({onlyLeft.Count}):\n{string.Join("\n", onlyLeft)}\nOnly in second ({onlyRight.Count}):\n{string.Join("\n", onlyRight)}";
+                case StepKind.Sum:
+                    return Sum(args["source"], args["column"]);
+                case StepKind.Checklist:
+                    return string.Join("\n", Lines(args["source"]).Select(l => "- [ ] " + l.TrimStart('-', '*', ' ', '\t')));
+                case StepKind.Calendar:
+                    return Calendar(args["source"]);
+                case StepKind.Compose:
+                    return args["text"];
+                default:
+                    throw new InvalidOperationException("Unsupported step.");
+            }
+        }
+
+        private static string Csv(string value) => value.IndexOfAny(new[] { ',', '"', '\n' }) < 0 ? value : "\"" + value.Replace("\"", "\"\"") + "\"";
+
+        private static List<string> CsvCells(string line, char separator)
+        {
+            var cells = new List<string>();
+            var cell = new StringBuilder();
+            bool quoted = false;
+            for (int i = 0; i < line.Length; i++)
+            {
+                char c = line[i];
+                if (quoted && c == '"' && i + 1 < line.Length && line[i + 1] == '"') { cell.Append('"'); i++; }
+                else if (c == '"') quoted = !quoted;
+                else if (c == separator && !quoted) { cells.Add(cell.ToString().Trim()); cell.Clear(); }
+                else cell.Append(c);
+            }
+            cells.Add(cell.ToString().Trim());
+            return cells;
+        }
+
+        /// <summary>Άθροισμα στήλης CSV. Με ";" (ελληνικό/ευρωπαϊκό Excel) το "," είναι υποδιαστολή.</summary>
+        private static string Sum(string source, string column)
+        {
+            var lines = Lines(source);
+            if (lines.Count < 2) throw new InvalidDataException("CSV needs a header and rows.");
+            char separator = lines[0].Contains(';') ? ';' : ',';
+            var index = CsvCells(lines[0], separator).FindIndex(h => string.Equals(h, column.Trim(), StringComparison.CurrentCultureIgnoreCase));
+            if (index < 0) throw new InvalidDataException("Column not found: " + column);
+            decimal total = 0;
+            int rows = 0, skipped = 0;
+            foreach (var line in lines.Skip(1))
+            {
+                var cells = CsvCells(line, separator);
+                var text = index < cells.Count ? cells[index].Replace("€", "").Trim() : "";
+                if (separator == ';') text = text.Replace(".", "").Replace(',', '.');
+                if (decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var value)) { total += value; rows++; }
+                else skipped++;
+            }
+            return $"column={column.Trim()}\nrows={rows}\nskipped={skipped}\ntotal={total.ToString(CultureInfo.InvariantCulture)}";
+        }
+
+        /// <summary>Γραμμές "ΕΕΕΕ-ΜΜ-ΗΗ κείμενο" σε αρχείο ημερολογίου ICS.</summary>
+        private static string Calendar(string source)
+        {
+            var events = new List<(DateTime Date, string Text)>();
+            foreach (var line in Lines(source))
+            {
+                var match = Regex.Match(line, @"(\d{4}-\d{2}-\d{2})\s*(.*)");
+                if (match.Success && DateTime.TryParseExact(match.Groups[1].Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+                    events.Add((date, match.Groups[2].Value.Trim(' ', '-', ':')));
+            }
+            if (events.Count == 0) throw new InvalidDataException("No lines with a yyyy-mm-dd date.");
+            var sb = new StringBuilder("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//GS App Labs//Kombos//EN\r\n");
+            foreach (var (date, text) in events.OrderBy(e => e.Date))
+            {
+                var summary = text.Replace("\\", "\\\\").Replace(";", "\\;").Replace(",", "\\,");
+                var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(date.ToString("yyyyMMdd") + summary)))[..24];
+                sb.Append($"BEGIN:VEVENT\r\nUID:{id}@kombos\r\nDTSTAMP:{date:yyyyMMdd}T000000Z\r\nDTSTART;VALUE=DATE:{date:yyyyMMdd}\r\nSUMMARY:{summary}\r\nEND:VEVENT\r\n");
+            }
+            return sb.Append("END:VCALENDAR\r\n").ToString();
+        }
+    }
+}

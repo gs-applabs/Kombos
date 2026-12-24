@@ -22,6 +22,7 @@ namespace Kombos.Services
         public int GatewayAttemptsPerHour { get; set; } = 0;
         public string GatewayLocalModel { get; set; } = "";
         public string GatewayAccessTokenHash { get; set; } = "";
+        public List<GatewayClientGrant> GatewayClients { get; set; } = new();
         /// <summary>Αυτόματη συνέχιση σε άλλο agent όταν το Claude πλησιάζει στο όριό του (v4.6.0) - βλ.
         /// MainWindow.TryAutoContinueOnLimitAsync. Προεπιλογή true κατόπιν ρητού αιτήματος χρήστη.</summary>
         public bool AutoContinueOnClaudeLimit { get; set; } = true;

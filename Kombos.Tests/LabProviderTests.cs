@@ -1,0 +1,117 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Threading.Tasks;
+
+using Kombos.Services;
+using Kombos.Services.Lab;
+
+using Xunit;
+
+namespace Kombos.Tests
+{
+    public class LabProviderTests
+    {
+        [Fact]
+        public void RoutingPutsLocalAndTaskPreferencesFirstAndNeverInventsProviders()
+        {
+            var rules = new RoutingRules { Preferred = new() { ["code"] = new() { "DeepSeek", "Gone" } } };
+            var available = new[] { "Claude", "DeepSeek" };
+            Assert.Equal(new[] { "local", "DeepSeek", "Claude" }, rules.Order("code", available, true));
+            Assert.Equal(new[] { "DeepSeek", "Claude" }, rules.Order("code", available, false));
+            rules.LocalFirst = false;
+            Assert.Equal(new[] { "Claude", "DeepSeek", "local" }, rules.Order("general", available, true));
+        }
+
+        [Fact]
+        public void LocalModelListKeepsOnlyValidNames() =>
+            Assert.Equal(new[] { "llama3:8b" }, LocalCapabilities.ParseModels("{\"data\":[{\"id\":\"llama3:8b\"},{\"id\":\"bad name\"},{\"id\":5},7]}"));
+
+        [Fact]
+        public async Task EvaluationNeedsApprovalRecordsRealCallsAndNeverScores()
+        {
+            int calls = 0;
+            Task<(string, long, long)> Call(string provider, string prompt, System.Threading.CancellationToken ct)
+            {
+                calls++;
+                if (provider == "Bad") throw new HttpRequestException("secret-key in message");
+                return Task.FromResult(("ok", 3L, 4L));
+            }
+            var none = await Evaluation.RunAsync("w", new[] { "p" }, new[] { "Good" }, Call, _ => false);
+            Assert.Empty(none);
+            Assert.Equal(0, calls);
+            await Assert.ThrowsAsync<ArgumentException>(() => Evaluation.RunAsync("w", Enumerable.Repeat("p", 26).ToList(), new[] { "A", "B" }, Call, _ => true));
+
+            var results = await Evaluation.RunAsync("w", new[] { "p1", "p2" }, new[] { "Good", "Bad" }, Call, n => n == 4);
+            var summary = Evaluation.Summarize(results);
+            Assert.Equal(2, summary.Single(s => s.Provider == "Good").Succeeded);
+            Assert.Equal(0, summary.Single(s => s.Provider == "Bad").Succeeded);
+            Assert.All(summary, s => Assert.Null(s.AverageRating));
+            results[0].Rating = 4;
+            Assert.Equal(4, Evaluation.Summarize(results).Single(s => s.Provider == "Good").AverageRating);
+            results[0].Reply = "=HYPERLINK(1)";
+            var csv = Evaluation.ToCsv(results);
+            Assert.Contains("\"'=HYPERLINK(1)\"", csv);
+            Assert.DoesNotContain("secret-key", csv);
+        }
+
+        [Fact]
+        public void MemoryImportMergesWithoutDuplicatesOrOversizedEntries()
+        {
+            var json = "[\"b\",\"A\",null,\"  \",\"" + new string('x', HiveMemoryStore.MaxFactChars + 1) + "\",\"c\"]";
+            Assert.Equal(new[] { "a", "b", "c" }, HiveMemoryStore.Merge(new() { "a" }, json));
+            Assert.Equal(new[] { "a" }, HiveMemoryStore.Merge(new(), HiveMemoryStore.Export(new() { "a" })));
+        }
+
+        [Fact]
+        public async Task GatewayClientsGetOnlyTheirOwnRoutes()
+        {
+            var localOnly = GatewayServer.CreateAccessToken();
+            var remoteOnly = GatewayServer.CreateAccessToken();
+            var log = new List<GatewayRequestLogEntry>();
+            int remoteCalls = 0, localCalls = 0;
+            using var server = new GatewayServer(() => new List<GatewayAgentEntry> { new("Claude", "fixture", null, null) }, log.Add,
+                (_, _, _, _) => { remoteCalls++; return Task.FromResult(new ClaudeResult { ReplyText = "remote" }); },
+                TimeSpan.FromSeconds(10), localModel: "llama3",
+                sendLocal: (_, _, _, _) => { localCalls++; return Task.FromResult(new ClaudeResult { ReplyText = "local" }); })
+            {
+                Clients = new[]
+                {
+                    new GatewayClientGrant("editor", GatewayServer.HashAccessToken(localOnly), AllowRemote: false, AllowLocal: true),
+                    new GatewayClientGrant("script", GatewayServer.HashAccessToken(remoteOnly), AllowRemote: true, AllowLocal: false),
+                }
+            };
+            Assert.True(server.TryStart(28463, out var error), error);
+            using var http = new HttpClient();
+
+            async Task<(HttpStatusCode Status, string Body)> Send(string? token, string? model)
+            {
+                var request = model == null
+                    ? new HttpRequestMessage(HttpMethod.Get, "http://127.0.0.1:28463/v1/models")
+                    : new HttpRequestMessage(HttpMethod.Post, "http://127.0.0.1:28463/v1/chat/completions")
+                    { Content = new StringContent("{\"model\":\"" + model + "\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}", Encoding.UTF8, "application/json") };
+                if (token != null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                var response = await http.SendAsync(request);
+                return (response.StatusCode, await response.Content.ReadAsStringAsync());
+            }
+
+            Assert.Equal(HttpStatusCode.Unauthorized, (await Send(null, "kombos-auto")).Status);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await Send(GatewayServer.CreateAccessToken(), "kombos-auto")).Status);
+            Assert.Equal(HttpStatusCode.Forbidden, (await Send(localOnly, "kombos-auto")).Status);
+            Assert.Equal(HttpStatusCode.Forbidden, (await Send(remoteOnly, "kombos-local")).Status);
+            Assert.DoesNotContain("kombos-auto", (await Send(localOnly, null)).Body);
+            Assert.DoesNotContain("kombos-local", (await Send(remoteOnly, null)).Body);
+            Assert.Equal(0, remoteCalls + localCalls);
+
+            Assert.Equal(HttpStatusCode.OK, (await Send(localOnly, "kombos-local")).Status);
+            Assert.Equal(HttpStatusCode.OK, (await Send(remoteOnly, "kombos-auto")).Status);
+            Assert.Equal((1, 1), (remoteCalls, localCalls));
+            Assert.Contains(log, e => e.Note.StartsWith("script · ", StringComparison.Ordinal));
+        }
+    }
+}

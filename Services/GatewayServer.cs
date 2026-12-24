@@ -41,6 +41,8 @@ namespace Kombos.Services
         private readonly TimeSpan _requestDeadline;
         private readonly Func<HttpListenerContext,object,Task> _writeSuccess;
         private readonly string? _accessTokenHash;
+        /// <summary>Ονομασμένοι πελάτες με δικά τους δικαιώματα· αν υπάρχει έστω ένας, απαιτείται token.</summary>
+        public IReadOnlyList<GatewayClientGrant> Clients { get; init; } = Array.Empty<GatewayClientGrant>();
         private readonly GatewayAttemptBudget _attemptBudget;
         private readonly int _attemptsPerHour;
         private readonly string? _localModel;
@@ -96,6 +98,19 @@ namespace Kombos.Services
                 var actual = Convert.FromHexString(HashAccessToken(token));
                 return expected.Length == 32 && System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(expected, actual);
             } catch (FormatException) { return false; }
+        }
+
+        private static readonly GatewayClientGrant FullAccess = new("", "", true, true);
+
+        /// <summary>Το δικαίωμα του αιτήματος ή null. Το γενικό token δίνει πλήρη πρόσβαση· χωρίς κανένα token και
+        /// κανέναν πελάτη ισχύει η παλιά ανοιχτή loopback λειτουργία.</summary>
+        private GatewayClientGrant? Authorize(string[]? headers)
+        {
+            if (string.IsNullOrEmpty(_accessTokenHash) && Clients.Count == 0) return FullAccess;
+            if (!string.IsNullOrEmpty(_accessTokenHash) && IsAuthorized(_accessTokenHash, headers)) return FullAccess;
+            foreach (var client in Clients)
+                if (!string.IsNullOrEmpty(client.TokenHash) && IsAuthorized(client.TokenHash, headers)) return client;
+            return null;
         }
 
         /// <summary>Only loopback host names, optionally with a numeric port.</summary>
@@ -251,7 +266,8 @@ namespace Kombos.Services
                     return;
                 }
 
-                if (!IsAuthorized(_accessTokenHash, ctx.Request.Headers.GetValues("Authorization")))
+                var grant = Authorize(ctx.Request.Headers.GetValues("Authorization"));
+                if (grant == null)
                 {
                     ctx.Response.StatusCode = 401;
                     ctx.Response.Headers["WWW-Authenticate"] = "Bearer";
@@ -270,12 +286,12 @@ namespace Kombos.Services
                     // model, not provider-specific choices that the gateway cannot honor.
                     // Discovery must never call providers or expose stored credentials.
                     ct.ThrowIfCancellationRequested();
-                    var configured = _getPriorityAgents().Count > 0;
+                    var configured = grant.AllowRemote && _getPriorityAgents().Count > 0;
                     ct.ThrowIfCancellationRequested();
                     var models = new List<object>();
                     if (configured)
                         models.Add(new { id = "kombos-auto", @object = "model", created = 0, owned_by = "kombos" });
-                    if (_localModel != null)
+                    if (_localModel != null && grant.AllowLocal)
                         models.Add(new { id = LocalGatewayClient.RouteName, @object = "model", created = 0, owned_by = "local" });
                     ctx.Response.Headers["Cache-Control"] = "no-store";
                     await WriteJsonAsync(ctx, new { @object = "list", data = models });
@@ -329,6 +345,13 @@ namespace Kombos.Services
                         await WriteJsonAsync(ctx, new { error = "Local model is not configured." });
                         return;
                     }
+                }
+
+                if (localOnly ? !grant.AllowLocal : !grant.AllowRemote)
+                {
+                    ctx.Response.StatusCode = 403;
+                    await WriteJsonAsync(ctx, new { error = "This client is not allowed to use that route." });
+                    return;
                 }
 
                 // This endpoint implements a single JSON completion, not SSE.
@@ -421,12 +444,12 @@ namespace Kombos.Services
                         // Some transports surface cancellation as IOException or another generic failure.
                         // Never bill a fallback or report provider failure after our deadline.
                         ct.ThrowIfCancellationRequested();
-                        LogSafely(new GatewayRequestLogEntry { Agent = agent.Name, Success = false, Note = "Provider request failed." });
+                        LogSafely(new GatewayRequestLogEntry { Agent = agent.Name, Success = false, Note = ClientNote(grant, "Provider request failed.") });
                         continue;
                     }
                     // A client disconnect or serialization error must not trigger
                     // a second paid request after the provider already succeeded.
-                    LogSafely(new GatewayRequestLogEntry { Agent = agent.Name, Success = true, Note = $"{history.Count} μηνύματα" });
+                    LogSafely(new GatewayRequestLogEntry { Agent = agent.Name, Success = true, Note = ClientNote(grant, $"{history.Count} μηνύματα") });
                     await _writeSuccess(ctx, new
                     {
                         id = "kombos-" + Guid.NewGuid().ToString("N")[..12],
@@ -470,6 +493,8 @@ namespace Kombos.Services
         /// • Origin: οι browsers το στέλνουν σε κάθε cross-origin αίτημα· οι πελάτες API (curl, SDK, Open WebUI server-side) όχι. Αν υπάρχει → 403
         ///   (μια ιστοσελίδα δεν πρέπει να χρησιμοποιεί την τοπική πύλη). • Content-Type: μόνο application/json (οι OpenAI-συμβατοί πελάτες
         ///   το στέλνουν πάντα) - αναγκάζει τον browser σε preflight, που η πύλη δεν εγκρίνει ποτέ. • Content-Length: αν δηλώνεται, ≤ MaxBodyBytes.</summary>
+        private static string ClientNote(GatewayClientGrant grant, string note) => grant.Name.Length == 0 ? note : grant.Name + " · " + note;
+
         private void LogSafely(GatewayRequestLogEntry entry)
         {
             try { _onRequestLogged(entry); } catch { /* diagnostics must not retry a paid request */ }

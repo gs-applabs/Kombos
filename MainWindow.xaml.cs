@@ -46,6 +46,7 @@ namespace Kombos
         internal string _gatewayLocalModel = "";
         private readonly GatewayAttemptBudget _gatewayAttemptBudget = new();
         internal string _gatewayAccessTokenHash = "";
+        internal List<GatewayClientGrant> _gatewayClients = new();
         internal GatewayServer? _gatewayServer;
         internal readonly List<GatewayRequestLogEntry> _gatewayLog = new();
         internal string? _gatewayStartError;
@@ -1035,6 +1036,7 @@ namespace Kombos
             _updateCheckRepo = settings.UpdateCheckRepo ?? "";
             _gatewayEnabled = settings.GatewayEnabled;
             _gatewayAccessTokenHash = settings.GatewayAccessTokenHash ?? "";
+            _gatewayClients = settings.GatewayClients?.Where(c => c != null && !string.IsNullOrEmpty(c.TokenHash)).ToList() ?? new();
             _gatewayPort = settings.GatewayPort > 0 ? settings.GatewayPort : 8420;
             _gatewayAttemptsPerHour = Math.Clamp(settings.GatewayAttemptsPerHour, 0, 10000);
             _gatewayLocalModel = LocalGatewayClient.ValidModel(settings.GatewayLocalModel) ? settings.GatewayLocalModel : "";
@@ -1095,6 +1097,7 @@ namespace Kombos
                 UpdateCheckRepo = _updateCheckRepo,
                 GatewayEnabled = _gatewayEnabled,
                 GatewayAccessTokenHash = _gatewayAccessTokenHash,
+                GatewayClients = _gatewayClients.ToList(),
                 GatewayPort = _gatewayPort,
                 GatewayAttemptsPerHour = _gatewayAttemptsPerHour,
                 GatewayLocalModel = _gatewayLocalModel,
@@ -3370,10 +3373,9 @@ namespace Kombos
             if (string.IsNullOrEmpty(_activeProjectPath)) return Task.FromResult(L.NoActiveProject);
             if (string.IsNullOrEmpty(relativePath)) return Task.FromResult(L.ReadFileUsage);
 
-            var fullPath = System.IO.Path.GetFullPath(System.IO.Path.Combine(_activeProjectPath, relativePath));
-            var rootFull = System.IO.Path.GetFullPath(_activeProjectPath);
-            if (!fullPath.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase))
-                return Task.FromResult(L.ReadFileOutsideProject);
+            string fullPath;
+            try { fullPath = Services.Lab.ProjectPaths.Resolve(_activeProjectPath, relativePath); }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or ArgumentException or System.IO.IOException) { return Task.FromResult(L.ReadFileOutsideProject); }
 
             string content;
             try { content = System.IO.File.ReadAllText(fullPath); }
@@ -4708,7 +4710,7 @@ namespace Kombos
         internal void ApplyGatewaySetting()
         {
             _gatewayServer?.Dispose();
-            _gatewayServer = new GatewayServer(GetGatewayPriorityAgents, OnGatewayRequestLogged, _gatewayAccessTokenHash, _gatewayAttemptBudget, _gatewayAttemptsPerHour, _gatewayLocalModel);
+            _gatewayServer = new GatewayServer(GetGatewayPriorityAgents, OnGatewayRequestLogged, _gatewayAccessTokenHash, _gatewayAttemptBudget, _gatewayAttemptsPerHour, _gatewayLocalModel) { Clients = _gatewayClients.ToList() };
             _gatewayStartError = null;
 
             if (!_gatewayEnabled) return;
