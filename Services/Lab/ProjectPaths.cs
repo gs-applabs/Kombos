@@ -16,19 +16,32 @@ namespace Kombos.Services.Lab
                 Array.Exists(relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
                     part => part == ".." || part.EndsWith(' ') || part.EndsWith('.')))
                 throw new UnauthorizedAccessException("Expected a relative project path without traversal or alternate streams.");
-            var rootPath = Path.GetFullPath(root);
-            if ((Directory.Exists(rootPath) || File.Exists(rootPath)) &&
-                (File.GetAttributes(rootPath) & FileAttributes.ReparsePoint) != 0)
-                throw new UnauthorizedAccessException("Project root cannot be a link.");
+            var rootPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+            RejectLink(rootPath);
             var rootFull = rootPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
             var full = Path.GetFullPath(Path.Combine(rootFull, relative));
             // Με τον διαχωριστή στο τέλος της ρίζας ο αδελφός φάκελος "proj-secret" δεν περνά για "proj".
             if (!full.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase)) throw new UnauthorizedAccessException("Path is outside the project folder.");
             // Junction/symlink μέσα στο project που δείχνει έξω: δεν ακολουθείται.
-            for (var current = full; current.Length >= rootFull.Length; current = Path.GetDirectoryName(current)!)
-                if ((File.Exists(current) || Directory.Exists(current)) && (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
-                    throw new UnauthorizedAccessException("Links inside the project folder are not followed.");
+            for (string? current = full;
+                current != null && !string.Equals(current, rootPath, StringComparison.OrdinalIgnoreCase) &&
+                current.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase);
+                current = Path.GetDirectoryName(current))
+                RejectLink(current);
             return full;
+        }
+
+        // Do not use Exists: a dangling link can report false but still be a reparse point.
+        // Missing paths are permitted for the existing explicitly approved output workflow.
+        private static void RejectLink(string path)
+        {
+            try
+            {
+                if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                    throw new UnauthorizedAccessException("Links inside the project folder are not followed.");
+            }
+            catch (FileNotFoundException) { }
+            catch (DirectoryNotFoundException) { }
         }
     }
 }

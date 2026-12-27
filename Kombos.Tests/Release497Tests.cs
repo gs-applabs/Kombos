@@ -277,6 +277,17 @@ namespace Kombos.Tests
         }
 
         [Fact]
+        public void SharedProjectResolver_HandlesDriveRootAndMissingOutput()
+        {
+            var inside = Path.Combine(_dir, "future-output.txt");
+            var drive = Path.GetPathRoot(inside)!;
+            var relative = Path.GetRelativePath(drive, inside);
+            Assert.Equal(inside, Kombos.Services.Lab.ProjectPaths.Resolve(drive, relative));
+            Assert.Equal(inside, Kombos.Services.Lab.ProjectPaths.Resolve(_dir, "future-output.txt"));
+            Assert.False(File.Exists(inside));
+        }
+
+        [Fact]
         public async Task BoundedRead_ReportsTruncation()
         {
             var path = Path.Combine(_dir, "long.txt");
