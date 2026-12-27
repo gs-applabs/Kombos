@@ -533,6 +533,35 @@ namespace Kombos.Tests
         }
 
         [Fact]
+        public void ProjectNotebookScopeExportsAndPurgesOnlySelectedProject()
+        {
+            var store=new EvidenceNotebook(Path.Combine(_root,"scope-notebook.json"));
+            var citation=Retrieval.Search(_root,new[]{"notes.md"},"license").Single().Citation;
+            var other=Path.Combine(_root,"other");Directory.CreateDirectory(other);
+            File.Copy(Path.Combine(_root,"notes.md"),Path.Combine(other,"notes.md"));
+            var first=store.Add(_root,"license",citation,"first scoped note");
+            var second=store.Add(other,"license",citation,"other scoped note");
+            var view=EvidenceNotebook.ForProject(store.Load(),_root);
+            Assert.Equal(first,Assert.Single(view));
+            var verified=EvidenceNotebook.VerifyEntries(view);
+            Assert.Equal(CitationState.Verified,Assert.Single(verified).State);
+            var export=EvidenceNotebook.ExportVerified(verified);
+            Assert.Contains("first scoped note",export);Assert.DoesNotContain("other scoped note",export);
+            Assert.Throws<InvalidOperationException>(()=>store.PurgeProject(_root,new[]{second.Id}));
+            Assert.Equal(2,store.Load().Count);
+            Assert.Equal(1,store.PurgeProject(_root,new[]{first.Id}));
+            Assert.Equal(second,Assert.Single(store.Load()));
+            Assert.True(File.Exists(Path.Combine(_root,"notes.md")));
+        }
+
+        [Fact]
+        public void VerifyRejectsAlteredDisplayedQuoteEvenWithOriginalHash()
+        {
+            var citation=Retrieval.Search(_root,new[]{"notes.md"},"license").Single().Citation;
+            Assert.Equal(CitationState.Changed,Retrieval.Verify(_root,citation with{Quote="forged"}));
+        }
+
+        [Fact]
         public void NotebookExportsAndPurges()
         {
             var store = new EvidenceNotebook(Path.Combine(_root, "notebook.json"));

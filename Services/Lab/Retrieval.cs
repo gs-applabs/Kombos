@@ -175,7 +175,12 @@ namespace Kombos.Services.Lab
             long length = (long)citation.EndLine - citation.StartLine + 1;
             if (citation.StartLine < 1 || length <= 0 || length > ChunkLines) return CitationState.Changed;
             int size = (int)length;
-            bool At(int start) => start >= 0 && start <= lines.Length - size && HashText(string.Join("\n", lines, start, size)) == citation.Hash;
+            bool At(int start)
+            {
+                if(start<0||start>lines.Length-size||citation.Quote==null)return false;
+                string text=string.Join("\n",lines,start,size);
+                return string.Equals(text.Length>1200?text[..1200]:text,citation.Quote,StringComparison.Ordinal)&&HashText(text)==citation.Hash;
+            }
             if (At(citation.StartLine - 1)) return CitationState.Verified;
             for (int start = 0; start + size <= lines.Length; start++)
                 if (At(start)) return CitationState.Moved;
@@ -218,6 +223,7 @@ namespace Kombos.Services.Lab
     }
 
     public sealed record EvidenceEntry(string Id, string ProjectRoot, string Query, Citation Citation, string Note, DateTime AddedUtc);
+    internal sealed record EvidenceVerification(EvidenceEntry Entry,CitationState State);
 
     /// <summary>Σημειωματάριο τεκμηρίων: ό,τι ο χρήστης κράτησε ρητά, με εξαγωγή και οριστική διαγραφή.</summary>
     internal sealed class EvidenceNotebook
@@ -251,21 +257,41 @@ namespace Kombos.Services.Lab
             return true;
         }
 
+        internal static List<EvidenceEntry> ForProject(IEnumerable<EvidenceEntry> entries,string? root)=>
+            root==null?entries.ToList():entries.Where(e=>string.Equals(e.ProjectRoot,root,StringComparison.OrdinalIgnoreCase)).ToList();
+
+        internal int PurgeProject(string root,IReadOnlyCollection<string> expectedIds)
+        {
+            if(string.IsNullOrWhiteSpace(root))throw new ArgumentException("Project required.");
+            var all=Load();
+            var scoped=ForProject(all,root);
+            if(!scoped.Select(e=>e.Id).ToHashSet(StringComparer.Ordinal).SetEquals(expectedIds))
+                throw new InvalidOperationException("Evidence scope changed. Refresh before deleting.");
+            JsonFile.Save(_path,all.Where(e=>!string.Equals(e.ProjectRoot,root,StringComparison.OrdinalIgnoreCase)).ToList());
+            return scoped.Count;
+        }
+
         public void Remove(string id) => JsonFile.Save(_path, Load().Where(e => e.Id != id).ToList());
 
         public void Purge() { if (System.IO.File.Exists(_path)) System.IO.File.Delete(_path); }
 
         public string ExportMarkdown() => ExportMarkdown(Load());
 
-        internal static string ExportMarkdown(IEnumerable<EvidenceEntry> entries)
+        internal static List<EvidenceVerification> VerifyEntries(IEnumerable<EvidenceEntry> entries)=>
+            entries.Select(e=>new EvidenceVerification(e,Retrieval.Verify(e.ProjectRoot,e.Citation))).ToList();
+
+        internal static string ExportMarkdown(IEnumerable<EvidenceEntry> entries)=>ExportVerified(VerifyEntries(entries));
+
+        internal static string ExportVerified(IEnumerable<EvidenceVerification> entries)
         {
             var sb = new StringBuilder("# Evidence notebook\n");
-            foreach (var e in entries)
+            foreach (var item in entries)
             {
-                var state = Retrieval.Verify(e.ProjectRoot, e.Citation);
+                var e=item.Entry;
+                var state=item.State;
                 sb.Append($"\n## {e.Citation.Label} [{state}]\n\n");
                 if (e.Note.Length > 0) sb.Append(e.Note).Append("\n\n");
-                sb.Append($"Query: {e.Query} · {e.AddedUtc:yyyy-MM-dd HH:mm} UTC · sha256:{e.Citation.Hash}\n\n");
+                sb.Append($"Project: {e.ProjectRoot}\n\nQuery: {e.Query} · {e.AddedUtc:yyyy-MM-dd HH:mm} UTC · sha256-prefix:{e.Citation.Hash}\n\n");
                 foreach (var line in e.Citation.Quote.Split('\n')) sb.Append("> ").Append(line).Append('\n');
             }
             return Redactor.Clean(sb.ToString());

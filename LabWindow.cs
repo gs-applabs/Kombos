@@ -455,6 +455,12 @@ namespace Kombos
             savedEntries.SetResourceReference(Control.BackgroundProperty,"PaperBrush");
             savedEntries.SetResourceReference(Control.ForegroundProperty,"InkBrush");
             var entries = new List<EvidenceEntry>();
+            var scopePicker=new ComboBox{MinWidth=180};
+            AutomationProperties.SetName(scopePicker,T("Έργο τεκμηρίων","Evidence project","Projet des preuves","Belegprojekt"));
+            var scopeRoots=new List<string?>();
+            string? scopeRoot=string.IsNullOrWhiteSpace(_owner._activeProjectPath)?null:_owner._activeProjectPath;
+            bool updatingScope=false;
+            var evidenceMetrics=new StackPanel();
             var notebookStatus = Label("");
             AutomationProperties.SetLiveSetting(notebookStatus,AutomationLiveSetting.Polite);
             var hits = new List<SearchHit>();
@@ -487,10 +493,41 @@ namespace Kombos
                 try
                 {
                     var loaded = notebook.Load();
-                    var markdown = EvidenceNotebook.ExportMarkdown(loaded);
-                    entries = loaded;
-                    savedEntries.ItemsSource = entries.Select(e => e.Citation.Label + " · " +
-                        e.AddedUtc.ToLocalTime().ToString("g")).ToArray();
+                    var roots=loaded.Select(e=>e.ProjectRoot).Where(r=>!string.IsNullOrWhiteSpace(r)).ToList();
+                    if(scopeRoot!=null)roots.Add(scopeRoot);
+                    if(!string.IsNullOrWhiteSpace(_owner._activeProjectPath))roots.Add(_owner._activeProjectPath);
+                    scopeRoots=new List<string?>{null};
+                    scopeRoots.AddRange(roots.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(r=>r,StringComparer.OrdinalIgnoreCase));
+                    updatingScope=true;
+                    try
+                    {
+                        scopePicker.ItemsSource=scopeRoots.Select(r=>r??T("Όλα τα έργα","All projects","Tous les projets","Alle Projekte")).ToList();
+                        scopePicker.SelectedIndex=scopeRoots.FindIndex(r=>string.Equals(r,scopeRoot,StringComparison.OrdinalIgnoreCase));
+                    }
+                    finally{updatingScope=false;}
+                    entries=EvidenceNotebook.ForProject(loaded,scopeRoot);
+                    var verified=EvidenceNotebook.VerifyEntries(entries);
+                    var markdown=EvidenceNotebook.ExportVerified(verified);
+                    string StateLabel(CitationState state)=>state switch
+                    {
+                        CitationState.Verified=>T("Έγκυρες","Verified","Vérifiées","Bestätigt"),
+                        CitationState.Moved=>T("Μετακινημένες","Moved","Déplacées","Verschoben"),
+                        CitationState.Changed=>T("Αλλοιωμένες","Changed","Modifiées","Geändert"),
+                        _=>T("Μη διαθέσιμες","Missing","Indisponibles","Fehlend")
+                    };
+                    evidenceMetrics.Children.Clear();
+                    foreach(var state in Enum.GetValues<CitationState>())
+                    {
+                        int count=verified.Count(e=>e.State==state);
+                        var label=$"{StateLabel(state)} · {count}/{entries.Count}";
+                        evidenceMetrics.Children.Add(Label(label));
+                        var bar=new ProgressBar{Minimum=0,Maximum=Math.Max(1,entries.Count),Value=count,Height=6,Margin=new Thickness(0,2,0,3)};
+                        bar.SetResourceReference(Control.ForegroundProperty,"InkBrush");
+                        AutomationProperties.SetName(bar,label);
+                        evidenceMetrics.Children.Add(bar);
+                    }
+                    savedEntries.ItemsSource=verified.Select(v=>v.Entry.Citation.Label+" · "+StateLabel(v.State)+" · "+
+                        v.Entry.AddedUtc.ToLocalTime().ToString("g")).ToArray();
                     var index = entries.FindIndex(e => e.Id == selected);
                     savedEntries.SelectedIndex = index >= 0 ? index : -1;
                     saved.Text = markdown;
@@ -498,7 +535,7 @@ namespace Kombos
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
                 {
-                    entries.Clear(); savedEntries.ItemsSource = null; saved.Clear();
+                    entries.Clear(); savedEntries.ItemsSource = null; saved.Clear(); evidenceMetrics.Children.Clear();
                     notebookStatus.Text = T("Το σημειωματάριο δεν διαβάστηκε. Δεν τροποποιήθηκε.",
                         "Notebook could not be read. It was not modified.",
                         "Carnet illisible. Il n'a pas été modifié.",
@@ -511,7 +548,7 @@ namespace Kombos
                 "Supprimer la preuve sélectionnée","Ausgewählten Beleg löschen"), () =>
             {
                 int index = savedEntries.SelectedIndex;
-                if (index < 0 || index >= entries.Count) return;
+                if (locatingEvidence || index < 0 || index >= entries.Count) return;
                 var entry = entries[index];
                 if (!Confirm(T("Διαγραφή μόνο του επιλεγμένου τεκμηρίου; Το αρχείο προέλευσης δεν αλλάζει.",
                     "Delete only the selected evidence? The source file is unchanged.",
@@ -527,7 +564,7 @@ namespace Kombos
                 if(locatingEvidence||index<0||index>=entries.Count)return;
                 var entry=entries[index];
                 locatingEvidence=true;
-                savedEntries.IsEnabled=false;removeEvidence.IsEnabled=false;
+                savedEntries.IsEnabled=false;scopePicker.IsEnabled=false;removeEvidence.IsEnabled=false;
                 try
                 {
                     var found=await Task.Run(()=>Retrieval.Locate(entry.ProjectRoot,entry.Citation,_closing.Token),_closing.Token);
@@ -557,7 +594,7 @@ namespace Kombos
                 }
                 finally
                 {
-                    locatingEvidence=false;savedEntries.IsEnabled=true;
+                    locatingEvidence=false;savedEntries.IsEnabled=true;scopePicker.IsEnabled=true;
                     removeEvidence.IsEnabled=savedEntries.SelectedIndex>=0&&savedEntries.SelectedIndex<entries.Count;
                 }
             });
@@ -570,6 +607,10 @@ namespace Kombos
             };
             list.SelectionChanged += (_, _) => passage.Text = list.SelectedIndex >= 0 && list.SelectedIndex < hits.Count
                 ? hits[list.SelectedIndex].Citation.Quote : "";
+            scopePicker.SelectionChanged+=(_,_)=>{
+                if(updatingScope||locatingEvidence||scopePicker.SelectedIndex<0||scopePicker.SelectedIndex>=scopeRoots.Count)return;
+                scopeRoot=scopeRoots[scopePicker.SelectedIndex];ShowNotebook();
+            };
             ShowNotebook();
 
             return Stack(Label(ProjectText()), Label(T("Τοπική αναζήτηση, χωρίς καμία αποστολή σε πάροχο.", "Local search; nothing is sent to any provider.", "Recherche locale ; rien n'est envoyé à un fournisseur.", "Lokale Suche; nichts wird an Anbieter gesendet.")), query,
@@ -634,17 +675,23 @@ namespace Kombos
                             searchStatus.Text = L.ProjectConversationChanged;
                             return;
                         }
+                        if(locatingEvidence)return;
                         notebook.Add(lastRoot, lastQuery, hits[list.SelectedIndex].Citation, note.Text);
+                        scopeRoot=lastRoot;
                         note.Clear();
                         ShowNotebook();
                     }),
-                    Action(T("Επαλήθευση παραπομπών", "Verify citations", "Vérifier les citations", "Quellen prüfen"), ShowNotebook),
-                    Action(T("Εξαγωγή…", "Export…", "Exporter…", "Exportieren…"), () =>
+                    Action(T("Επαλήθευση παραπομπών", "Verify citations", "Vérifier les citations", "Quellen prüfen"), ()=>{if(!locatingEvidence)ShowNotebook();}),
+                    Action(T("Εξαγωγή επιλεγμένου έργου / προβολής…", "Export selected project / view…", "Exporter le projet / la vue…", "Gewähltes Projekt / Ansicht exportieren…"), () =>
                     {
-                        if (SavePath("evidence.md", "Markdown|*.md") is { } path) File.WriteAllText(path, notebook.ExportMarkdown());
+                        if(locatingEvidence||entries.Count==0)return;
+                        var snapshot=entries.ToList();
+                        if(SavePath("evidence.md","Markdown|*.md") is {} path)
+                            File.WriteAllText(path,EvidenceNotebook.ExportMarkdown(snapshot));
                     }),
                     Action(T("Διαγραφή όλων", "Purge all", "Tout effacer", "Alles löschen"), () =>
                     {
+                        if(locatingEvidence)return;
                         if (!Confirm(T("Οριστική διαγραφή του σημειωματαρίου;", "Permanently delete the notebook?", "Supprimer définitivement le carnet ?", "Notizbuch endgültig löschen?"))) return;
                         notebook.Purge();
                         ShowNotebook();
@@ -659,7 +706,13 @@ namespace Kombos
                         ClearHits();
                     })),
                 Label(T("Αποθηκευμένα τεκμήρια","Saved evidence","Preuves enregistrées","Gespeicherte Belege"),true),
-                savedEntries,Row(removeEvidence,relocateEvidence),notebookStatus,saved);
+                scopePicker,evidenceMetrics,savedEntries,Row(removeEvidence,relocateEvidence,
+                    Action(T("Διαγραφή τεκμηρίων αυτού του έργου","Purge evidence for this project","Effacer les preuves de ce projet","Belege dieses Projekts löschen"),()=>{
+                        if(locatingEvidence||scopeRoot==null||entries.Count==0)return;
+                        if(!Confirm(T("Διαγραφή μόνο των τεκμηρίων του επιλεγμένου έργου;","Delete only evidence for the selected project?",
+                            "Supprimer seulement les preuves du projet sélectionné ?","Nur Belege des gewählten Projekts löschen?")))return;
+                        notebook.PurgeProject(scopeRoot,entries.Select(e=>e.Id).ToArray());ShowNotebook();
+                    })),notebookStatus,saved);
         }
 
         // ---------- πάροχοι ----------
