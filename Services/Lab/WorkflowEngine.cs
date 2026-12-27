@@ -160,6 +160,12 @@ namespace Kombos.Services.Lab
                 if (!dryRun && (step.Kind is StepKind.Ask or StepKind.Write) &&
                     run.Done.TryGetValue(step.Id, out var saved) && saved.Signature == signature)
                 {
+                    if(step.Kind==StepKind.Write&&!WrittenOutputMatches(context,args,saved.Output))
+                    {
+                        blocked.Add(step.Id);
+                        Report("failed","Saved output is missing or changed. Review it before explicitly starting over.");
+                        continue;
+                    }
                     outputs[step.Id] = saved.Output;
                     Report("checkpoint", saved.Output);
                     continue;
@@ -236,6 +242,36 @@ namespace Kombos.Services.Lab
             var extension = Path.GetExtension(file).ToLowerInvariant();
             if (extension is not (".md" or ".txt" or ".csv" or ".ics" or ".json")) throw new ArgumentException("Only .md, .txt, .csv, .ics and .json outputs are allowed.");
             return file;
+        }
+
+        // A checkpoint is not proof that its side effect still exists. Do
+        // not replay a missing/changed write or feed its path to later steps.
+        private static bool WrittenOutputMatches(WorkflowContext context,Dictionary<string,string> args,string relative)
+        {
+            try
+            {
+                if(Path.GetDirectoryName(relative)!=ProjectPaths.OutputFolder)return false;
+                var file=SafeFileName(args["file"]);
+                var name=Path.GetFileName(relative);
+                if(name!=file)
+                {
+                    if(Path.GetExtension(name)!=Path.GetExtension(file))return false;
+                    var prefix=Path.GetFileNameWithoutExtension(file)+"-";
+                    var stem=Path.GetFileNameWithoutExtension(name);
+                    if(!stem.StartsWith(prefix,StringComparison.Ordinal)||
+                        !int.TryParse(stem[prefix.Length..],NumberStyles.None,CultureInfo.InvariantCulture,out var suffix)||suffix<2)
+                        return false;
+                }
+                var path=ProjectPaths.Resolve(context.ProjectRoot,relative);
+                if(!LinuxFileType.IsRegular(path))return false;
+                var expected=new UTF8Encoding(false).GetBytes(args["content"]);
+                using var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
+                if(stream.Length!=expected.Length)return false;
+                var actual=new byte[expected.Length];stream.ReadExactly(actual);
+                return stream.ReadByte()==-1&&actual.AsSpan().SequenceEqual(expected);
+            }
+            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException)
+            {return false;}
         }
 
         /// <summary>Ποτέ αντικατάσταση υπάρχοντος αρχείου.</summary>

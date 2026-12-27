@@ -47,3 +47,5 @@ Persisted workflow checkpoints now contain their own exact scope hash (definitio
 Workflow execution view: dependency cards, localized step states, actual reported-step count, live bounded output and retained completed reports on cancellation or checkpoint failure. Progress measures reported steps, not success; the existing failure summary remains separate. Native render and interaction acceptance pending.
 
 Local evaluation supports one to ten prompts across one to five discovered models, with an explicit count (maximum 50 calls), renewed consent when input changes, unique workload identifiers, prompt-numbered replies and ratings, and separate success/median-latency charts. No automatic persistence or remote providers. Native acceptance pending.
+
+Write checkpoint replay verifies the generated file is still in the output folder with identical UTF-8 bytes. Missing or altered outputs block their dependent steps without re-creating or overwriting anything; explicitly review and start over to run again.
