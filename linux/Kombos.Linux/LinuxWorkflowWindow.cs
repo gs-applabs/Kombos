@@ -24,6 +24,8 @@ internal sealed class LinuxWorkflowWindow:Window
     private readonly TextBox _report=new(){IsReadOnly=true,AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,MinHeight=140,MaxHeight=300};
     private readonly NumericUpDown _cap=new(){Minimum=0,Maximum=10,Value=3};
     private readonly ProgressBar _progress=new(){Minimum=0,Height=8};
+    private readonly TextBlock _count=new(){TextWrapping=TextWrapping.Wrap};
+    private readonly Button _cancel=new(){IsEnabled=false};
     private readonly List<Button> _actions=new();
     private readonly string? _model;
     private string? _root;
@@ -45,8 +47,8 @@ internal sealed class LinuxWorkflowWindow:Window
         controls.Children.Add(Button(T("Δοκιμή","Dry run","Simulation","Probelauf"),()=>ExecuteAsync(true,false)));
         controls.Children.Add(Button(T("Εκτέλεση / συνέχεια","Run / resume","Exécuter / reprendre","Ausführen / fortsetzen"),()=>ExecuteAsync(false,false)));
         controls.Children.Add(Button(T("Νέα εκτέλεση","Start over","Recommencer","Neu beginnen"),()=>ExecuteAsync(false,true)));
-        var cancel=new Button{Content=T("Διακοπή","Cancel","Annuler","Abbrechen")};cancel.Click+=(_,_)=>_active?.Cancel();controls.Children.Add(cancel);
-        body.Children.Add(controls);body.Children.Add(_progress);body.Children.Add(_steps);body.Children.Add(_status);body.Children.Add(_report);
+        _cancel.Content=T("Διακοπή","Cancel","Annuler","Abbrechen");_cancel.Click+=(_,_)=>_active?.Cancel();controls.Children.Add(_cancel);
+        body.Children.Add(controls);body.Children.Add(_count);body.Children.Add(_progress);body.Children.Add(_steps);body.Children.Add(_status);body.Children.Add(_report);
         Content=new ScrollViewer{Content=body};
         _picker.SelectionChanged+=(_,_)=>BuildInputs();ReloadTemplates();
         Closing+=(_,e)=>{if(_active!=null){_active.Cancel();e.Cancel=true;}else _closed=true;};
@@ -103,6 +105,16 @@ internal sealed class LinuxWorkflowWindow:Window
         row.Children.Add(no);row.Children.Add(yes);panel.Children.Add(row);dialog.Content=panel;
         return await dialog.ShowDialog<bool>(this);
     }
+    private static string StepStatus(string status)=>status switch
+    {
+        "ok"=>T("Ολοκληρώθηκε","Completed","Terminé","Abgeschlossen"),
+        "checkpoint"=>T("Ανάκτηση checkpoint","Checkpoint reused","Point de reprise réutilisé","Prüfpunkt wiederverwendet"),
+        "planned"=>T("Προεπισκόπηση","Preview","Simulation","Vorschau"),
+        "blocked"=>T("Αποκλεισμένο","Blocked","Bloqué","Blockiert"),
+        "not approved"=>T("Χωρίς έγκριση","Not approved","Non approuvé","Nicht genehmigt"),
+        "failed"=>T("Αποτυχία","Failed","Échec","Fehler"),
+        _=>T("Εκκρεμεί","Pending","En attente","Ausstehend")
+    };
     private async Task ExecuteAsync(bool dry,bool fresh)
     {
         if(_root==null||_picker.SelectedIndex<0){_status.Text=T("Επίλεξε φάκελο","Choose a folder","Choisir un dossier","Ordner auswählen");return;}
@@ -116,12 +128,36 @@ internal sealed class LinuxWorkflowWindow:Window
             if(!await ConfirmAsync(T("Το περιεχόμενο έργου θα σταλεί μόνο στον επιλεγμένο τοπικό Ollama. Συνέχεια;","Project text will be sent only to the selected local Ollama. Continue?","Le texte sera envoyé uniquement à Ollama local. Continuer ?","Projekttext wird nur an lokales Ollama gesendet. Fortfahren?")))return;
         }
         using var cts=new CancellationTokenSource();_active=cts;
-        foreach(var b in _actions)b.IsEnabled=false;_picker.IsEnabled=_fields.IsEnabled=_cap.IsEnabled=false;
-        _steps.Children.Clear();_report.Text="";_progress.Maximum=template.Steps.Count;_progress.Value=0;
+        foreach(var b in _actions)b.IsEnabled=false;_picker.IsEnabled=_fields.IsEnabled=_cap.IsEnabled=false;_cancel.IsEnabled=true;
+        _steps.Children.Clear();_report.Text="";_status.Text="";_progress.Maximum=Math.Max(1,template.Steps.Count);_progress.Value=0;
+        _count.Text=$"0 / {template.Steps.Count}";
         var states=new Dictionary<string,TextBlock>();
-        foreach(var step in WorkflowEngine.Order(template)){var label=new TextBlock{Text=step.Id+" · "+step.Kind+" · —",TextWrapping=TextWrapping.Wrap};states[step.Id]=label;_steps.Children.Add(label);}
-        var completed=new HashSet<string>();
-        var progress=new Progress<StepReport>(r=>{if(_active!=cts||_closed)return;states[r.Id].Text=r.Id+" · "+r.Kind+" · "+r.Status;completed.Add(r.Id);_progress.Value=completed.Count;});
+        var ordered=WorkflowEngine.Order(template);
+        foreach(var step in ordered)
+        {
+            var state=new TextBlock{Text=StepStatus(""),TextWrapping=TextWrapping.Wrap};
+            states.Add(step.Id,state);
+            var card=new StackPanel{Spacing=3};
+            card.Children.Add(new TextBlock{Text=step.Id+" · "+step.Kind,FontWeight=FontWeight.SemiBold,TextWrapping=TextWrapping.Wrap});
+            card.Children.Add(new TextBlock{Text=step.After.Length==0?T("Αρχικό βήμα","Entry step","Étape initiale","Startschritt"):
+                T("Εξαρτάται από: ","Depends on: ","Dépend de : ","Abhängig von: ")+string.Join(", ",step.After),TextWrapping=TextWrapping.Wrap});
+            card.Children.Add(state);
+            _steps.Children.Add(new Border{Padding=new Thickness(10),CornerRadius=new CornerRadius(5),BorderThickness=new Thickness(1),
+                BorderBrush=Brushes.Gray,Child=card});
+        }
+        var completed=new Dictionary<string,StepReport>();
+        void ShowReport(StepReport r)
+        {
+            if(!states.TryGetValue(r.Id,out var state))return;
+            state.Text=StepStatus(r.Status);completed[r.Id]=r;
+            _progress.Value=completed.Count;_count.Text=$"{completed.Count} / {ordered.Count}";
+            _report.Text=string.Join("\n\n",ordered.Where(step=>completed.ContainsKey(step.Id)).Select(step=>
+            {
+                var item=completed[step.Id];
+                return item.Id+" · "+StepStatus(item.Status)+"\n"+item.Output[..Math.Min(3000,item.Output.Length)];
+            }));
+        }
+        var progress=new Progress<StepReport>(r=>{if(_active!=cts||_closed)return;ShowReport(r);});
         try
         {
             Func<string,string,CancellationToken,Task<string>>? ask=LocalGatewayClient.ValidModel(_model)?async (_,prompt,ct)=>
@@ -133,9 +169,7 @@ internal sealed class LinuxWorkflowWindow:Window
             bool Approve(string plan)=>Dispatcher.UIThread.InvokeAsync<Task<bool>>(async ()=>
                 !cts.IsCancellationRequested&&await ConfirmAsync(T("Έγκριση εγγραφής;","Approve write?","Autoriser l’écriture ?","Schreiben genehmigen?")+"\n\n"+plan)).GetTask().Unwrap().GetAwaiter().GetResult();
             var results=await Task.Run(()=>LinuxWorkflowSession.ExecuteAsync(template,root,args,_model??"",cap,dry,fresh,ask,Approve,progress,cts.Token),cts.Token);
-            foreach(var r in results){states[r.Id].Text=r.Id+" · "+r.Kind+" · "+r.Status;}
-            _progress.Value=results.Count;
-            _report.Text=string.Join("\n\n",results.Select(r=>r.Id+" · "+r.Status+"\n"+r.Output[..Math.Min(3000,r.Output.Length)]));
+            foreach(var r in results)ShowReport(r);
             _status.Text=results.Any(r=>r.Status is "failed" or "blocked" or "not approved")?T("Μερική εκτέλεση / αποκλεισμένα βήματα","Partial run / blocked steps","Exécution partielle / étapes bloquées","Teillauf / blockierte Schritte"):T("Ολοκληρώθηκε","Completed","Terminé","Abgeschlossen");
         }
         catch(OperationCanceledException){_status.Text=T("Ακυρώθηκε· διατηρούνται τα checkpoints","Cancelled; checkpoints retained","Annulé ; points de reprise conservés","Abgebrochen; Prüfpunkte bleiben erhalten");}
@@ -147,6 +181,6 @@ internal sealed class LinuxWorkflowWindow:Window
             "Invalid checkpoint or data. Check inputs; explicitly choose Start over for a new checkpoint.",
             "Point de reprise ou données invalides. Vérifiez les entrées ; choisissez Recommencer pour un nouveau point.",
             "Ungültiger Prüfpunkt oder Daten. Eingaben prüfen; für einen neuen Prüfpunkt Neu beginnen wählen.");}
-        finally{_active=null;foreach(var b in _actions)b.IsEnabled=true;_picker.IsEnabled=_fields.IsEnabled=_cap.IsEnabled=true;}
+        finally{_active=null;foreach(var b in _actions)b.IsEnabled=true;_picker.IsEnabled=_fields.IsEnabled=_cap.IsEnabled=true;_cancel.IsEnabled=false;}
     }
 }

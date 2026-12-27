@@ -43,3 +43,5 @@ Native project deletion is explicit and limited to empty projects: move saved co
 Workflow checkpoint storage failure now stops execution rather than permitting independent steps to continue. Late cancelled replies cannot advance the workflow. The same canonical engine guard is used in the Windows development lane.
 
 Persisted workflow checkpoints now contain their own exact scope hash (definition, project, inputs and model), not just a scope-derived filename. A copied, renamed or legacy unbound checkpoint is refused without modification; explicit Start over is required. The existing window explains storage failure and invalid checkpoint recovery in all four languages. Native acceptance remains pending.
+
+Workflow execution view: dependency cards, localized step states, actual reported-step count, live bounded output and retained completed reports on cancellation or checkpoint failure. Progress measures reported steps, not success; the existing failure summary remains separate. Native render and interaction acceptance pending.
