@@ -165,6 +165,7 @@ namespace Kombos
             SoundOnReplyCheckBox.Content = L.SoundOnReplyLabel;
             ApplyIntroTexts();
             HotkeyInfoText.Text = L.HotkeyInfo;
+            BuildForegroundShortcutSettings();
             AutoContinueCheckBox.Content = L.AutoContinueLabel;
             AutoContinueHintText.Text = L.AutoContinueHint;
             ResetFallbackButton.Content = L.ResetFallbackButton;
@@ -208,6 +209,40 @@ namespace Kombos
             HistoryBodyText.Text = L.VersionHistoryText;
             DisclaimerExpander.Header = L.DisclaimerHeader;
             DisclaimerBodyText.Text = L.DisclaimerText;
+        }
+
+        private void BuildForegroundShortcutSettings()
+        {
+            ForegroundShortcutPanel.Children.Clear();
+            foreach(var binding in ForegroundCommands.Bindings)
+            {
+                var label=binding.Id switch
+                {
+                    ForegroundCommands.NewChat=>L.NewChatButton,
+                    ForegroundCommands.Settings=>L.SectionBehavior,
+                    ForegroundCommands.Palette=>L.CommandPaletteTitle,
+                    _=>L.PickToolText("Εστίαση","Focus mode","Mode concentration","Fokusmodus")
+                };
+                var check=new CheckBox{Content=new TextBlock{Text=binding.Display+" · "+label,TextWrapping=TextWrapping.Wrap},
+                    IsChecked=!_owner._disabledForegroundCommands.Contains(binding.Id),Margin=new Thickness(0,4,0,4)};
+                check.SetResourceReference(Control.ForegroundProperty,"InkBrush");
+                System.Windows.Automation.AutomationProperties.SetAutomationId(check,"shortcut."+binding.Id);
+                System.Windows.Automation.AutomationProperties.SetName(check,binding.Display+" · "+label);
+                bool restoring=false;
+                void Changed(object sender,RoutedEventArgs args)
+                {
+                    if(restoring)return;
+                    if(_owner.SetForegroundShortcutEnabled(binding.Id,check.IsChecked==true))
+                    {ForegroundShortcutStatus.Text="";return;}
+                    restoring=true;
+                    check.IsChecked=!_owner._disabledForegroundCommands.Contains(binding.Id);
+                    restoring=false;
+                    ForegroundShortcutStatus.Text=L.PickToolText("Η ρύθμιση δεν αποθηκεύτηκε.","Setting could not be saved.",
+                        "Le réglage n’a pas été enregistré.","Einstellung konnte nicht gespeichert werden.");
+                }
+                check.Checked+=Changed;check.Unchecked+=Changed;
+                ForegroundShortcutPanel.Children.Add(check);
+            }
         }
 
         private void SyncFromOwnerState()

@@ -100,6 +100,7 @@ namespace Kombos
         internal bool _alwaysOnTop = false;
         internal bool _startWithWindows = false;
         internal bool _startMinimized = false;
+        internal List<string> _disabledForegroundCommands = new();
         internal string _introMode = "never";
         private bool _introAttempted, _introStartupHandled;
         internal bool TrySetIntroMode(string mode)
@@ -418,6 +419,7 @@ namespace Kombos
             {
                 // Close the standalone quick bar before tearing down its agent and shell owner.
                 _anywhereBar?.Close();
+                _commandPalette?.Close();
                 CancelSuiteDownloads();
                 _trayIcon?.Dispose();
                 UnregisterGlobalHotkey();
@@ -540,12 +542,11 @@ namespace Kombos
             _hotkeyRegistered = _anywhereHotkeyRegistered = false;
         }
 
-        /// <summary>Kombos Anywhere (v4.5.0) - μικρό, πάντα-από-πάνω quick-capture bar, ανοίγει από ΟΠΟΥΔΗΠΟΤΕ
-        /// στα Windows με Ctrl+Alt+Space, χωρίς να χρειάζεται να είναι ήδη ανοιχτό το κύριο παράθυρο. Singleton
-        /// - αν είναι ήδη ανοιχτό, απλά το φέρνει μπροστά αντί να ανοίξει δεύτερο.</summary>
-        private void OpenAnywhereBar()
+        /// <summary>Existing tray or in-app command opens one quick-capture bar.
+        /// Global keyboard registration remains disabled.</summary>
+        internal void OpenAnywhereBar()
         {
-            if (_reallyExiting || Dispatcher.HasShutdownStarted) return;
+            if (_reallyExiting || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
             if (_anywhereBar != null) { _anywhereBar.Activate(); return; }
             _anywhereBar = new AnywhereBarWindow(this);
             _anywhereBar.Closed += (s, e) => _anywhereBar = null;
@@ -596,27 +597,24 @@ namespace Kombos
         /// Ctrl+N νέα συζήτηση, Ctrl+, ρυθμίσεις, Escape κλείνει το πρώτο ανοιχτό popup/panel που βρει.</summary>
         private void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)
         {
-            if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.N)
+            var modifiers=Keyboard.Modifiers;
+            var foreground=IsActive&&!_reallyExiting&&!Dispatcher.HasShutdownStarted&&!Dispatcher.HasShutdownFinished;
+            var command=ForegroundCommands.Match(e.Key,modifiers,foreground,e.IsRepeat,_disabledForegroundCommands);
+            if(command!=null)
             {
-                e.Handled = true;
-                NewChatButton_Click(sender, e);
+                e.Handled=true;
+                switch(command)
+                {
+                    case ForegroundCommands.NewChat: NewChatButton_Click(sender,e);break;
+                    case ForegroundCommands.Settings: OpenSettingsWindow("behavior");break;
+                    case ForegroundCommands.Palette: OpenCommandPalette();break;
+                    case ForegroundCommands.Focus: ToggleFocusMode();break;
+                }
+                return;
             }
-            else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.OemComma)
-            {
-                e.Handled = true;
-                OpenSettingsWindow("behavior");
-            }
-            else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.K)
-            {
-                e.Handled = true;
-                OpenCommandPalette();
-            }
-            else if (e.Key == Key.F11)
-            {
-                e.Handled = true;
-                ToggleFocusMode();
-            }
-            else if (OnboardingOverlay.Visibility == Visibility.Visible && (e.Key == Key.Escape || e.Key == Key.Left || e.Key == Key.Right))
+            if(e.IsRepeat&&foreground&&ForegroundCommands.Match(e.Key,modifiers,true,false,_disabledForegroundCommands)!=null)
+            {e.Handled=true;return;}
+            if (OnboardingOverlay.Visibility == Visibility.Visible && (e.Key == Key.Escape || e.Key == Key.Left || e.Key == Key.Right))
             {
                 e.Handled = true;
                 if (e.Key == Key.Escape) HideOnboarding();
@@ -1097,6 +1095,7 @@ namespace Kombos
             _alwaysOnTop = settings.AlwaysOnTop;
             _startWithWindows = settings.StartWithWindows;
             _startMinimized = settings.StartMinimized;
+            _disabledForegroundCommands=ForegroundCommands.Normalize(settings.DisabledForegroundCommands);
             _introMode=AppSettings.NormalizeIntroMode(settings.IntroMode);_introAttempted=settings.IntroAttempted;
             _soundOnReply = settings.SoundOnReply;
             _onboardingSeen = settings.OnboardingSeen;
@@ -1116,6 +1115,15 @@ namespace Kombos
         }
 
         internal void SaveSettings() => TrySaveSettings();
+
+        internal bool SetForegroundShortcutEnabled(string id,bool enabled)
+        {
+            if(!ForegroundCommands.Bindings.Any(b=>b.Id==id))return false;
+            var previous=_disabledForegroundCommands;
+            _disabledForegroundCommands=ForegroundCommands.Normalize(previous.Where(x=>x!=id).Concat(enabled?Array.Empty<string>():new[]{id}));
+            if(TrySaveSettings())return true;
+            _disabledForegroundCommands=previous;return false;
+        }
         private bool TrySaveSettings()
         {
             return SettingsStore.TrySave(new Services.AppSettings
@@ -1150,6 +1158,7 @@ namespace Kombos
                 AlwaysOnTop = _alwaysOnTop,
                 StartWithWindows = _startWithWindows,
                 StartMinimized = _startMinimized,
+                DisabledForegroundCommands=ForegroundCommands.Normalize(_disabledForegroundCommands),
                 IntroMode = _introMode, IntroAttempted = _introAttempted,
                 SoundOnReply = _soundOnReply,
                 OnboardingSeen = _onboardingSeen,

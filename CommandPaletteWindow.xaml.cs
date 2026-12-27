@@ -8,15 +8,18 @@ using System.Windows.Input;
 using Kombos.Data;
 using Kombos.Localization;
 using Kombos.Models;
+using Kombos.Services;
 
 namespace Kombos
 {
     internal class PaletteItem
     {
+        public string Id { get; init; } = "";
+        public string Shortcut { get; init; } = "";
         public string Label { get; init; } = "";
         public string Category { get; init; } = "";
         public Action Execute { get; init; } = () => { };
-        public string AccessibleName => $"{Label} · {Category}";
+        public string AccessibleName => $"{Label} · {Category}"+(Shortcut.Length>0?" · "+Shortcut:"");
     }
 
     /// <summary>Command Palette (Ctrl+K) - γρήγορη, φιλτραρισμένη αναζήτηση σε εργαλεία/εντολές/ρυθμίσεις σε
@@ -70,7 +73,7 @@ namespace Kombos
             foreach (var tool in Catalog.Tools)
             {
                 var capturedTool = tool;
-                _allItems.Add(new PaletteItem { Label = tool.Name, Category = L.CommandPaletteCategoryTool, Execute = () => _owner.ShowDetails(capturedTool) });
+                _allItems.Add(new PaletteItem { Id = "kombos.tool."+tool.Name, Label = tool.Name, Category = L.CommandPaletteCategoryTool, Execute = () => _owner.ShowDetails(capturedTool) });
             }
 
             foreach (var command in _owner._pluginHost.SlashCommands.Keys.OrderBy(k => k))
@@ -78,22 +81,25 @@ namespace Kombos
                 var capturedCommand = command;
                 _allItems.Add(new PaletteItem
                 {
+                    Id = "kombos.slash."+capturedCommand,
                     Label = capturedCommand,
                     Category = L.CommandPaletteCategoryCommand,
                     Execute = () => { _owner.ChatInputBox.Text = capturedCommand + " "; _owner.ChatInputBox.Focus(); _owner.ChatInputBox.CaretIndex = _owner.ChatInputBox.Text.Length; }
                 });
             }
 
-            _allItems.Add(new PaletteItem { Label = L.LabTitle, Category = L.CommandPaletteCategoryAction, Execute = () => _owner.OpenLabWindow() });
-            _allItems.Add(new PaletteItem { Label = L.NewChatButton, Category = L.CommandPaletteCategoryAction, Execute = () => _owner.NewChatButton_Click(_owner, new RoutedEventArgs()) });
-            _allItems.Add(new PaletteItem { Label = L.SectionAgent, Category = L.CommandPaletteCategoryAction, Execute = () => _owner.OpenAgentSettingsWindow() });
-            _allItems.Add(new PaletteItem { Label = L.SectionBehavior, Category = L.CommandPaletteCategoryAction, Execute = () => _owner.OpenSettingsWindow("behavior") });
-            _allItems.Add(new PaletteItem { Label = L.SectionProject, Category = L.CommandPaletteCategoryAction, Execute = () => _owner.OpenSettingsWindow("project") });
-            _allItems.Add(new PaletteItem { Label = L.SectionPlugins, Category = L.CommandPaletteCategoryAction, Execute = () => _owner.OpenSettingsWindow("plugins") });
-            _allItems.Add(new PaletteItem { Label = L.SectionAppearance, Category = L.CommandPaletteCategoryAction, Execute = () => _owner.AppearanceButton_Click(_owner, new RoutedEventArgs()) });
-            _allItems.Add(new PaletteItem { Label = L.ThemeToggleLabel, Category = L.CommandPaletteCategoryAction, Execute = () => _owner.ThemeToggleButton_Click(_owner, new RoutedEventArgs()) });
-            _allItems.Add(new PaletteItem { Label = L.HistoryTitle, Category = L.CommandPaletteCategoryAction, Execute = () => _owner.ProjectsSidebarButton_Click(_owner, new RoutedEventArgs()) });
-            _allItems.Add(new PaletteItem { Label = L.ArtifactsTitle, Category = L.CommandPaletteCategoryAction, Execute = () => _owner.ArtifactsButton_Click(_owner, new RoutedEventArgs()) });
+            _allItems.Add(new PaletteItem { Id=ForegroundCommands.Anywhere,Label=L.TrayAnywhere,
+                Category=L.CommandPaletteCategoryAction,Execute=()=>_owner.OpenAnywhereBar() });
+            _allItems.Add(new PaletteItem { Id = "kombos.lab.open", Shortcut = ForegroundCommands.Display("kombos.lab.open",_owner._disabledForegroundCommands), Label = L.LabTitle, Category = L.CommandPaletteCategoryAction, Execute = () => _owner.OpenLabWindow() });
+            _allItems.Add(new PaletteItem { Id = ForegroundCommands.NewChat, Shortcut = ForegroundCommands.Display(ForegroundCommands.NewChat,_owner._disabledForegroundCommands), Label = L.NewChatButton, Category = L.CommandPaletteCategoryAction, Execute = () => _owner.NewChatButton_Click(_owner, new RoutedEventArgs()) });
+            _allItems.Add(new PaletteItem { Id = "kombos.settings.agent", Shortcut = ForegroundCommands.Display("kombos.settings.agent",_owner._disabledForegroundCommands), Label = L.SectionAgent, Category = L.CommandPaletteCategoryAction, Execute = () => _owner.OpenAgentSettingsWindow() });
+            _allItems.Add(new PaletteItem { Id = ForegroundCommands.Settings, Shortcut = ForegroundCommands.Display(ForegroundCommands.Settings,_owner._disabledForegroundCommands), Label = L.SectionBehavior, Category = L.CommandPaletteCategoryAction, Execute = () => _owner.OpenSettingsWindow("behavior") });
+            _allItems.Add(new PaletteItem { Id = "kombos.settings.project", Shortcut = ForegroundCommands.Display("kombos.settings.project",_owner._disabledForegroundCommands), Label = L.SectionProject, Category = L.CommandPaletteCategoryAction, Execute = () => _owner.OpenSettingsWindow("project") });
+            _allItems.Add(new PaletteItem { Id = "kombos.settings.plugins", Shortcut = ForegroundCommands.Display("kombos.settings.plugins",_owner._disabledForegroundCommands), Label = L.SectionPlugins, Category = L.CommandPaletteCategoryAction, Execute = () => _owner.OpenSettingsWindow("plugins") });
+            _allItems.Add(new PaletteItem { Id = "kombos.settings.appearance", Shortcut = ForegroundCommands.Display("kombos.settings.appearance",_owner._disabledForegroundCommands), Label = L.SectionAppearance, Category = L.CommandPaletteCategoryAction, Execute = () => _owner.AppearanceButton_Click(_owner, new RoutedEventArgs()) });
+            _allItems.Add(new PaletteItem { Id = "kombos.theme.toggle", Shortcut = ForegroundCommands.Display("kombos.theme.toggle",_owner._disabledForegroundCommands), Label = L.ThemeToggleLabel, Category = L.CommandPaletteCategoryAction, Execute = () => _owner.ThemeToggleButton_Click(_owner, new RoutedEventArgs()) });
+            _allItems.Add(new PaletteItem { Id = "kombos.history.open", Shortcut = ForegroundCommands.Display("kombos.history.open",_owner._disabledForegroundCommands), Label = L.HistoryTitle, Category = L.CommandPaletteCategoryAction, Execute = () => _owner.ProjectsSidebarButton_Click(_owner, new RoutedEventArgs()) });
+            _allItems.Add(new PaletteItem { Id = "kombos.artifacts.open", Shortcut = ForegroundCommands.Display("kombos.artifacts.open",_owner._disabledForegroundCommands), Label = L.ArtifactsTitle, Category = L.CommandPaletteCategoryAction, Execute = () => _owner.ArtifactsButton_Click(_owner, new RoutedEventArgs()) });
         }
 
         private void RefreshResults(string query)

@@ -42,6 +42,7 @@
                 <ListBox.ItemContainerStyle>
                     <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
                         <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}"/>
+                        <Setter Property="AutomationProperties.AutomationId" Value="{Binding Id}"/>
                         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
                     </Style>
                 </ListBox.ItemContainerStyle>
@@ -54,8 +55,10 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Text="{Binding Label}" FontSize="12.5" TextWrapping="Wrap"
                                        Foreground="{DynamicResource InkBrush}"/>
-                            <TextBlock Grid.Column="1" Text="{Binding Category}" FontSize="10" MaxWidth="125" TextWrapping="Wrap" Margin="14,0,0,0" VerticalAlignment="Center"
-                                       Foreground="{DynamicResource InkSoftBrush}"/>
+                            <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center" MaxWidth="125">
+                                <TextBlock Text="{Binding Category}" FontSize="10" TextWrapping="Wrap" Foreground="{DynamicResource InkSoftBrush}"/>
+                                <TextBlock Text="{Binding Shortcut}" FontSize="10" Foreground="{DynamicResource InkSoftBrush}"/>
+                            </StackPanel>
                         </Grid>
                     </DataTemplate>
                 </ListBox.ItemTemplate>

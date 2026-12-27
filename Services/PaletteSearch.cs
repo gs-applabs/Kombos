@@ -20,7 +20,7 @@ namespace Kombos
             var terms = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
             // Stable sorting: exact label, label prefix, full label phrase, then
             // all terms across label/category. Equal scores retain catalog order.
-            return items.Where(i => terms.All(t => Contains(i.Label, t) || Contains(i.Category, t)))
+            return items.Where(i => terms.All(t => Contains(i.Label, t) || Contains(i.Category, t) || Contains(i.Id, t) || Contains(i.Shortcut,t)))
                 .OrderBy(i => Compare.Compare(i.Label, query, Options) == 0 ? 0 :
                     Compare.IsPrefix(i.Label, query, Options) ? 1 :
                     Contains(i.Label, query) ? 2 : 3)

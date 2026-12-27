@@ -41,6 +41,7 @@ namespace Kombos.Services
         public bool AlwaysOnTop { get; set; } = false;
         public bool StartWithWindows { get; set; } = false;
         public bool StartMinimized { get; set; } = false;
+        public List<string> DisabledForegroundCommands { get; set; } = new();
         public string IntroMode { get; set; } = "never";
         public bool IntroAttempted { get; set; }
         internal static string NormalizeIntroMode(string? mode) => mode is "once" or "always" ? mode : "never";

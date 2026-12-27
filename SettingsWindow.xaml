@@ -228,6 +228,9 @@
                         <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Margin="0,0,0,12"/>
                         <TextBlock x:Name="HotkeyInfoText" TextWrapping="Wrap" FontSize="10.5"
                                    Foreground="{DynamicResource InkSoftBrush}"/>
+                        <StackPanel x:Name="ForegroundShortcutPanel" Margin="0,6,0,4"/>
+                        <TextBlock x:Name="ForegroundShortcutStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                                   Foreground="{DynamicResource InkSoftBrush}"/>
 
                         <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Margin="0,16,0,12"/>
                         <CheckBox x:Name="AutoContinueCheckBox" FontSize="12" Margin="0,0,0,4"

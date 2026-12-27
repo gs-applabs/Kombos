@@ -238,13 +238,13 @@ namespace Kombos.Localization
                 ("🧭", "Καλώς ήρθες στο Κόμβος",
                     "Το Κόμβος είναι ο κεντρικός σου σταθμός για 39+ εργαλεία AI, μαζί με δεκάδες τοπικές εντολές \"/κάτι\" που τρέχουν χωρίς κόστος tokens. Μίλα στον Claude σαν κεντρικό agent - θα σου φέρνει τους κατάλληλους agents ανάλογα με το task σου."),
                 ("💬", "Συνομιλία & agents",
-                    "Γράψε τι θέλεις να φτιάξεις στο πεδίο κάτω από τον τίτλο. Πάτησε Ctrl+K οποτεδήποτε για γρήγορη αναζήτηση σε εργαλεία/εντολές/ρυθμίσεις. Το ⚖ συγκρίνει πολλαπλούς agents ταυτόχρονα, το 🔗 στέλνει την απάντηση ενός agent σε δεύτερο για βελτίωση (Handoff)."),
+                    "Γράψε τι θέλεις να φτιάξεις στο πεδίο κάτω από τον τίτλο. Πάτησε Ctrl+K στο ενεργό παράθυρο για γρήγορη αναζήτηση σε εργαλεία/εντολές/ρυθμίσεις. Το ⚖ συγκρίνει πολλαπλούς agents ταυτόχρονα, το 🔗 στέλνει την απάντηση ενός agent σε δεύτερο για βελτίωση (Handoff)."),
                 ("🗂", "Κατάλογος & Projects",
                     "Οι έγχρωμες καρτέλες φιλτράρουν τον κατάλογο ανά κατηγορία - καρφίτσωσε αγαπημένα με ⭐. Στο εικονίδιο 📁 βρίσκεις τα Projects: ομαδοποίησε συζητήσεις κάτω από ένα όνομα με το \"+ Νέο Project\", ίδια λογική με το Claude Desktop."),
                 ("🔌", "Επεκτάσεις, MCP & Hive Memory",
                     "Ρυθμίσεις → Επεκτάσεις → \"Λήψη & Ενσωμάτωση\" εγκαθιστά επίσημα plugins με ένα κλικ (νέες εντολές \"/κάτι\"). Γράψε /remember <κάτι> στη συζήτηση και το θυμούνται ΟΛΟΙ οι agents (Hive Memory) - σύνδεσε και απομακρυσμένους MCP servers για τον Claude."),
                 ("⚙", "Ρυθμίσεις, skins & συντομεύσεις",
-                    "Το γρανάζι πάνω-αριστερά ανοίγει τις γενικές ρυθμίσεις, το \"C\" τις ρυθμίσεις του agent. Δοκίμασε διαφορετικά skins (Windows Classic, Nexus κ.ά.) από την Εμφάνιση. Ctrl+N νέα συζήτηση, Ctrl+K γρήγορη εντολή, Ctrl+, ρυθμίσεις, Ctrl+Alt+K φέρνει το Κόμβος μπροστά από οπουδήποτε στα Windows."),
+                    "Το γρανάζι πάνω-αριστερά ανοίγει τις γενικές ρυθμίσεις, το \"C\" τις ρυθμίσεις του agent. Δοκίμασε διαφορετικά skins (Windows Classic, Nexus κ.ά.) από την Εμφάνιση. Ctrl+N νέα συζήτηση, Ctrl+K γρήγορη εντολή, Ctrl+, ρυθμίσεις, οι συντομεύσεις ισχύουν μόνο μέσα στο ενεργό παράθυρο. Anywhere από το tray ή την παλέτα."),
                 ("🚀", "Έτοιμος να ξεκινήσεις",
                     "Αυτό ήταν! Μπορείς να ξαναδείς αυτόν τον οδηγό όποτε θες από Ρυθμίσεις → Πληροφορίες → Βοήθεια.")
             },
@@ -253,13 +253,13 @@ namespace Kombos.Localization
                 ("🧭", "Welcome to Kombos",
                     "Kombos is your central hub for 39+ AI tools, plus dozens of local \"/something\" commands that run at zero token cost. Talk to Claude as the central agent - it brings in the right specialized agents for your task."),
                 ("💬", "Chat & agents",
-                    "Type what you want to build in the box under the title. Press Ctrl+K anytime for a quick search across tools/commands/settings. ⚖ compares multiple agents at once, 🔗 sends one agent's reply to a second for refinement (Handoff)."),
+                    "Type what you want to build in the box under the title. Press Ctrl+K in the active window for a quick search across tools/commands/settings. ⚖ compares multiple agents at once, 🔗 sends one agent's reply to a second for refinement (Handoff)."),
                 ("🗂", "Catalog & Projects",
                     "The colored tabs filter the catalog by category - pin favorites with ⭐. The 📁 icon opens Projects: group conversations under a name with \"+ New Project\", same idea as Claude Desktop."),
                 ("🔌", "Plugins, MCP & Hive Memory",
                     "Settings → Plugins → \"Download & Install\" adds official plugins with one click (new \"/something\" commands). Type /remember <something> in chat and EVERY agent remembers it (Hive Memory) - you can also connect remote MCP servers for Claude."),
                 ("⚙", "Settings, skins & shortcuts",
-                    "The gear top-left opens general settings, the \"C\" avatar opens the agent's own settings. Try different skins (Windows Classic, Nexus, and more) under Appearance. Ctrl+N new chat, Ctrl+K command palette, Ctrl+, settings, Ctrl+Alt+K brings Kombos to the front from anywhere in Windows."),
+                    "The gear top-left opens general settings, the \"C\" avatar opens the agent's own settings. Try different skins (Windows Classic, Nexus, and more) under Appearance. Ctrl+N new chat, Ctrl+K command palette, Ctrl+, settings, shortcuts apply only in the active window. Anywhere is available from the tray or palette."),
                 ("🚀", "Ready to go",
                     "That's it! You can replay this guide anytime from Settings → Info → Help.")
             },
@@ -268,13 +268,13 @@ namespace Kombos.Localization
                 ("🧭", "Bienvenue sur Kombos",
                     "Kombos est ton point central pour 39+ outils IA, plus des dizaines de commandes locales \"/truc\" qui tournent sans aucun coût en tokens. Parle à Claude comme agent central - il fait venir les bons agents spécialisés selon ta tâche."),
                 ("💬", "Chat & agents",
-                    "Écris ce que tu veux créer dans le champ sous le titre. Appuie sur Ctrl+K à tout moment pour une recherche rapide dans les outils/commandes/paramètres. ⚖ compare plusieurs agents à la fois, 🔗 envoie la réponse d'un agent à un second pour l'améliorer (Handoff)."),
+                    "Écris ce que tu veux créer dans le champ sous le titre. Appuie sur Ctrl+K dans la fenêtre active pour une recherche rapide dans les outils/commandes/paramètres. ⚖ compare plusieurs agents à la fois, 🔗 envoie la réponse d'un agent à un second pour l'améliorer (Handoff)."),
                 ("🗂", "Catalogue & Projets",
                     "Les onglets colorés filtrent le catalogue par catégorie - épingle tes favoris avec ⭐. L'icône 📁 ouvre les Projets : regroupe des conversations sous un nom avec « + Nouveau projet », même principe que Claude Desktop."),
                 ("🔌", "Extensions, MCP & mémoire collective",
                     "Paramètres → Extensions → « Télécharger et installer » ajoute des extensions officielles en un clic (nouvelles commandes \"/truc\"). Tape /remember <quelque chose> dans le chat et TOUS les agents s'en souviennent (Hive Memory) - tu peux aussi connecter des serveurs MCP distants pour Claude."),
                 ("⚙", "Paramètres, skins & raccourcis",
-                    "L'engrenage en haut à gauche ouvre les paramètres généraux, l'avatar « C » ouvre les paramètres de l'agent. Essaie différents skins (Windows Classic, Nexus, et plus) dans Apparence. Ctrl+N nouvelle conversation, Ctrl+K palette de commandes, Ctrl+, paramètres, Ctrl+Alt+K ramène Kombos au premier plan depuis n'importe où."),
+                    "L'engrenage en haut à gauche ouvre les paramètres généraux, l'avatar « C » ouvre les paramètres de l'agent. Essaie différents skins (Windows Classic, Nexus, et plus) dans Apparence. Ctrl+N nouvelle conversation, Ctrl+K palette de commandes, Ctrl+, paramètres, les raccourcis sont limités à la fenêtre active. Anywhere via la zone de notification ou la palette."),
                 ("🚀", "Prêt à commencer",
                     "C'est tout ! Tu peux revoir ce guide à tout moment depuis Paramètres → Infos → Aide.")
             },
@@ -283,13 +283,13 @@ namespace Kombos.Localization
                 ("🧭", "Willkommen bei Kombos",
                     "Kombos ist deine zentrale Anlaufstelle für 39+ KI-Tools, plus Dutzende lokale „/etwas“-Befehle ohne jegliche Token-Kosten. Sprich mit Claude als zentralem Agenten - er holt die passenden Spezial-Agenten für deine Aufgabe dazu."),
                 ("💬", "Chat & Agenten",
-                    "Schreibe unter dem Titel, was du bauen möchtest. Drücke jederzeit Strg+K für eine schnelle Suche über Tools/Befehle/Einstellungen. ⚖ vergleicht mehrere Agenten gleichzeitig, 🔗 schickt die Antwort eines Agenten zur Verfeinerung an einen zweiten (Handoff)."),
+                    "Schreibe unter dem Titel, was du bauen möchtest. Drücke Strg+K im aktiven Fenster für eine schnelle Suche über Tools/Befehle/Einstellungen. ⚖ vergleicht mehrere Agenten gleichzeitig, 🔗 schickt die Antwort eines Agenten zur Verfeinerung an einen zweiten (Handoff)."),
                 ("🗂", "Katalog & Projekte",
                     "Die farbigen Tabs filtern den Katalog nach Kategorie - heft Favoriten mit ⭐ an. Das 📁-Symbol öffnet Projekte: gruppiere Unterhaltungen unter einem Namen mit „+ Neues Projekt“, gleiches Prinzip wie bei Claude Desktop."),
                 ("🔌", "Plugins, MCP & Kollektivgedächtnis",
                     "Einstellungen → Erweiterungen → „Herunterladen & Installieren“ fügt offizielle Plugins per Klick hinzu (neue „/etwas“-Befehle). Tippe /remember <etwas> im Chat und JEDER Agent merkt es sich (Hive Memory) - du kannst auch externe MCP-Server für Claude verbinden."),
                 ("⚙", "Einstellungen, Skins & Shortcuts",
-                    "Das Zahnrad oben links öffnet die allgemeinen Einstellungen, der „C“-Avatar die Einstellungen des Agenten. Probiere verschiedene Skins (Windows Classic, Nexus und mehr) unter Erscheinungsbild aus. Strg+N neuer Chat, Strg+K Befehlspalette, Strg+, Einstellungen, Strg+Alt+K holt Kombos von überall in Windows nach vorne."),
+                    "Das Zahnrad oben links öffnet die allgemeinen Einstellungen, der „C“-Avatar die Einstellungen des Agenten. Probiere verschiedene Skins (Windows Classic, Nexus und mehr) unter Erscheinungsbild aus. Strg+N neuer Chat, Strg+K Befehlspalette, Strg+, Einstellungen, Tastenkürzel gelten nur im aktiven Fenster. Anywhere über Infobereich oder Palette."),
                 ("🚀", "Bereit loszulegen",
                     "Das war's! Du kannst diese Tour jederzeit über Einstellungen → Info → Hilfe erneut ansehen.")
             }
@@ -1262,8 +1262,8 @@ namespace Kombos.Localization
                 "8. Tokens: η κάτω γραμμή δείχνει πραγματική χρήση tokens του Claude και συνολικά όλων των εργαλείων (\"Ανά " +
                 "εργαλείο\" για ανάλυση).\n" +
                 "9. Συντομεύσεις πληκτρολογίου: Ctrl+N νέα συζήτηση, Ctrl+, ρυθμίσεις, Ctrl+K γρήγορη εντολή " +
-                "(αναζήτηση σε εργαλεία/εντολές/ρυθμίσεις), Esc κλείνει το ανοιχτό παράθυρο/πάνελ, Ctrl+Alt+K " +
-                "φέρνει το Kombos μπροστά από οπουδήποτε στα Windows.\n" +
+                "(αναζήτηση σε εργαλεία/εντολές/ρυθμίσεις), Esc κλείνει το ανοιχτό παράθυρο/πάνελ. " +
+                "Οι συντομεύσεις είναι τοπικές και ρυθμιζόμενες· Anywhere από tray ή παλέτα.\n" +
                 "10. Εντολές με / (τοπικές, μηδενικό κόστος tokens): /remember <κάτι> και /hive για τη συλλογική μνήμη, " +
                 "/readfile <διαδρομή> και /verify για το ενεργό project, /json /base64 /hash /uuid /color /timestamp /regex " +
                 "/git /http /cron από την Εργαλειοθήκη Developer, /wordcount /lorem /password /diff /case από το Office Toolkit, " +
@@ -1284,8 +1284,8 @@ namespace Kombos.Localization
                 "8. Tokens: the bottom bar shows real Claude token usage and the combined total across tools (\"Per tool\" for a " +
                 "breakdown).\n" +
                 "9. Keyboard shortcuts: Ctrl+N new chat, Ctrl+, settings, Ctrl+K command palette (search tools/" +
-                "commands/settings), Esc closes the open window/panel, Ctrl+Alt+K brings Kombos to the front " +
-                "from anywhere in Windows.\n" +
+                "commands/settings), Esc closes the open window/panel. " +
+                "Shortcuts are configurable and local; Anywhere is available from the tray or palette.\n" +
                 "10. Slash commands (local, zero token cost): /remember <something> and /hive for hive memory, /readfile " +
                 "<path> and /verify for the active project, /json /base64 /hash /uuid /color /timestamp /regex /git /http " +
                 "/cron from the Dev Toolkit, /wordcount /lorem /password /diff /case from the Office Toolkit, " +
@@ -1310,7 +1310,7 @@ namespace Kombos.Localization
                 "(« Par outil » pour le détail).\n" +
                 "9. Raccourcis clavier : Ctrl+N nouvelle conversation, Ctrl+, paramètres, Ctrl+K palette de " +
                 "commandes (recherche outils/commandes/paramètres), Échap ferme la fenêtre/le panneau ouvert, " +
-                "Ctrl+Alt+K ramène Kombos au premier plan depuis n'importe où sous Windows.\n" +
+                "les raccourcis sont locaux et configurables ; Anywhere via la zone de notification ou la palette.\n" +
                 "10. Commandes slash (locales, coût en tokens nul) : /remember <quelque chose> et /hive pour la mémoire " +
                 "collective, /readfile <chemin> et /verify pour le projet actif, /json /base64 /hash /uuid /color /timestamp " +
                 "/regex /git /http /cron depuis la boîte à outils développeur, /wordcount /lorem /password /diff /case depuis " +
@@ -1334,8 +1334,8 @@ namespace Kombos.Localization
                 "8. Tokens: Die untere Leiste zeigt den echten Claude-Token-Verbrauch und die Gesamtsumme aller Tools („Pro " +
                 "Tool“ für eine Aufschlüsselung).\n" +
                 "9. Tastenkombinationen: Strg+N neuer Chat, Strg+, Einstellungen, Strg+K Befehlspalette (Suche " +
-                "über Tools/Befehle/Einstellungen), Esc schließt das offene Fenster/Panel, Strg+Alt+K holt " +
-                "Kombos von überall in Windows in den Vordergrund.\n" +
+                "über Tools/Befehle/Einstellungen), Esc schließt das offene Fenster/Panel. " +
+                "Tastenkürzel sind lokal und konfigurierbar; Anywhere über Infobereich oder Palette.\n" +
                 "10. Slash-Befehle (lokal, keine Token-Kosten): /remember <etwas> und /hive für das Kollektivgedächtnis, " +
                 "/readfile <Pfad> und /verify für das aktive Projekt, /json /base64 /hash /uuid /color /timestamp /regex " +
                 "/git /http /cron aus dem Entwickler-Toolkit, /wordcount /lorem /password /diff /case aus dem Office-Toolkit, " +
@@ -1346,7 +1346,7 @@ namespace Kombos.Localization
         public static string VersionHistoryText => Current switch
         {
             Lang.EL =>
-                "v5.1.0 — <b>Εργαστήριο και ασφάλεια έργου</b>: επιλογή αρχείων από το εγκεκριμένο ευρετήριο, έλεγχος πριν από εκτέλεση, τύποι εξόδου και απόρριψη ελλιπών ή ασύμβατων αποτελεσμάτων, ασφαλής συνέχιση με επαλήθευση εξόδων και αντιγράφων SHA-256, χωρίς περικοπή αιτημάτων, εντοπισμός μοναδικής νέας θέσης παραπομπής με επιβεβαίωση, προβολή κατάστασης και εξαγωγή/διαγραφή τεκμηρίων ανά έργο και σύγκριση καταγεγραμμένων αξιολογήσεων ανά ομάδα και μοντέλο που ζητήθηκε· προαιρετική συμφωνία πραγματικών χρεώσεων ανά κλήση, χωρίς εκτιμώμενο ή πλασματικό κόστος.\n" +
+                "v5.1.0 — <b>Εργαστήριο και ασφάλεια έργου</b>: επιλογή αρχείων από το εγκεκριμένο ευρετήριο, έλεγχος πριν από εκτέλεση, τύποι εξόδου και απόρριψη ελλιπών ή ασύμβατων αποτελεσμάτων, ασφαλής συνέχιση με επαλήθευση εξόδων και αντιγράφων SHA-256, χωρίς περικοπή αιτημάτων, εντοπισμός μοναδικής νέας θέσης παραπομπής με επιβεβαίωση, προβολή κατάστασης και εξαγωγή/διαγραφή τεκμηρίων ανά έργο και σύγκριση καταγεγραμμένων αξιολογήσεων ανά ομάδα και μοντέλο που ζητήθηκε· προαιρετική συμφωνία πραγματικών χρεώσεων ανά κλήση, χωρίς εκτιμώμενο ή πλασματικό κόστος. Ρυθμιζόμενες τοπικές συντομεύσεις, σταθερά αναγνωριστικά εντολών και Anywhere από tray/παλέτα, χωρίς global hotkeys.\n" +
                 "v5.0.0 — <b>Ενοποίηση OPSIS.UI</b>: κοινή δημόσια βιβλιοθήκη WPF και αναβάθμιση εγκατάστασης. Νέο «Εργαστήριο» (Ctrl+K): ροές εργασίας με δοκιμή χωρίς αλλαγές και έγκριση εγγραφών, έρευνα με παραπομπές, κανόνες και αξιολόγηση παρόχων, πελάτες πύλης με δικό τους token, εξαγωγή/εισαγωγή μνήμης.\n" +
                 "v4.9.9 — <b>Μετάβαση σε .NET 11</b>: το Kombos και τα plugin projects στοχεύουν πλέον net11.0-windows· απαιτείται το <b>.NET 11 Desktop Runtime</b> (ο installer δεν το περιλαμβάνει). Καμία αλλαγή λειτουργικότητας.\n" +
                 "v4.8.0 — <b>Αναδίπλωση πλευρικού μενού, όπως στο MotionDeskTop</b>: η \"αναπτυγμένη\" " +
@@ -1585,7 +1585,7 @@ namespace Kombos.Localization
                 "v1.0.0 — Πρώτη πλήρης έκδοση: build/run επιβεβαιωμένο σε Windows, εικονίδιο εφαρμογής, tabs κατηγοριών με πραγματική " +
                 "εναλλαγή περιεχομένου, μενού agents/login στο \"C\" με αποθήκευση κλειδιών ανά εργαλείο.",
             Lang.EN =>
-                "v5.1.0 — <b>Lab and project safety</b>: choose files from the admitted index, validate before execution, typed outputs and rejection of incomplete or incompatible results, verify resumed outputs and SHA-256 backups without truncating prompts, confirm a unique new citation location, view verification status and export/purge evidence by project, and compare recorded evaluations by workload and requested model; optional per-call reconciliation of billed amounts, never estimated or fabricated costs.\n" +
+                "v5.1.0 — <b>Lab and project safety</b>: choose files from the admitted index, validate before execution, typed outputs and rejection of incomplete or incompatible results, verify resumed outputs and SHA-256 backups without truncating prompts, confirm a unique new citation location, view verification status and export/purge evidence by project, and compare recorded evaluations by workload and requested model; optional per-call reconciliation of billed amounts, never estimated or fabricated costs. Configurable foreground shortcuts, stable command IDs and Anywhere from tray/palette; no global hotkeys.\n" +
                 "v5.0.0 — <b>Unified OPSIS.UI</b>: shared public WPF library and installer upgrade. New “Lab” (Ctrl+K): workflows with dry run and write approval, research with citations, provider rules and evaluation, gateway clients with their own token, memory export/import.\n" +
                 "v4.9.9 — <b>Migration to .NET 11</b>: Kombos and the plugin projects now target net11.0-windows; the <b>.NET 11 Desktop Runtime</b> is required (not bundled in the installer). No functional changes.\n" +
                 "v4.8.0 — <b>Sidebar collapse, MotionDeskTop-style</b>: the \"expanded\" state (default) now " +
@@ -1801,7 +1801,7 @@ namespace Kombos.Localization
                 "v1.0.0 — First complete release: confirmed build/run on Windows, app icon, category tabs with real content " +
                 "switching, agent/login menu on \"C\" with per-tool key storage.",
             Lang.FR =>
-                "v5.1.0 — <b>Atelier et sécurité du projet</b> : choix de fichiers dans l’index admis, contrôle avant exécution, types de sortie et refus des résultats incomplets ou incompatibles, vérification des sorties reprises et sauvegardes SHA-256 sans troncature des requêtes, confirmation d’une nouvelle position unique des citations, état de vérification et export/suppression par projet et comparaison des évaluations par groupe et modèle demandé ; rapprochement facultatif des montants facturés par appel, sans estimation fictive.\n" +
+                "v5.1.0 — <b>Atelier et sécurité du projet</b> : choix de fichiers dans l’index admis, contrôle avant exécution, types de sortie et refus des résultats incomplets ou incompatibles, vérification des sorties reprises et sauvegardes SHA-256 sans troncature des requêtes, confirmation d’une nouvelle position unique des citations, état de vérification et export/suppression par projet et comparaison des évaluations par groupe et modèle demandé ; rapprochement facultatif des montants facturés par appel, sans estimation fictive. Raccourcis locaux configurables, identifiants stables et Anywhere via la zone de notification/palette ; aucun raccourci global.\n" +
                 "v5.0.0 — <b>OPSIS.UI unifié</b> : bibliothèque WPF publique commune et mise à niveau. Nouvel « Atelier » (Ctrl+K) : flux avec essai à blanc et accord avant écriture, recherche avec citations, règles et évaluation des fournisseurs, clients de passerelle avec leur jeton, export/import de la mémoire.\n" +
                 "v4.9.9 — <b>Migration vers .NET 11</b> : Kombos et les projets de plugins ciblent désormais net11.0-windows ; le <b>.NET 11 Desktop Runtime</b> est requis (non inclus dans l’installateur). Aucun changement fonctionnel.\n" +
                 "v4.6.0 — Passerelle Kombos (demande explicite après la v4.5.0 « finale » - une exception, " +
@@ -2029,7 +2029,7 @@ namespace Kombos.Localization
                 "v1.0.0 — Première version complète : build/exécution confirmés sous Windows, icône de l'application, onglets de " +
                 "catégorie avec changement de contenu réel, menu agents/connexion sur « C » avec clés par outil.",
             _ =>
-                "v5.1.0 — <b>Werkstatt und Projektsicherheit</b>: Dateiauswahl aus dem zugelassenen Index, Prüfung vor Ausführung, Ausgabetypen und Ablehnung unvollständiger oder inkompatibler Ergebnisse, Prüfung fortgesetzter Ausgaben und SHA-256-Sicherungen ohne Kürzung der Anfragen, Bestätigung einer eindeutigen neuen Quellenposition, Prüfstatus und Export/Löschung je Projekt und Vergleich erfasster Bewertungsgruppen und angeforderter Modelle; optionaler Abgleich tatsächlich abgerechneter Einzelbeträge, ohne erfundene Kostenschätzung.\n" +
+                "v5.1.0 — <b>Werkstatt und Projektsicherheit</b>: Dateiauswahl aus dem zugelassenen Index, Prüfung vor Ausführung, Ausgabetypen und Ablehnung unvollständiger oder inkompatibler Ergebnisse, Prüfung fortgesetzter Ausgaben und SHA-256-Sicherungen ohne Kürzung der Anfragen, Bestätigung einer eindeutigen neuen Quellenposition, Prüfstatus und Export/Löschung je Projekt und Vergleich erfasster Bewertungsgruppen und angeforderter Modelle; optionaler Abgleich tatsächlich abgerechneter Einzelbeträge, ohne erfundene Kostenschätzung. Konfigurierbare lokale Tastenkürzel, stabile Befehls-IDs und Anywhere über Infobereich/Palette; keine globalen Hotkeys.\n" +
                 "v5.0.0 — <b>Einheitliches OPSIS.UI</b>: gemeinsame öffentliche WPF-Bibliothek und Installations-Upgrade. Neue „Werkstatt“ (Ctrl+K): Abläufe mit Probelauf und Schreibfreigabe, Recherche mit Quellen, Anbieterregeln und -bewertung, Gateway-Clients mit eigenem Token, Speicher-Export/-Import.\n" +
                 "v4.9.9 — <b>Umstellung auf .NET 11</b>: Kombos und die Plugin-Projekte zielen jetzt auf net11.0-windows; die <b>.NET 11 Desktop Runtime</b> wird benötigt (nicht im Installer enthalten). Keine funktionalen Änderungen.\n" +
                 "v4.6.0 — Kombos-Gateway (eine ausdrückliche Anfrage nach der \"finalen\" v4.5.0 - eine " +
@@ -2690,10 +2690,10 @@ namespace Kombos.Localization
 
         public static string HotkeyInfo => Current switch
         {
-            Lang.EL => "Καθολική συντόμευση: Ctrl+Alt+K φέρνει το Kombos μπροστά από οπουδήποτε στα Windows (αν ο συνδυασμός δεν είναι ήδη δεσμευμένος από άλλη εφαρμογή).",
-            Lang.EN => "Global shortcut: Ctrl+Alt+K brings Kombos to the front from anywhere in Windows (if the combo isn't already taken by another app).",
-            Lang.FR => "Raccourci global : Ctrl+Alt+K ramène Kombos au premier plan depuis n'importe où sous Windows (si la combinaison n'est pas déjà prise par une autre application).",
-            _ => "Globaler Shortcut: Strg+Alt+K holt Kombos von überall in Windows in den Vordergrund (sofern die Kombination nicht bereits von einer anderen App belegt ist)."
+            Lang.EL => "Συντομεύσεις μόνο στο ενεργό παράθυρο του Κόμβου. Απενεργοποιήστε όσες δεν θέλετε. Το Anywhere ανοίγει από το tray ή την παλέτα. Δεν υπάρχουν καθολικά hotkeys.",
+            Lang.EN => "Shortcuts only in the active Kombos window. Disable any you do not want. Open Anywhere from the tray or palette. No global hotkeys.",
+            Lang.FR => "Raccourcis uniquement dans la fenêtre active de Kombos. Désactivez ceux que vous ne voulez pas. Anywhere via la zone de notification ou la palette. Aucun raccourci global.",
+            _ => "Tastenkürzel nur im aktiven Kombos-Fenster. Deaktivieren Sie unerwünschte Kürzel. Anywhere über Infobereich oder Palette. Keine globalen Hotkeys."
         };
 
         public static string ThemeModeLabel => Current switch

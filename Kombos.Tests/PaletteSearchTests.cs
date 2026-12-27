@@ -1,5 +1,7 @@
 using System;
 using System.Linq;
+using System.Windows.Input;
+using Kombos.Services;
 using Xunit;
 
 namespace Kombos.Tests
@@ -51,6 +53,28 @@ namespace Kombos.Tests
         [InlineData(false,false,false,false,true,false)]
         public void DismissalRejectsReentrantCloseAndReactivation(bool closing,bool closed,bool executed,bool active,bool shuttingDown,bool expected)
             => Assert.Equal(expected,CommandPaletteWindow.CanDismiss(closing,closed,executed,active,shuttingDown));
+
+        [Theory]
+        [InlineData(true,false,false,true)]
+        [InlineData(false,false,false,false)]
+        [InlineData(true,true,false,false)]
+        [InlineData(true,false,true,false)]
+        public void ForegroundCommandRequiresActiveWindowAndEnabledNonRepeatedChord(bool active,bool repeat,bool disabled,bool expected)
+            =>Assert.Equal(expected?ForegroundCommands.Palette:null,
+                ForegroundCommands.Match(Key.K,ModifierKeys.Control,active,repeat,disabled?new[]{ForegroundCommands.Palette}:Array.Empty<string>()));
+
+        [Fact]
+        public void ForegroundCommandsNeverMatchGlobalOrModifiedNativeChords()
+        {
+            Assert.Null(ForegroundCommands.Match(Key.K,ModifierKeys.Control|ModifierKeys.Alt,true,false,null));
+            Assert.Null(ForegroundCommands.Match(Key.Space,ModifierKeys.Control|ModifierKeys.Alt,true,false,null));
+            Assert.Null(ForegroundCommands.Match(Key.F11,ModifierKeys.Alt,true,false,null));
+            Assert.Equal(new[]{ForegroundCommands.Palette},ForegroundCommands.Normalize(new[]{ForegroundCommands.Palette,"unknown",ForegroundCommands.Palette}));
+            Assert.Equal("",ForegroundCommands.Display(ForegroundCommands.Palette,new[]{ForegroundCommands.Palette}));
+            Assert.Equal("Ctrl+K",ForegroundCommands.Display(ForegroundCommands.Palette,null));
+            var item=new PaletteItem{Id=ForegroundCommands.Anywhere,Label="Quick ask",Category="Action"};
+            Assert.Same(item,Assert.Single(PaletteSearch.Find(new[]{item},"kombos.anywhere.open")));
+        }
 
         [Fact]
         public void AccessibleResultIdentifiesBothLabelAndCategory()

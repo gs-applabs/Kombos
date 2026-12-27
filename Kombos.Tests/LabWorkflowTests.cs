@@ -379,8 +379,10 @@ namespace Kombos.Tests
                 Assert.Throws<UnauthorizedAccessException>(() => ProjectPaths.Resolve(_root, escape));
                 var template = Template("summarize-note");
                 var prompts = new List<string>();
-                var reports = await WorkflowEngine.RunAsync(template, new WorkflowRun { Inputs = new() { ["file"] = escape } }, Context(prompts: prompts), dryRun: false);
-                Assert.Equal("failed", reports[0].Status);
+                var run=new WorkflowRun { Inputs = new() { ["file"] = escape } };
+                await Assert.ThrowsAsync<UnauthorizedAccessException>(()=>WorkflowEngine.RunAsync(template,run,Context(prompts:prompts),dryRun:false));
+                Assert.Empty(run.Done);
+                Assert.Equal(0,run.ProviderCalls);
                 Assert.Empty(prompts);
             }
             finally { Directory.Delete(sibling, true); }
