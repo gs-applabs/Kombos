@@ -6,6 +6,8 @@ languages (Greek, English, French, German) - is always available inside the app 
 
 ## v5.0.0 — Unpublished development candidate
 
+- Linux: synchronize the canonical workflow checkpoint and cancellation safety fixes with Windows.
+
 - Linux: confirmed empty-project deletion without orphaning saved conversations.
 
 <!-- R5-CONTINUITY {"id":"R5-KOM-LINUX-EMPTY-PROJECT-DELETION-20261227","baseline":"b932713c245cfe235540da81e5ee697e37872091","requirements":["R45-LNX-08","KOM-01"],"existing":"Native project creation/editing/reassignment; no deletion.","delta":"Explicit confirmed empty-project removal, refuses occupied projects and unsent active draft, saves before UI update; core regression and docs.","design":"Reuse strict project store and conversation admission; never delete conversation data.","tests":"Regression authored not executed.","paths":["linux/Kombos.Core/LinuxConversationAdmission.cs","linux/Kombos.Linux/MainWindow.cs","linux/Kombos.Core.Tests/LinuxParityTests.cs","linux/README.md"],"limitations":"No multi-process transactional locking; native acceptance pending."} -->

@@ -123,6 +123,26 @@ public sealed class LinuxParityTests
         Assert.Equal("next message",LinuxChatContinuity.AfterSend("next message","sent"));
     }
 
+    [Theory]
+    [InlineData(true,0)]
+    [InlineData(false,1)]
+    public async Task SharedWorkflowStopsAfterCheckpointStorageFailure(bool beforeCall,int expectedCalls)
+    {
+        var template=new Kombos.Services.Lab.WorkflowTemplate("fixture",1,"Fixture","Synthetic","general",
+            Array.Empty<Kombos.Services.Lab.WorkflowInput>(),new[]{
+                new Kombos.Services.Lab.WorkflowStep("one",Kombos.Services.Lab.StepKind.Ask,Array.Empty<string>(),new(){{"prompt","first"}}),
+                new Kombos.Services.Lab.WorkflowStep("two",Kombos.Services.Lab.StepKind.Ask,Array.Empty<string>(),new(){{"prompt","second"}})});
+        var run=new Kombos.Services.Lab.WorkflowRun();
+        int calls=0;
+        var context=new Kombos.Services.Lab.WorkflowContext{MaxProviderCalls=2,
+            Ask=(_,_,_)=>{calls++;return Task.FromResult("reply");},
+            Checkpoint=_=>{if(beforeCall||calls>0)throw new IOException("fixture storage failure");}};
+        await Assert.ThrowsAsync<Kombos.Services.Lab.WorkflowCheckpointException>(()=>
+            Kombos.Services.Lab.WorkflowEngine.RunAsync(template,run,context,false));
+        Assert.Equal(expectedCalls,calls);
+        Assert.Equal(1,run.ProviderCalls);
+    }
+
     [Fact]
     public void EmptyProjectRemovalCannotOrphanConversations()
     {

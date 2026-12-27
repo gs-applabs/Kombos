@@ -39,3 +39,5 @@ If saving a received local reply fails, the reply remains visible in memory, the
 Native project reassignment: explicitly move a saved conversation to another local project or no project. Persist the new snapshot before changing the visible project; existing turns remain unchanged. A failed save does not move the conversation. Project instructions apply to future explicit local sends only.
 
 Native project deletion is explicit and limited to empty projects: move saved conversations first, preserve any active draft, then confirm deletion. Project data are saved before changing the visible catalog. No conversation or project files are deleted by this action.
+
+Workflow checkpoint storage failure now stops execution rather than permitting independent steps to continue. Late cancelled replies cannot advance the workflow. The same canonical engine guard is used in the Windows development lane.
