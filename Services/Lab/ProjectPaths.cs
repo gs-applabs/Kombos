@@ -17,7 +17,8 @@ namespace Kombos.Services.Lab
                     part => part == ".." || part.EndsWith(' ') || part.EndsWith('.')))
                 throw new UnauthorizedAccessException("Expected a relative project path without traversal or alternate streams.");
             var rootPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
-            RejectLink(rootPath);
+            for (string? ancestor = rootPath; ancestor != null; ancestor = Path.GetDirectoryName(ancestor))
+                RejectLink(ancestor);
             var rootFull = rootPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
             var full = Path.GetFullPath(Path.Combine(rootFull, relative));
             // Με τον διαχωριστή στο τέλος της ρίζας ο αδελφός φάκελος "proj-secret" δεν περνά για "proj".

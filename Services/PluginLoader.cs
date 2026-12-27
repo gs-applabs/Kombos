@@ -47,8 +47,10 @@ namespace Kombos.Services
         internal string? ResolveDependency(AssemblyName assemblyName)
         {
             var path = _resolver.ResolveAssemblyToPath(assemblyName);
-            return path != null && path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(Path.GetDirectoryName(Path.GetFullPath(path)), _folder, StringComparison.OrdinalIgnoreCase) ? path : null;
+            if (path == null || !path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(Path.GetDirectoryName(Path.GetFullPath(path)), _folder, StringComparison.OrdinalIgnoreCase)) return null;
+            PluginTrust.EnsureNoReparsePoints(path);
+            return path;
         }
     }
 
@@ -88,8 +90,12 @@ namespace Kombos.Services
             var source = ResolveUnder(BundledPluginsRoot, folderName);
             var dest = ResolveUnder(PluginsRoot, folderName);
             Directory.CreateDirectory(dest);
-            foreach (var file in Directory.GetFiles(source, "*.dll"))
-                File.Copy(file, Path.Combine(dest, Path.GetFileName(file)), overwrite: true);
+            foreach (var file in PluginTrust.DllFiles(source))
+            {
+                var target = Path.Combine(dest, Path.GetFileName(file));
+                PluginTrust.EnsureNoReparsePoints(target);
+                File.Copy(file, target, overwrite: true);
+            }
             ApproveFolder(folderName); // ο χρήστης πάτησε "Εγκατάσταση" σε plugin που έρχεται με την εφαρμογή
         }
 
@@ -101,7 +107,12 @@ namespace Kombos.Services
             var dest = ResolveUnder(PluginsRoot, pluginName);
             Directory.CreateDirectory(dest);
             foreach (var file in dllPaths)
-                File.Copy(file, Path.Combine(dest, Path.GetFileName(file)), overwrite: true);
+            {
+                PluginTrust.EnsureNoReparsePoints(file);
+                var target = Path.Combine(dest, Path.GetFileName(file));
+                PluginTrust.EnsureNoReparsePoints(target);
+                File.Copy(file, target, overwrite: true);
+            }
             ApproveFolder(pluginName); // ρητή ενέργεια του χρήστη (τοπικός φάκελος / Git repo που διάλεξε ο ίδιος)
         }
 
@@ -118,12 +129,15 @@ namespace Kombos.Services
         public static string ResolveUnder(string root, string name)
         {
             if (string.IsNullOrWhiteSpace(name) || name.IndexOfAny(new[] { '/', '\\', ':' }) >= 0 ||
-                name.Trim('.').Length == 0 || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                name.Trim('.').Length == 0 || name.EndsWith(' ') || name.EndsWith('.') || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                System.Text.RegularExpressions.Regex.IsMatch(name.Split('.')[0].TrimEnd(' '), @"\A(CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])\z",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant))
                 throw new ArgumentException("Μη έγκυρο όνομα φακέλου plugin.", nameof(name));
             var rootFull = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
             var full = Path.GetFullPath(Path.Combine(rootFull, name));
             if (!full.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("Το plugin βγαίνει εκτός του φακέλου plugins.", nameof(name));
+            PluginTrust.EnsureNoReparsePoints(full);
             return full;
         }
 
@@ -131,7 +145,7 @@ namespace Kombos.Services
         /// ο ίδιος ζήτησε την εγκατάσταση (γκαλερί/Nexus) ή αποδέχθηκε το παράθυρο έγκρισης.</summary>
         public static void ApproveFolder(string folderName, PluginAllowListStore? store = null)
         {
-            var hash = PluginTrust.FolderHash(Path.Combine(PluginsRoot, folderName));
+            var hash = PluginTrust.FolderHash(ResolveUnder(PluginsRoot, folderName));
             if (hash.Length > 0) (store ?? new PluginAllowListStore()).Set(folderName, hash);
         }
 
@@ -155,6 +169,8 @@ namespace Kombos.Services
                     var folderName = Path.GetFileName(dir);
                     if (disabledFolders.Contains(folderName)) continue;
 
+                    try
+                    {
                     if (PluginTrust.DllFiles(dir).Count == 0) continue;
 
                     // Εμπιστοσύνη: ο φάκελος του χρήστη είναι εγγράψιμος - φορτώνονται μόνο plugins ίδια με τα bundled του
@@ -170,8 +186,9 @@ namespace Kombos.Services
                         store.Set(folderName, trust.Hash);
                     }
 
-                    try
-                    {
+                        // Recheck the approved content after the user prompt, before loading.
+                        if (!string.Equals(PluginTrust.FolderHash(dir), trust.Hash, StringComparison.OrdinalIgnoreCase))
+                            throw new UnauthorizedAccessException("Plugin changed after approval.");
                         var pluginType = FindPluginType(folderName, dir, out var loadError);
                         if (pluginType == null && loadError != null) throw loadError;
                         if (pluginType == null)

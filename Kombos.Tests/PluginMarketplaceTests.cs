@@ -38,6 +38,12 @@ namespace Kombos.Tests
 
         [Theory]
         [InlineData("..")]
+        [InlineData("CON")]
+        [InlineData("nul.txt")]
+        [InlineData("COM1")]
+        [InlineData("LPT².log")]
+        [InlineData("plugin.")]
+        [InlineData("plugin ")]
         [InlineData(".")]
         [InlineData("")]
         [InlineData("   ")]

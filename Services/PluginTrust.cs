@@ -48,8 +48,29 @@ namespace Kombos.Services
     /// εγκριθεί ρητά από τον χρήστη. Αλλαγμένο περιεχόμενο ζητά νέα έγκριση.</summary>
     public static class PluginTrust
     {
-        public static IReadOnlyList<string> DllFiles(string folder) =>
-            Directory.Exists(folder) ? Directory.GetFiles(folder, "*.dll", SearchOption.TopDirectoryOnly).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList() : new List<string>();
+        // Reject linked directories and files before approval, loading or copying.
+        internal static void EnsureNoReparsePoints(string path)
+        {
+            for (string? current = Path.GetFullPath(path); current != null; current = Path.GetDirectoryName(current))
+            {
+                try
+                {
+                    if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                        throw new UnauthorizedAccessException("Plugin links and junctions are not allowed.");
+                }
+                catch (FileNotFoundException) { }
+                catch (DirectoryNotFoundException) { }
+            }
+        }
+
+        public static IReadOnlyList<string> DllFiles(string folder)
+        {
+            EnsureNoReparsePoints(folder);
+            if (!Directory.Exists(folder)) return new List<string>();
+            var files = Directory.GetFiles(folder, "*.dll", SearchOption.TopDirectoryOnly).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
+            foreach (var file in files) EnsureNoReparsePoints(file);
+            return files;
+        }
 
         /// <summary>SHA-256 πάνω σε "όνομα:hash" όλων των .dll του φακέλου (ταξινομημένα)· κενός φάκελος → "".</summary>
         public static string FolderHash(string folder)

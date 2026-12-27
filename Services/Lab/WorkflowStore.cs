@@ -36,16 +36,17 @@ namespace Kombos.Services.Lab
             try { t = JsonSerializer.Deserialize<WorkflowTemplate>(json, Options); }
             catch (JsonException ex) { throw new InvalidDataException("JSON: " + ex.Message); }
             void Need(bool ok, string what) { if (!ok) throw new InvalidDataException(what); }
-            Need(t != null && t.Id != null && Regex.IsMatch(t.Id, "^[a-z0-9-]{1,40}$"), "Id: a-z, 0-9, - (max 40)");
+            if (t is null || t.Id is null || !Regex.IsMatch(t.Id, @"\A[a-z0-9-]{1,40}\z")) throw new InvalidDataException("Id: a-z, 0-9, - (max 40)");
+            static bool ValidKey(string? key) => key != null && Regex.IsMatch(key, @"\A[A-Za-z0-9_-]{1,80}\z");
             Need(!string.IsNullOrWhiteSpace(t!.Title) && t.Description != null, "Title/Description");
             Need(RoutingRules.Tasks.Contains(t.Task), "Task: " + string.Join(", ", RoutingRules.Tasks));
-            Need(t.Inputs != null && t.Inputs.Count <= 10 && t.Inputs.All(i => i != null && !string.IsNullOrEmpty(i.Key) && i.Label != null && i.Example != null), "Inputs");
-            Need(t.Inputs!.Select(i => i.Key).Distinct().Count() == t.Inputs.Count, "Duplicate input key");
+            if (t.Inputs is null || t.Inputs.Count > 10 || t.Inputs.Any(i => i is null || !ValidKey(i.Key) || !Enum.IsDefined(i.Type) || i.Label is null || i.Example is null)) throw new InvalidDataException("Inputs");
+            Need(t.Inputs.Select(i => i.Key).Distinct().Count() == t.Inputs.Count, "Duplicate input key");
             Need(t.Steps != null && t.Steps.Count is > 0 and <= 30, "Steps: 1-30");
             foreach (var step in t.Steps!)
             {
-                Need(step != null && !string.IsNullOrEmpty(step.Id) && step.After != null && step.Args != null && step.Args.Values.All(v => v != null), "Step");
-                Need(Required.TryGetValue(step!.Kind, out var keys) && keys.All(step.Args!.ContainsKey), $"Step {step.Id}: missing argument");
+                if (step is null || !ValidKey(step.Id) || step.After is null || step.After.Any(d => !ValidKey(d)) || step.Args is null || step.Args.Values.Any(v => v is null)) throw new InvalidDataException("Step");
+                Need(Required.TryGetValue(step.Kind, out var keys) && keys.All(step.Args.ContainsKey), $"Step {step.Id}: missing argument");
             }
             WorkflowEngine.Order(t);
             return t;

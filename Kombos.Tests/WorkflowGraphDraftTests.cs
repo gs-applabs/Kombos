@@ -45,6 +45,17 @@ namespace Kombos.Tests
         }
 
         [Fact]
+        public void InvalidWorkflowFieldsAreRejectedWithoutUnexpectedExceptions()
+        {
+            var template = Example();
+            var step = template.Steps.First();
+            Assert.Throws<InvalidDataException>(() => WorkflowStore.Parse(WorkflowStore.ToJson(template with { Id = "bad\n" })));
+            Assert.Throws<InvalidDataException>(() => WorkflowStore.Parse(WorkflowStore.ToJson(template with { Steps = new[] { step with { After = new string[] { null! } } } })));
+            Assert.Throws<InvalidDataException>(() => WorkflowStore.Parse(WorkflowStore.ToJson(template with { Inputs = new[] { template.Inputs.First() with { Type = (InputType)999 } } })));
+            Assert.Throws<InvalidDataException>(() => WorkflowStore.Parse(WorkflowStore.ToJson(template with { Steps = new[] { step with { Id = "bad.id" } } })));
+        }
+
+        [Fact]
         public void TypedInputCanBeAddedEditedAndRemoved()
         {
             var template = Example();

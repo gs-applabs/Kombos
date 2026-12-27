@@ -6,6 +6,8 @@ languages (Greek, English, French, German) - is always available inside the app 
 
 ## v5.0.0 — Unpublished development candidate
 
+- Security preflight: reject malformed workflow identifiers, null dependencies and unknown input types; reject Windows reserved plugin names, linked plugin paths and changed plugin content after approval. Project root validation now checks ancestors. Added regression fixtures; exact CI still required.
+
 - Restore the existing canonical R7 installer and application intro: optional setup playback, localized Never/Once/Always preferences, preview, skip, reduced motion and hash-verified fallback. The build obtains the exact video from its immutable central source; the installer must carry both verified assets offline. Exact current Windows/installer and native playback acceptance pending.
 
 - New “Lab” window (Ctrl+K or `/lab`):
