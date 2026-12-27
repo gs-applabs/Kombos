@@ -52,6 +52,16 @@ public sealed class LinuxParityTests
             await LinuxSpeechPlayback.SpeakAsync("###",Lang.EN,default));
     }
 
+    [Theory]
+    [InlineData(false,false,"",false,true)]
+    [InlineData(false,false,"  ",false,true)]
+    [InlineData(true,false,"",false,false)]
+    [InlineData(false,true,"",false,false)]
+    [InlineData(false,false,"draft",false,false)]
+    [InlineData(false,false,"",true,false)]
+    public void NativeTrayProtectsDraftReplyAndActiveRequest(bool busy,bool unsaved,string draft,bool modal,bool expected)
+        =>Assert.Equal(expected,LinuxTrayPolicy.CanChangeConversationOrExit(busy,unsaved,draft,modal));
+
     [Fact]
     public void StrictLocalDiscoveryDistinguishesEmptyMalformedAndDuplicateModels()
     {

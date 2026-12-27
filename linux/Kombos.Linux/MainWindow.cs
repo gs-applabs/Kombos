@@ -44,6 +44,7 @@ internal sealed class MainWindow : Window
     private TextBlock _status = null!, _usage = null!;
     private ComboBox _model = null!;
     private readonly LinuxGatewaySession _gateway=new();
+    private LinuxTrayService? _tray;
     private CancellationTokenSource? _speechRequest;
     private Lang? _speechLanguage;
     private TextBlock _speechStatus=null!;
@@ -70,7 +71,53 @@ internal sealed class MainWindow : Window
         { _projectCatalogUnavailable = true; Console.Error.WriteLine("Project catalog unavailable: " + ex.GetType().Name); }
         _current = _conversations.FirstOrDefault() ?? new Conversation();
         Closing += (_, _) => { _closing=true; _request?.Cancel(); _speechRequest?.Cancel(); _gateway.Dispose(); };
+        Closed += (_,_)=>{_tray?.Dispose();_tray=null;};
         Rebuild();
+    }
+
+    internal void AttachNativeTray(Application app)
+    {
+        if(_closing||_tray!=null||Icon==null)return;
+        try
+        {
+            _tray=new LinuxTrayService(app,Icon,RestoreFromTray,
+                ()=>RunTrayCommand(StartNewConversation,true),
+                ()=>RunTrayCommand(()=>_ = ShowGatewayAsync(),false),
+                ()=>RunTrayCommand(Close,true));
+        }
+        catch(Exception ex)
+        {
+            // A desktop without StatusNotifier/AppIndicator support must still
+            // have a completely usable normal taskbar/window.
+            Console.Error.WriteLine("Native tray unavailable: "+ex.GetType().Name);
+        }
+    }
+
+    private void RestoreFromTray()
+    {
+        if(_closing)return;
+        if(!IsVisible)Show();
+        if(WindowState==WindowState.Minimized)WindowState=WindowState.Normal;
+        Activate();
+    }
+
+    private void RunTrayCommand(Action command,bool destructive)
+    {
+        if(_closing)return;
+        RestoreFromTray();
+        // A disabled owner normally has a modal child. Do not initiate another
+        // navigation or close through a native tray callback in that state.
+        if(!IsEnabled)return;
+        if(destructive&&!LinuxTrayPolicy.CanChangeConversationOrExit(_busy,_unsavedReply,_input.Text,!IsEnabled))
+        {
+            _status.Text=T("Διατηρήστε πρώτα το πρόχειρο ή την απάντηση και ολοκληρώστε το αίτημα.",
+                "Preserve the draft or reply and finish the active request first.",
+                "Conservez le brouillon ou la réponse et terminez la requête active.",
+                "Entwurf oder Antwort sichern und aktive Anfrage abschließen.");
+            return;
+        }
+        if(_busy)return;
+        command();
     }
 
     private sealed class LinuxPreferences
@@ -149,6 +196,7 @@ internal sealed class MainWindow : Window
         ReadPalette();
         RequestedThemeVariant = _dark ? ThemeVariant.Dark : ThemeVariant.Light;
         Title = L.HeaderTitle + " — Linux · 5.0.0";
+        _tray?.ApplyTexts();
         Background = B("PaperBrush");
         var root = new Grid { ColumnDefinitions = new ColumnDefinitions("190,*") };
         var side = new StackPanel { Spacing = 6, Margin = new Thickness(12,18) };

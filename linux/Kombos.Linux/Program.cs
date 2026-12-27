@@ -39,7 +39,12 @@ public sealed class DesktopApp : Application
                 graph.Title="Kombos Workflow Graph Smoke";
                 desktop.MainWindow=graph;
             }
-            else desktop.MainWindow = new MainWindow();
+            else
+            {
+                var main=new MainWindow();
+                desktop.MainWindow=main;
+                main.AttachNativeTray(this);
+            }
         }
         base.OnFrameworkInitializationCompleted();
     }
