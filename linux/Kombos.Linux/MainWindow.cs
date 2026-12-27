@@ -46,12 +46,37 @@ internal sealed class MainWindow : Window
             Icon = new WindowIcon(icon);
         }
         catch (Exception ex) { Console.Error.WriteLine("Native icon load: " + ex.GetType().Name); }
+        LoadPreferences();
         _conversations = ConversationStore.Load().Where(c => c != null && c.History != null).ToList();
         _current = _conversations.FirstOrDefault() ?? new Conversation();
         Closing += (_, _) => _request?.Cancel();
         Rebuild();
     }
 
+    private sealed class LinuxPreferences
+    {
+        public bool Dark { get; set; }
+        public string Language { get; set; } = "EL";
+    }
+    private static string PreferencePath => Path.Combine(AppPaths.Root,"linux-appearance.json");
+    private void LoadPreferences()
+    {
+        try
+        {
+            var saved=JsonFile.Load<LinuxPreferences>(PreferencePath);
+            if(saved==null)return;
+            _dark=saved.Dark;
+            if(Enum.TryParse<Lang>(saved.Language,out var lang)&&Enum.IsDefined(lang))L.Current=lang;
+        }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or JsonException)
+        { Console.Error.WriteLine("Appearance preferences unavailable: "+ex.GetType().Name); }
+    }
+    private void SavePreferences()
+    {
+        try { JsonFile.Save(PreferencePath,new LinuxPreferences{Dark=_dark,Language=L.Current.ToString()}); }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or JsonException)
+        { Console.Error.WriteLine("Appearance preferences not saved: "+ex.GetType().Name); }
+    }
     private static string T(string el,string en,string fr,string de) => L.PickToolText(el,en,fr,de);
     private IBrush B(string name) => _palette[name];
 
@@ -79,7 +104,13 @@ internal sealed class MainWindow : Window
         var b = new Button { Content = label, Padding = new Thickness(10,6),
             HorizontalAlignment = sidebar ? HorizontalAlignment.Stretch : HorizontalAlignment.Left,
             HorizontalContentAlignment = HorizontalAlignment.Left };
-        if (sidebar) { b.Background = Brushes.Transparent; b.Foreground = Brushes.White; }
+        if (sidebar)
+        {
+            b.Background = Brushes.Transparent; b.Foreground = Brushes.White;
+            b.Content = new TextBlock { Text=label, TextWrapping=TextWrapping.Wrap, Foreground=Brushes.White,
+                FontSize=13, MaxWidth=146 };
+            ToolTip.SetTip(b,label);
+        }
         b.Click += (_, _) => action();
         return b;
     }
@@ -101,14 +132,22 @@ internal sealed class MainWindow : Window
         var root = new Grid { ColumnDefinitions = new ColumnDefinitions("190,*") };
         var side = new StackPanel { Spacing = 6, Margin = new Thickness(12,18) };
         var brand = Text(L.HeaderTitle,24); brand.Foreground = Brushes.White; brand.FontWeight = FontWeight.Bold;
+        // Render the exact application icon when the platform decoder supports its ICO format.
+        try
+        {
+            using var iconStream=AssetLoader.Open(new Uri("avares://Kombos.Linux/Assets/kombos.ico"));
+            var logo=new Avalonia.Media.Imaging.Bitmap(iconStream);
+            side.Children.Add(new Image {Source=logo,Width=44,Height=44,HorizontalAlignment=HorizontalAlignment.Left});
+        }
+        catch(Exception ex) { Console.Error.WriteLine("Brand image unavailable: "+ex.GetType().Name); }
         side.Children.Add(brand);
         side.Children.Add(new TextBlock { Text="GS App Labs · 5.0.0", Foreground=Brushes.White, FontSize=11 });
-        side.Children.Add(ActionButton(L.NewChatButton, () => { if (_busy) return; _current = new(); _draft=""; _input.Text=""; RenderChat(); },true));
-        side.Children.Add(ActionButton(L.ThemeToggleLabel, () => { _dark = !_dark; Rebuild(); },true));
-        side.Children.Add(ActionButton(L.LangToggleTooltip + " · " + L.Current, () => { if (_busy) return; L.Current = L.Next; Rebuild(); },true));
+        side.Children.Add(ActionButton(L.NewChatButton, () => { if (_busy) return; _current = new(); _draft=""; if (_input != null) _input.Text=""; RenderChat(); },true));
+        side.Children.Add(ActionButton(T("Εμφάνιση","Appearance","Apparence","Darstellung")+" · "+(_dark?"Dark":"Light"), () => { if(_busy)return; _dark = !_dark; SavePreferences(); Rebuild(); },true));
+        side.Children.Add(ActionButton(T("Γλώσσα","Language","Langue","Sprache")+" · "+L.Current, () => { if (_busy) return; L.Current = L.Next; SavePreferences(); Rebuild(); },true));
         side.Children.Add(ActionButton(L.PromptLibraryTitle, () => _ = ShowPromptsAsync(),true));
-        side.Children.Add(ActionButton(L.LabTitle, () => _ = ShowLabAsync(),true));
-        side.Children.Add(new TextBlock { Text=L.HistoryTitle, Foreground=Brushes.White, Margin=new Thickness(0,10,0,2) });
+        side.Children.Add(ActionButton(T("Εργαστήριο","Lab","Atelier","Werkstatt"), () => _ = ShowLabAsync(),true));
+        side.Children.Add(new TextBlock { Text=L.HistoryTitle, Foreground=Brushes.White, Margin=new Thickness(0,10,0,2), TextWrapping=TextWrapping.Wrap });
         _history = new StackPanel { Spacing=3 };
         side.Children.Add(_history);
         var sideBorder = new Border { Background=B("SidebarBrush"), Child=new ScrollViewer { Content=side } };
@@ -132,7 +171,7 @@ internal sealed class MainWindow : Window
         Add(chatGrid,new ScrollViewer { Content=_chat, VerticalScrollBarVisibility=ScrollBarVisibility.Auto },0);
         var compose = new Grid { ColumnDefinitions=new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing=8 };
         _input = new TextBox { Text=_draft, AcceptsReturn=true, MinHeight=48, MaxHeight=100,
-            Watermark=T("Μήνυμα στον τοπικό agent","Message the local agent","Message à l’agent local","Nachricht an lokalen Agenten"),
+            PlaceholderText=T("Μήνυμα στον τοπικό agent","Message the local agent","Message à l’agent local","Nachricht an lokalen Agenten"),
             TextWrapping=TextWrapping.Wrap };
         _send=ActionButton(L.SendButton,()=>_ = SendAsync());
         _send.Background=B("ClaudeBrush"); _send.Foreground=Brushes.White;
@@ -150,7 +189,7 @@ internal sealed class MainWindow : Window
         }
         var tabRow=new Grid { ColumnDefinitions=new ColumnDefinitions("*,180"), ColumnSpacing=8 };
         Add(tabRow,categories,0);
-        _search=new TextBox { Text=_query, Watermark=L.ToolSearchPlaceholder };
+        _search=new TextBox { Text=_query, PlaceholderText=L.ToolSearchPlaceholder, VerticalAlignment=VerticalAlignment.Top };
         _search.TextChanged+=(_,_)=>RenderTools();
         Add(tabRow,_search,0,1);
         Add(body,tabRow,2);
@@ -228,8 +267,8 @@ internal sealed class MainWindow : Window
             if(_localModels.Count>0)_model.SelectedIndex=0;
             _status.Text=_localModels.Count>0 ? _localModels.Count+" local model(s)" : T("Δεν βρέθηκε τοπικό μοντέλο","No local model found","Aucun modèle local","Kein lokales Modell");
         }
-        catch(OperationCanceledException){_status.Text="Cancelled";}
-        catch(Exception){_status.Text="Local discovery failed";}
+        catch(OperationCanceledException){_status.Text=T("Ακυρώθηκε","Cancelled","Annulé","Abgebrochen");}
+        catch(Exception){_status.Text=T("Αποτυχία εντοπισμού","Local discovery failed","Échec de détection","Erkennung fehlgeschlagen");}
         finally{_request=null;Busy(false);}
     }
     private async Task SendAsync()
@@ -258,10 +297,10 @@ internal sealed class MainWindow : Window
             _tokens+=result.InputTokens+result.OutputTokens;
             _input.Text=""; RenderChat(); RenderHistory(); UpdateUsage();
             ConversationStore.WriteAtomic(Path.Combine(AppPaths.Root,"conversations.json"),ConversationStore.Serialize(_conversations));
-            _status.Text="Local response received";
+            _status.Text=T("Ελήφθη τοπική απάντηση","Local response received","Réponse locale reçue","Lokale Antwort erhalten");
         }
-        catch(OperationCanceledException){_status.Text="Cancelled";}
-        catch(Exception){_status.Text="Local request or local save failed";}
+        catch(OperationCanceledException){_status.Text=T("Ακυρώθηκε","Cancelled","Annulé","Abgebrochen");}
+        catch(Exception){_status.Text=T("Αποτυχία τοπικής κλήσης ή αποθήκευσης","Local request or local save failed","Échec de la requête ou de l’enregistrement","Lokaler Aufruf oder Speicherung fehlgeschlagen");}
         finally{_request=null;Busy(false);}
     }
 

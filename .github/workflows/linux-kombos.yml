@@ -40,8 +40,10 @@ jobs:
             window=$(timeout 30 xdotool search --sync --onlyvisible --name "Linux")
             kill -0 "$pid"
             sleep 2
-            import -window root linux-evidence/native-x11.png
+            import -window "$window" linux-evidence/native-x11.png
             test -s linux-evidence/native-x11.png
+            # Verify the actual host remains alive during capture, not merely a renderer process.
+            kill -0 "$pid"
             kill -0 "$pid"
             test "$(stat -c %a "$KOMBOS_DATA_DIR")" = 700
           '
