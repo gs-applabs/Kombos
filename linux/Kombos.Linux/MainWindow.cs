@@ -22,6 +22,11 @@ namespace Kombos.Linux;
 internal sealed class MainWindow : Window
 {
     private readonly List<Conversation> _conversations;
+    private List<KombosProject> _projects = new();
+    private string? _selectedProjectId;
+    private bool _projectCatalogUnavailable;
+    private StackPanel _projectNav = null!;
+    private TextBlock _projectHeading = null!;
     private Conversation _current = new();
     private bool _dark, _busy;
     private string _category = Catalog.Categories.First().Id;
@@ -48,6 +53,9 @@ internal sealed class MainWindow : Window
         catch (Exception ex) { Console.Error.WriteLine("Native icon load: " + ex.GetType().Name); }
         LoadPreferences();
         _conversations = ConversationStore.Load().Where(c => c != null && c.History != null).ToList();
+        try { _projects = ProjectsListStore.LoadStrict(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        { _projectCatalogUnavailable = true; Console.Error.WriteLine("Project catalog unavailable: " + ex.GetType().Name); }
         _current = _conversations.FirstOrDefault() ?? new Conversation();
         Closing += (_, _) => _request?.Cancel();
         Rebuild();
@@ -142,11 +150,14 @@ internal sealed class MainWindow : Window
         catch(Exception ex) { Console.Error.WriteLine("Brand image unavailable: "+ex.GetType().Name); }
         side.Children.Add(brand);
         side.Children.Add(new TextBlock { Text="GS App Labs · 5.0.0", Foreground=Brushes.White, FontSize=11 });
-        side.Children.Add(ActionButton(L.NewChatButton, () => { if (_busy) return; _current = new(); _draft=""; if (_input != null) _input.Text=""; RenderChat(); },true));
+        side.Children.Add(ActionButton(L.NewChatButton, () => StartNewConversation(),true));
         side.Children.Add(ActionButton(T("Εμφάνιση","Appearance","Apparence","Darstellung")+" · "+(_dark?"Dark":"Light"), () => { if(_busy)return; _dark = !_dark; SavePreferences(); Rebuild(); },true));
         side.Children.Add(ActionButton(T("Γλώσσα","Language","Langue","Sprache")+" · "+L.Current, () => { if (_busy) return; L.Current = L.Next; SavePreferences(); Rebuild(); },true));
         side.Children.Add(ActionButton(L.PromptLibraryTitle, () => _ = ShowPromptsAsync(),true));
         side.Children.Add(ActionButton(T("Εργαστήριο","Lab","Atelier","Werkstatt"), () => _ = ShowLabAsync(),true));
+        side.Children.Add(new TextBlock { Text=L.ProjectsSectionLabel, Foreground=Brushes.White, Margin=new Thickness(0,10,0,2), TextWrapping=TextWrapping.Wrap });
+        side.Children.Add(ActionButton(L.ProjectsNewButton,()=>_ = EditProjectsAsync(),true));
+        _projectNav=new StackPanel {Spacing=2}; side.Children.Add(_projectNav);
         side.Children.Add(new TextBlock { Text=L.HistoryTitle, Foreground=Brushes.White, Margin=new Thickness(0,10,0,2), TextWrapping=TextWrapping.Wrap });
         _history = new StackPanel { Spacing=3 };
         side.Children.Add(_history);
@@ -164,6 +175,7 @@ internal sealed class MainWindow : Window
         provider.Children.Add(_model);
         provider.Children.Add(ActionButton(T("Εντοπισμός Ollama","Discover Ollama","Détecter Ollama","Ollama erkennen"), () => _ = DiscoverAsync()));
         heading.Children.Add(provider);
+        _projectHeading=Text("",12,true); heading.Children.Add(_projectHeading);
         Add(body,heading,0);
 
         var chatGrid = new Grid { RowDefinitions=new RowDefinitions("*,Auto"), RowSpacing=6 };
@@ -201,14 +213,105 @@ internal sealed class MainWindow : Window
         Add(footer,_status,0); Add(footer,_usage,0,1); Add(body,footer,4);
         Add(root,body,0,1);
         Content=root;
-        RenderChat(); RenderHistory(); RenderTools(); UpdateUsage();
+        RenderProjectNav(); RenderChat(); RenderHistory(); RenderTools(); UpdateUsage();
+    }
+
+    private void StartNewConversation()
+    {
+        if(_busy)return;
+        _current=new Conversation {ProjectId=_selectedProjectId};
+        _draft="";
+        _input.Text="";
+        RenderChat();
+        RenderProjectHeading();
+    }
+
+    private void SelectProject(string? id)
+    {
+        if(_busy)return;
+        _selectedProjectId=id;
+        _current=_conversations.Where(c=>id==null||c.ProjectId==id)
+            .OrderByDescending(c=>c.UpdatedAtUtc).FirstOrDefault() ?? new Conversation {ProjectId=id};
+        _input.Text="";
+        RenderProjectNav(); RenderHistory(); RenderChat();
+    }
+
+    private void RenderProjectHeading()
+    {
+        if(_projectHeading==null)return;
+        var active=_projects.FirstOrDefault(p=>p.Id==_current.ProjectId);
+        _projectHeading.Text=active==null
+            ? T("Χωρίς ενεργό έργο","No active project","Aucun projet actif","Kein aktives Projekt")
+            : L.ProjectsSectionLabel+": "+active.Name;
+    }
+
+    private void RenderProjectNav()
+    {
+        _projectNav.Children.Clear();
+        _projectNav.Children.Add(ActionButton((_selectedProjectId==null?"✓ ":"")+L.ProjectsAllChip,()=>SelectProject(null),true));
+        foreach(var project in _projects.OrderBy(p=>p.Name,StringComparer.CurrentCultureIgnoreCase))
+            _projectNav.Children.Add(ActionButton((_selectedProjectId==project.Id?"✓ ":"")+project.Name,()=>SelectProject(project.Id),true));
+        RenderProjectHeading();
     }
 
     private void RenderHistory()
     {
         _history.Children.Clear();
-        foreach (var c in _conversations.OrderByDescending(c=>c.UpdatedAtUtc).Take(50))
-            _history.Children.Add(ActionButton(c.Title,()=>{ if(_busy)return; _current=c; _input.Text=""; RenderChat(); },true));
+        foreach (var c in _conversations.Where(c=>_selectedProjectId==null||c.ProjectId==_selectedProjectId)
+            .OrderByDescending(c=>c.UpdatedAtUtc).Take(50))
+            _history.Children.Add(ActionButton(c.Title,()=>{ if(_busy)return; _current=c; _input.Text=""; RenderChat(); RenderProjectHeading(); },true));
+    }
+
+    private async Task EditProjectsAsync()
+    {
+        if(_busy)return;
+        if(_projectCatalogUnavailable)
+        {
+            _status.Text=T("Ο κατάλογος έργων δεν διαβάζεται. Δεν έγινε αντικατάσταση δεδομένων.","Project catalog unreadable; data has not been overwritten.","Catalogue illisible ; aucune donnée remplacée.","Projektkatalog nicht lesbar; keine Daten überschrieben.");
+            return;
+        }
+        var w=new Window {Title=L.ProjectsSectionLabel,Width=620,Height=510,MinWidth=480,WindowStartupLocation=WindowStartupLocation.CenterOwner};
+        var panel=new StackPanel {Spacing=10,Margin=new Thickness(18)};
+        var existing=new ComboBox {HorizontalAlignment=HorizontalAlignment.Stretch};
+        var name=new TextBox {MaxLength=100};
+        var instructions=new TextBox {AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,MinHeight=100,MaxLength=8000};
+        var status=Text("",12,true);
+        var editList=_projects.OrderBy(p=>p.Name,StringComparer.CurrentCultureIgnoreCase).ToList();
+        var labels=new List<string>{T("Νέο έργο","New project","Nouveau projet","Neues Projekt")};
+        labels.AddRange(editList.Select(p=>p.Name));
+        existing.ItemsSource=labels;
+        existing.SelectionChanged+=(_,_)=>{
+            var i=existing.SelectedIndex-1;
+            name.Text=i>=0&&i<editList.Count?editList[i].Name:"";
+            instructions.Text=i>=0&&i<editList.Count?editList[i].Instructions:"";
+        };
+        existing.SelectedIndex=0;
+        panel.Children.Add(existing);
+        panel.Children.Add(Text(T("Όνομα","Name","Nom","Name")));
+        panel.Children.Add(name);
+        panel.Children.Add(Text(T("Οδηγίες έργου (μόνο στον επιλεγμένο τοπικό agent κατά την αποστολή)","Project instructions (only sent to the selected local agent on Send)","Instructions du projet (envoyées uniquement à l’agent local choisi)","Projektanweisungen (nur beim Senden an den gewählten lokalen Agenten)"),13));
+        panel.Children.Add(instructions);
+        panel.Children.Add(ActionButton(T("Αποθήκευση","Save","Enregistrer","Speichern"),()=>{
+            try
+            {
+                var title=(name.Text??"").Trim();
+                if(title.Length is 0 or >100){status.Text=T("Απαιτείται όνομα","Name required","Nom requis","Name erforderlich");return;}
+                var i=existing.SelectedIndex-1;
+                var previous=i>=0&&i<editList.Count?editList[i]:null;
+                var updated=new KombosProject {Id=previous?.Id??Guid.NewGuid().ToString("N"),Name=title,
+                    Instructions=instructions.Text??"",CreatedAtUtc=previous?.CreatedAtUtc??DateTime.UtcNow.ToString("O")};
+                var next=_projects.Where(p=>p.Id!=updated.Id).Append(updated).ToList();
+                ProjectsListStore.SaveStrict(next);
+                _projects=next;
+                SelectProject(updated.Id);
+                w.Close();
+            }
+            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or JsonException)
+            {status.Text=T("Αποτυχία αποθήκευσης έργου","Project save failed","Échec de l’enregistrement","Projekt konnte nicht gespeichert werden");}
+        }));
+        panel.Children.Add(status);
+        w.Content=new ScrollViewer {Content=panel};
+        await w.ShowDialog(this);
     }
 
     private void RenderChat()
@@ -288,7 +391,12 @@ internal sealed class MainWindow : Window
             var turn=new ChatTurn {Role="user",Content=prompt};
             var history=_current.History.Where(t=>t!=null&&(t.Role=="user"||t.Role=="assistant")).TakeLast(40).Append(turn).ToList();
             // The existing client accepts only the fixed loopback endpoint, no redirects/proxy.
-            var result=await LocalGatewayClient.SendAsync(model!,"You are the local Kombos assistant.",history,cts.Token);
+            var project=_projects.FirstOrDefault(p=>p.Id==_current.ProjectId);
+            // Project instructions are user-owned and only sent on the explicit local Send action.
+            var systemPrompt="You are the local Kombos assistant.";
+            if(project!=null&&!string.IsNullOrWhiteSpace(project.Instructions))
+                systemPrompt+="\n\nProject instructions:\n"+project.Instructions;
+            var result=await LocalGatewayClient.SendAsync(model!,systemPrompt,history,cts.Token);
             _current.History.Add(turn);
             _current.History.Add(new ChatTurn {Role="assistant",Content=result.ReplyText});
             _current.Title=string.IsNullOrWhiteSpace(_current.Title)?prompt[..Math.Min(45,prompt.Length)]:_current.Title;

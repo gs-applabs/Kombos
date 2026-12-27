@@ -20,6 +20,28 @@ public sealed class LinuxParityTests
     }
 
     [Fact]
+    public void ProjectCatalogRoundTripsAndCorruptionIsNotOverwritten()
+    {
+        var root=Path.Combine(Path.GetTempPath(),"kombos-project-test-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var project=new Kombos.Models.KombosProject {Name="Research",Instructions="Use local sources"};
+            ProjectsListStore.SaveStrict(new(){project},root);
+            var loaded=Assert.Single(ProjectsListStore.LoadStrict(root));
+            Assert.Equal(project.Id,loaded.Id);
+            Assert.Equal(project.Instructions,loaded.Instructions);
+            Assert.Throws<InvalidDataException>(()=>ProjectsListStore.SaveStrict(new(){project,project},root));
+            Assert.Single(ProjectsListStore.LoadStrict(root));
+            var path=Path.Combine(root,"projects-list.json");
+            File.WriteAllText(path,"{broken");
+            Assert.Throws<System.Text.Json.JsonException>(()=>ProjectsListStore.SaveStrict(new(){project},root));
+            Assert.Equal("{broken",File.ReadAllText(path));
+        }
+        finally{Directory.Delete(root,true);}
+    }
+
+    [Fact]
     public void LinuxPathsRejectSymlinksAndBothTraversalSeparators()
     {
         if(!OperatingSystem.IsLinux())return;
