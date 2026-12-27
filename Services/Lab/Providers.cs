@@ -35,10 +35,12 @@ namespace Kombos.Services.Lab
         /// Ποτέ πάροχος που δεν είναι διαθέσιμος.</summary>
         public List<string> Order(string task, IReadOnlyList<string> available, bool localAvailable)
         {
-            var preferred = Preferred.GetValueOrDefault(task) ?? new List<string>();
-            IEnumerable<string> order = preferred.Where(p => available.Contains(p) || (p == Local && localAvailable));
+            var preferred = Preferred?.GetValueOrDefault(task) ?? new List<string>();
+            var eligible = available.Where(p => !string.IsNullOrWhiteSpace(p) &&
+                (p != Local || localAvailable)).Distinct(StringComparer.Ordinal).ToArray();
+            IEnumerable<string> order = preferred.Where(p => eligible.Contains(p,StringComparer.Ordinal) || (p == Local && localAvailable));
             if (localAvailable && LocalFirst) order = new[] { Local }.Concat(order);
-            order = order.Concat(available);
+            order = order.Concat(eligible);
             if (localAvailable) order = order.Append(Local);
             return order.Distinct(StringComparer.Ordinal).ToList();
         }
@@ -110,6 +112,7 @@ namespace Kombos.Services.Lab
                     try
                     {
                         var (reply, input, output) = await call(provider, prompts[i], ct);
+                        ct.ThrowIfCancellationRequested();
                         result.Success = !string.IsNullOrWhiteSpace(reply);
                         var cleaned = Redactor.Clean(reply);
                         result.Reply = cleaned.Length > 8000 ? cleaned[..8000] : cleaned;
@@ -118,6 +121,7 @@ namespace Kombos.Services.Lab
                     }
                     catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
                     catch (Exception) { result.Success = false; }   // τα μηνύματα παρόχου δεν αποθηκεύονται
+                    ct.ThrowIfCancellationRequested();
                     result.Milliseconds = watch.ElapsedMilliseconds;
                     results.Add(result);
                     // Persist or surface each completed call before another provider is contacted.
@@ -132,7 +136,7 @@ namespace Kombos.Services.Lab
             {
                 var times = group.Where(r => r.Success).Select(r => r.Milliseconds).OrderBy(t => t).ToList();
                 var median = times.Count == 0 ? 0 : (times[(times.Count - 1) / 2] + times[times.Count / 2]) / 2;
-                var rated = group.Where(r => r.Rating is >= 1 and <= 5).Select(r => r.Rating).ToList();
+                var rated = group.Where(r => r.Success && r.Rating is >= 1 and <= 5).Select(r => r.Rating).ToList();
                 return new EvalSummary(group.Key, group.Count(), times.Count, median,
                     group.Sum(r => r.InputTokens + r.OutputTokens), rated.Count == 0 ? null : rated.Average());
             }).OrderBy(s => s.Provider, StringComparer.OrdinalIgnoreCase).ToList();
@@ -142,7 +146,11 @@ namespace Kombos.Services.Lab
             static string Cell(string value)
             {
                 value = Redactor.Clean(value);
-                if (value.Length > 0 && "=+-@".Contains(value[0])) value = "'" + value;   // όχι τύποι σε υπολογιστικό φύλλο
+                var first = value.TrimStart();
+                // Spreadsheet applications may interpret a formula after leading whitespace.
+                // Preserve the text, but force a literal cell for either case.
+                if (value.Length > 0 && (char.IsControl(value[0]) ||
+                    first.Length > 0 && "=+-@".Contains(first[0]))) value = "'" + value;
                 return "\"" + value.Replace("\"", "\"\"") + "\"";
             }
             var sb = new StringBuilder("workload,prompt,provider,at_utc,success,milliseconds,input_tokens,output_tokens,rating,reply\n");

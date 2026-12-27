@@ -29,6 +29,37 @@ namespace Kombos.Tests
         }
 
         [Fact]
+        public void RoutingRejectsUnavailableLocalAndHandlesNullStoredPreferences()
+        {
+            var rules=new RoutingRules{Preferred=null!};
+            Assert.Equal(new[]{"Claude"},rules.Order("general",new[]{"local","Claude","Claude",""},false));
+            Assert.Equal(new[]{"local","Claude"},rules.Order("general",new[]{"Claude"},true));
+        }
+
+        [Theory]
+        [InlineData("  =1+1")]
+        [InlineData("\t=1+1")]
+        [InlineData("\r\n@SUM(1)")]
+        public void EvaluationCsvProtectsFormulaAfterWhitespace(string reply)
+        {
+            var result=new EvalResult{Reply=reply,Provider="local",Success=true};
+            Assert.Contains("\"'"+reply+"\"",Evaluation.ToCsv(new[]{result}));
+        }
+
+        [Fact]
+        public async Task EvaluationDoesNotPersistAReplyAfterCancellation()
+        {
+            using var cancel=new System.Threading.CancellationTokenSource();
+            var recorded=new List<EvalResult>();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>Evaluation.RunAsync("w",new[]{"p"},new[]{"local"},
+                (_,_,_)=>{cancel.Cancel();return Task.FromResult(("late response",1L,1L));},
+                _=>true,cancel.Token,recorded.Add));
+            Assert.Empty(recorded);
+            var failed=new EvalResult{Provider="local",Success=false,Rating=5};
+            Assert.Null(Assert.Single(Evaluation.Summarize(new[]{failed})).AverageRating);
+        }
+
+        [Fact]
         public void LocalModelListKeepsOnlyValidNames() =>
             Assert.Equal(new[] { "llama3:8b" }, LocalCapabilities.ParseModels("{\"data\":[{\"id\":\"llama3:8b\"},{\"id\":\"bad name\"},{\"id\":5},7]}"));
 
