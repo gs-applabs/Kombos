@@ -1,0 +1,110 @@
+name: Publish certified Kombos Windows 5.0.0
+on:
+  push:
+    branches: ['release/publish-5.0.0']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: kombos-release-v5.0.0
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'gs-applabs/Kombos' && github.ref == 'refs/heads/release/publish-5.0.0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_SHA: f71072649c0f1f958c7b56b7c76c25a1289102b7
+      ORIGINAL_MASTER: 46963a831ffd04c1f75cd1e162a65179d3bbac63
+      CERT_RUN: '52087582073'
+      CONTINUITY_RUN: '52087582571'
+      ARTIFACT_ID: '17967283363'
+      ARTIFACT_SHA: acbcb370d8e5dfba0636fee9b6f9a333eab49c44531487295f83d76529e5243d
+      SETUP_SHA: 8bb7ad4483715305ce25c9ec664b0a1a2fb13c7c073577c850edd6e1a2fffc9c
+      TAG: v5.0.0
+    steps:
+      - name: Admit exact successful source, runs and artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/kombos-release"
+          cd "$RUNNER_TEMP/kombos-release"
+          for run in "$CERT_RUN" "$CONTINUITY_RUN"; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" > "run-$run.json"
+            jq -e --arg sha "$SOURCE_SHA" '.head_sha == $sha and .status == "completed" and .conclusion == "success" and .head_branch == "chatgpt/r41-source-closure-51"' "run-$run.json"
+          done
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CERT_RUN/artifacts" > artifacts.json
+          jq -e --arg id "$ARTIFACT_ID" --arg digest "sha256:$ARTIFACT_SHA" '.artifacts | any((.id|tostring) == $id and .name == "kombos-exact-build-evidence" and .expired == false and .digest == $digest)' artifacts.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > certified.zip
+          echo "$ARTIFACT_SHA  certified.zip" | sha256sum -c -
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib,zipfile,xml.etree.ElementTree as ET
+          def require(condition,reason):
+              if not condition: raise SystemExit(reason)
+          with zipfile.ZipFile("certified.zip") as z:
+              receipt=json.loads(z.read("certification/release-receipt.json").decode("utf-8-sig"))
+              require(receipt["source"]==os.environ["SOURCE_SHA"] and str(receipt["run"])==os.environ["CERT_RUN"] and receipt["version"]=="5.0.0" and receipt["status"]=="AUTOMATED_PASS","Receipt mismatch")
+              require(receipt["installerSha256"].lower()==os.environ["SETUP_SHA"],"Receipt digest mismatch")
+              require(receipt["physicalAcceptance"]=="NOT_TESTED","Unexpected physical acceptance claim")
+              name="KombosSetup-5.0.0.exe"
+              setup=z.read("installer/output/"+name)
+              sidecar=z.read("installer/output/"+name+".sha256")
+              require(hashlib.sha256(setup).hexdigest()==os.environ["SETUP_SHA"],"Setup mismatch")
+              require(sidecar.decode("utf-8-sig").strip().split()==[os.environ["SETUP_SHA"],name],"Sidecar mismatch")
+              counters=ET.fromstring(z.read("certification/consumer.trx")).find(".//{*}Counters")
+              require(counters is not None and counters.get("passed")=="305" and counters.get("failed")=="0" and counters.get("total")=="305","Test counters mismatch")
+              reports=["fresh-late-startup","fresh-repair-playback","from-latest","from-per-user"]
+              total=0
+              for scenario in reports:
+                  report=z.read("certification/"+scenario+"/report.md").decode("utf-8-sig")
+                  require("**Result: all checks passed**" in report and "**FAIL**" not in report,"Installer scenario failure: "+scenario)
+                  total+=report.count("**PASS**")
+              require(total==202,"Installer count mismatch")
+              require("found no threats" in z.read("certification/defender.txt").decode("utf-8-sig").lower(),"Defender evidence missing")
+              out=pathlib.Path("assets");out.mkdir()
+              (out/name).write_bytes(setup)
+              (out/(name+".sha256")).write_bytes(sidecar)
+              (out/"release-receipt.json").write_text(json.dumps(receipt,indent=2)+"\n")
+          PY
+      - name: Stage and verify exact release assets before publication
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/kombos-release"
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/master" --jq .object.sha)
+          test "$current" = "$ORIGINAL_MASTER" || test "$current" = "$SOURCE_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/chatgpt/r41-source-closure-51" --jq .object.sha)" = "$SOURCE_SHA"
+          cat > notes.md <<'EOF'
+          ## Κόμβος / Kombos 5.0.0 — Windows x64
+          
+          Stable Windows release. OPSIS.UI 0.7.0, native R7 introduction, local workflows and research, security and installer/repair improvements.
+          
+          - Automated certification: 305/305 functional tests; 202/202 installer checks; all four lifecycle scenarios passed.
+          - Gitleaks: no leaks detected. Microsoft Defender: no threats detected. Dependency audit passed.
+          - The installer and SHA256 file are the exact certified artifacts; no rebuild for publication.
+          - Legacy per-user installations (e.g. 4.9.1) require separate uninstall under the original user account, retaining application data; then run the new installer.
+          - Physical UAC/SmartScreen, multi-monitor/DPI and interrupted installation recovery are not certified by this VM run. Linux is a separate development branch, not a released package.
+          
+          Certification: https://github.com/gs-applabs/Kombos/actions/runs/52087582073
+          Source: f71072649c0f1f958c7b56b7c76c25a1289102b7
+          Installer SHA256: 8bb7ad4483715305ce25c9ec664b0a1a2fb13c7c073577c850edd6e1a2fffc9c
+          EOF
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft > existing.json 2>/dev/null; then
+            echo "Release already exists; refusing to overwrite"; exit 1
+          fi
+          gh release create "$TAG" assets/* --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --draft --title "Κόμβος 5.0.0" --notes-file notes.md
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,targetCommitish,assets > draft.json
+          jq -e --arg sha "$SOURCE_SHA" '.isDraft and .targetCommitish == $sha and (.assets | length) == 3' draft.json
+          mkdir downloaded
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir downloaded --pattern '*'
+          for f in assets/*; do cmp "$f" "downloaded/$(basename "$f")"; done
+          if test "$current" != "$SOURCE_SHA"; then
+            test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/master" --jq .object.sha)" = "$ORIGINAL_MASTER"
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/master" -f sha="$SOURCE_SHA" -F force=false --jq .object.sha | grep -Fx "$SOURCE_SHA"
+          fi
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,tagName,url,assets | tee published.json
+          jq -e --arg tag "$TAG" '.isDraft == false and .isPrerelease == false and .tagName == $tag and (.assets|length)==3' published.json
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha | grep -Fx "$SOURCE_SHA"
+          echo "Published exact certified release $TAG" >> "$GITHUB_STEP_SUMMARY"
