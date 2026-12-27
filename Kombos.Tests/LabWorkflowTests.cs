@@ -371,6 +371,54 @@ namespace Kombos.Tests
         }
 
         [Fact]
+        public void RelocationUpdatesOnlyUniqueExactRangeAndPreservesEvidence()
+        {
+            var source=Path.Combine(_root,"relocate.txt");
+            var lines=new[]{"unique relocation needle","second line","third line"};
+            File.WriteAllLines(source,lines);
+            var store=new EvidenceNotebook(Path.Combine(_root,"relocate.json"));
+            var citation=Retrieval.Search(_root,new[]{"relocate.txt"},"relocation").Single().Citation;
+            var entry=store.Add(_root,"relocation",citation,"keep this note");
+            Assert.Equal(CitationRelocationState.Unchanged,Retrieval.Locate(_root,citation).State);
+            File.WriteAllLines(source,new[]{"new first line"}.Concat(lines));
+            var original=File.ReadAllBytes(source);
+            var match=Retrieval.Locate(_root,citation);
+            Assert.Equal(CitationRelocationState.Unique,match.State);
+            var target=Assert.IsType<Citation>(match.Target);
+            Assert.Equal(2,target.StartLine);Assert.Equal(4,target.EndLine);
+            Assert.False(store.TryRelocate(entry,target with{EndLine=5}));
+            Assert.True(store.TryRelocate(entry,target));
+            Assert.Equal(entry with{Citation=target},Assert.Single(store.Load()));
+            Assert.Equal(CitationState.Verified,Retrieval.Verify(_root,target));
+            Assert.Equal(original,File.ReadAllBytes(source));
+            Assert.False(store.TryRelocate(entry,target));
+        }
+
+        [Fact]
+        public void RelocationRefusesAmbiguousChangedMissingAndTamperedPassages()
+        {
+            var source=Path.Combine(_root,"ambiguous.txt");
+            var lines=new[]{"needle unique","second line"};
+            File.WriteAllLines(source,lines);
+            var citation=Retrieval.Search(_root,new[]{"ambiguous.txt"},"needle").Single().Citation;
+            File.WriteAllLines(source,new[]{"prefix"}.Concat(lines).Concat(new[]{"separator"}).Concat(lines));
+            Assert.Equal(CitationRelocationState.Ambiguous,Retrieval.Locate(_root,citation).State);
+            File.WriteAllLines(source,new[]{"prefix"}.Concat(lines));
+            Assert.Equal(CitationRelocationState.Changed,Retrieval.Locate(_root,citation with{Quote="forged"}).State);
+            var store=new EvidenceNotebook(Path.Combine(_root,"ambiguity.json"));
+            var entry=store.Add(_root,"needle",citation,"note");
+            var target=Retrieval.Locate(_root,citation).Target!;
+            File.WriteAllText(source,"replaced");
+            Assert.False(store.TryRelocate(entry,target));
+            Assert.Equal(entry,Assert.Single(store.Load()));
+            Assert.Equal(CitationRelocationState.Changed,Retrieval.Locate(_root,citation).State);
+            File.Delete(source);
+            Assert.Equal(CitationRelocationState.Missing,Retrieval.Locate(_root,citation).State);
+            using var cancel=new System.Threading.CancellationTokenSource();cancel.Cancel();
+            Assert.ThrowsAny<OperationCanceledException>(()=>Retrieval.Locate(_root,citation,cancel.Token));
+        }
+
+        [Fact]
         public void NotebookExportsAndPurges()
         {
             var store = new EvidenceNotebook(Path.Combine(_root, "notebook.json"));

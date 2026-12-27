@@ -21,6 +21,8 @@ namespace Kombos.Services.Lab
         int SkippedFiles, bool LimitReached);
 
     public enum CitationState { Verified, Moved, Changed, Missing }
+    public enum CitationRelocationState { Unchanged, Unique, Ambiguous, Changed, Missing }
+    public sealed record CitationRelocation(CitationRelocationState State,Citation? Target=null);
 
     /// <summary>KOM-02: τοπική αναζήτηση αποσπασμάτων (BM25) με παραπομπές που επαληθεύονται. Το ευρετήριο
     /// περιεχομένου ζει μόνο στη μνήμη· στον δίσκο μένει μόνο ό,τι ο χρήστης κρατά στο σημειωματάριο. Καμία
@@ -179,6 +181,40 @@ namespace Kombos.Services.Lab
                 if (At(start)) return CitationState.Moved;
             return CitationState.Changed;
         }
+
+        // Resolve an actual new range, not merely a matching hash somewhere.
+        // Never guess among identical passages or change a stored quote.
+        public static CitationRelocation Locate(string root,Citation citation,CancellationToken ct=default)
+        {
+            ct.ThrowIfCancellationRequested();
+            long size=(long)citation.EndLine-citation.StartLine+1;
+            if(citation.StartLine<1||size<1||size>ChunkLines||
+                string.IsNullOrEmpty(citation.Hash)||citation.Quote==null)
+                return new(CitationRelocationState.Changed);
+            string[]? lines;
+            try{lines=ReadLines(ProjectPaths.Resolve(root,citation.File),ct);}
+            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+            {return new(CitationRelocationState.Missing);}
+            if(lines==null)return new(CitationRelocationState.Missing);
+            bool At(int index)
+            {
+                if(index<0||index>lines.Length-size)return false;
+                string text=string.Join("\n",lines,index,(int)size);
+                return HashText(text)==citation.Hash&&
+                    string.Equals(text.Length>1200?text[..1200]:text,citation.Quote,StringComparison.Ordinal);
+            }
+            if(At(citation.StartLine-1))return new(CitationRelocationState.Unchanged,citation);
+            int found=-1;
+            for(int i=0;i+size<=lines.Length;i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                if(!At(i))continue;
+                if(found>=0)return new(CitationRelocationState.Ambiguous);
+                found=i;
+            }
+            if(found<0)return new(CitationRelocationState.Changed);
+            return new(CitationRelocationState.Unique,citation with{StartLine=found+1,EndLine=found+(int)size});
+        }
     }
 
     public sealed record EvidenceEntry(string Id, string ProjectRoot, string Query, Citation Citation, string Note, DateTime AddedUtc);
@@ -198,6 +234,21 @@ namespace Kombos.Services.Lab
             all.Add(entry);
             JsonFile.Save(_path, all);
             return entry;
+        }
+
+        // Explicit relocation is allowed only for the same saved entry and
+        // a freshly confirmed, unique exact passage. Retain the note, ID,
+        // timestamp, project, query, quote and hash; never edit source files.
+        public bool TryRelocate(EvidenceEntry original,Citation target)
+        {
+            var entries=Load();
+            int index=entries.FindIndex(e=>e.Id==original.Id);
+            if(index<0||entries[index]!=original)return false;
+            var located=Retrieval.Locate(original.ProjectRoot,original.Citation);
+            if(located.State!=CitationRelocationState.Unique||located.Target!=target)return false;
+            entries[index]=original with{Citation=target};
+            JsonFile.Save(_path,entries);
+            return true;
         }
 
         public void Remove(string id) => JsonFile.Save(_path, Load().Where(e => e.Id != id).ToList());

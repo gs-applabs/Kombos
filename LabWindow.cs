@@ -453,6 +453,8 @@ namespace Kombos
             }
 
             Button? removeEvidence = null;
+            Button? relocateEvidence = null;
+            bool locatingEvidence=false;
             void ShowNotebook()
             {
                 string? selected = savedEntries.SelectedIndex >= 0 && savedEntries.SelectedIndex < entries.Count
@@ -477,7 +479,8 @@ namespace Kombos
                         "Carnet illisible. Il n'a pas été modifié.",
                         "Notizbuch konnte nicht gelesen werden. Es wurde nicht geändert.");
                 }
-                if (removeEvidence != null) removeEvidence.IsEnabled = savedEntries.SelectedIndex >= 0;
+                if (removeEvidence != null) removeEvidence.IsEnabled = savedEntries.SelectedIndex >= 0&&!locatingEvidence;
+                if (relocateEvidence != null) relocateEvidence.IsEnabled = savedEntries.SelectedIndex >= 0&&!locatingEvidence;
             }
             removeEvidence = Action(T("Διαγραφή επιλεγμένου τεκμηρίου","Remove selected evidence",
                 "Supprimer la preuve sélectionnée","Ausgewählten Beleg löschen"), () =>
@@ -492,9 +495,54 @@ namespace Kombos
                 notebook.Remove(entry.Id);
                 ShowNotebook();
             });
-            removeEvidence.IsEnabled = false;
-            savedEntries.SelectionChanged += (_,_) => removeEvidence.IsEnabled =
-                savedEntries.SelectedIndex >= 0 && savedEntries.SelectedIndex < entries.Count;
+            relocateEvidence=ActionAsync(T("Εντοπισμός νέας θέσης","Locate moved citation",
+                "Retrouver la citation déplacée","Verschobene Quelle finden"),async ()=>
+            {
+                int index=savedEntries.SelectedIndex;
+                if(locatingEvidence||index<0||index>=entries.Count)return;
+                var entry=entries[index];
+                locatingEvidence=true;
+                savedEntries.IsEnabled=false;removeEvidence.IsEnabled=false;
+                try
+                {
+                    var found=await Task.Run(()=>Retrieval.Locate(entry.ProjectRoot,entry.Citation,_closing.Token),_closing.Token);
+                    if(_closing.IsCancellationRequested)return;
+                    notebookStatus.Text=found.State switch
+                    {
+                        CitationRelocationState.Unchanged=>T("Η αρχική θέση παραμένει έγκυρη.","Original location is still valid.","La position d'origine reste valide.","Ursprüngliche Position weiterhin gültig."),
+                        CitationRelocationState.Ambiguous=>T("Πολλαπλές ίδιες θέσεις. Δεν έγινε αλλαγή.","Multiple identical matches. Nothing changed.","Plusieurs correspondances identiques. Aucun changement.","Mehrere identische Treffer. Keine Änderung."),
+                        CitationRelocationState.Missing=>T("Το αρχείο δεν είναι διαθέσιμο.","Source unavailable.","Source indisponible.","Quelle nicht verfügbar."),
+                        CitationRelocationState.Changed=>T("Δεν βρέθηκε το ίδιο ακριβώς απόσπασμα.","Exact passage not found.","Passage exact introuvable.","Exakte Textstelle nicht gefunden."),
+                        _=>T("Βρέθηκε μοναδική νέα θέση.","One exact new location found.","Une nouvelle position exacte trouvée.","Eine exakte neue Position gefunden.")
+                    };
+                    if(found.State!=CitationRelocationState.Unique||found.Target is not {} target)return;
+                    if(!Confirm(T($"Ενημέρωση μόνο των γραμμών {entry.Citation.StartLine}–{entry.Citation.EndLine} → {target.StartLine}–{target.EndLine};",
+                        $"Update only the lines {entry.Citation.StartLine}–{entry.Citation.EndLine} → {target.StartLine}–{target.EndLine}?",
+                        $"Mettre à jour uniquement les lignes {entry.Citation.StartLine}–{entry.Citation.EndLine} → {target.StartLine}–{target.EndLine} ?",
+                        $"Nur Zeilen {entry.Citation.StartLine}–{entry.Citation.EndLine} → {target.StartLine}–{target.EndLine} aktualisieren?")))return;
+                    if(!notebook.TryRelocate(entry,target))
+                    {
+                        notebookStatus.Text=T("Η πηγή ή το τεκμήριο άλλαξε. Επαναλάβετε τον έλεγχο.",
+                            "Source or evidence changed. Verify again.","Source ou preuve modifiée. Vérifiez à nouveau.","Quelle oder Beleg geändert. Erneut prüfen.");
+                        return;
+                    }
+                    ShowNotebook();
+                    notebookStatus.Text=T("Η παραπομπή ενημερώθηκε. Το απόσπασμα και η σημείωση διατηρήθηκαν.",
+                        "Citation updated. Passage and note retained.","Citation mise à jour. Passage et note conservés.","Quelle aktualisiert. Textstelle und Notiz erhalten.");
+                }
+                finally
+                {
+                    locatingEvidence=false;savedEntries.IsEnabled=true;
+                    removeEvidence.IsEnabled=savedEntries.SelectedIndex>=0&&savedEntries.SelectedIndex<entries.Count;
+                }
+            });
+            AutomationProperties.SetAutomationId(relocateEvidence,"lab.research.relocate");
+            removeEvidence.IsEnabled = relocateEvidence.IsEnabled = false;
+            savedEntries.SelectionChanged += (_,_) =>
+            {
+                bool valid=!locatingEvidence&&savedEntries.SelectedIndex>=0&&savedEntries.SelectedIndex<entries.Count;
+                removeEvidence.IsEnabled=relocateEvidence.IsEnabled=valid;
+            };
             list.SelectionChanged += (_, _) => passage.Text = list.SelectedIndex >= 0 && list.SelectedIndex < hits.Count
                 ? hits[list.SelectedIndex].Citation.Quote : "";
             ShowNotebook();
@@ -586,7 +634,7 @@ namespace Kombos
                         ClearHits();
                     })),
                 Label(T("Αποθηκευμένα τεκμήρια","Saved evidence","Preuves enregistrées","Gespeicherte Belege"),true),
-                savedEntries,removeEvidence,notebookStatus,saved);
+                savedEntries,Row(removeEvidence,relocateEvidence),notebookStatus,saved);
         }
 
         // ---------- πάροχοι ----------
