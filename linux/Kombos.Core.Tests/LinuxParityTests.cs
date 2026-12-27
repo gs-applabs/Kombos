@@ -227,6 +227,13 @@ public sealed class LinuxParityTests
             var resumed=await LinuxWorkflowSession.ExecuteAsync(template,root,args,"",0,false,false,null,_=>throw new Exception("Repeated approved write"),null,default,data);
             Assert.Contains(resumed,r=>r.Status=="checkpoint");
             Assert.Single(Directory.GetFiles(Path.Combine(root,ProjectPaths.OutputFolder)));
+            var first=Path.Combine(data,"workflow-runs",LinuxWorkflowSession.Identity(template,root,args,"")+".json");
+            var second=Path.Combine(data,"workflow-runs",LinuxWorkflowSession.Identity(template,root,args,"other-model")+".json");
+            File.Copy(first,second);
+            var prior=File.ReadAllBytes(second);
+            await Assert.ThrowsAsync<InvalidDataException>(()=>LinuxWorkflowSession.ExecuteAsync(template,root,args,"other-model",0,false,false,null,_=>throw new Exception("Mismatched checkpoint executed"),null,default,data));
+            Assert.Equal(prior,File.ReadAllBytes(second));
+            Assert.Single(Directory.GetFiles(Path.Combine(root,ProjectPaths.OutputFolder)));
         }
         finally{Directory.Delete(root,true);Directory.Delete(data,true);}
     }

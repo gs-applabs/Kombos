@@ -31,7 +31,10 @@ internal sealed class LinuxWorkflowSession
             if(!files.Contains(Path.GetRelativePath(root,file),StringComparer.Ordinal))throw new UnauthorizedAccessException("File outside eligible text scope.");
         }
         var id=Identity(template,root,inputs,model);
-        var run=new WorkflowRun{Inputs=new(inputs)};
+        // Persist the execution identity inside the checkpoint as well as in its filename.
+        // A renamed/copied checkpoint must not replay a different project or model.
+        var scopedInputs=new Dictionary<string,string>(inputs,StringComparer.Ordinal){{"$scope",id}};
+        var run=new WorkflowRun{Inputs=scopedInputs};
         if(dryRun)return await WorkflowEngine.RunAsync(template,run,new WorkflowContext{
             ProjectRoot=root,ProjectFiles=files,MaxProviderCalls=cap,Progress=progress},true,ct);
         var storage=Path.GetFullPath(dataRoot??AppPaths.Root);
@@ -45,9 +48,10 @@ internal sealed class LinuxWorkflowSession
             if(!LinuxFileType.IsRegular(path)||new FileInfo(path).Length>12*1024*1024)throw new InvalidDataException("Invalid checkpoint.");
             run=JsonFile.Load<WorkflowRun>(path)??throw new InvalidDataException("Missing checkpoint.");
             if(run.Inputs is null||run.Done is null||run.TemplateId!=template.Id||run.Version!=template.Version||
-                run.ProviderCalls<0||run.ProviderCalls>10||run.Inputs.Count!=inputs.Count||
-                inputs.Any(x=>run.Inputs.GetValueOrDefault(x.Key)!=x.Value)||
-                run.Done.Any(x=>x.Value is null||x.Value.Output is null||x.Value.Signature is null))
+                run.ProviderCalls<0||run.ProviderCalls>10||run.Inputs.Count!=scopedInputs.Count||
+                scopedInputs.Any(x=>!run.Inputs.TryGetValue(x.Key,out var value)||value!=x.Value)||
+                run.Done.Any(x=>x.Value is null||x.Value.Output is null||x.Value.Signature is null||
+                    !template.Steps.Any(step=>step.Id==x.Key)))
                 throw new InvalidDataException("Checkpoint does not match the requested workflow.");
         }
         // Persist on the existing engine's checkpoint events, including charged provider attempts.

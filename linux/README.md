@@ -41,3 +41,5 @@ Native project reassignment: explicitly move a saved conversation to another loc
 Native project deletion is explicit and limited to empty projects: move saved conversations first, preserve any active draft, then confirm deletion. Project data are saved before changing the visible catalog. No conversation or project files are deleted by this action.
 
 Workflow checkpoint storage failure now stops execution rather than permitting independent steps to continue. Late cancelled replies cannot advance the workflow. The same canonical engine guard is used in the Windows development lane.
+
+Persisted workflow checkpoints now contain their own exact scope hash (definition, project, inputs and model), not just a scope-derived filename. A copied, renamed or legacy unbound checkpoint is refused without modification; explicit Start over is required. The existing window explains storage failure and invalid checkpoint recovery in all four languages. Native acceptance remains pending.

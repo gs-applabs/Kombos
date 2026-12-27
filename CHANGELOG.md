@@ -6,6 +6,10 @@ languages (Greek, English, French, German) - is always available inside the app 
 
 ## v5.0.0 — Unpublished development candidate
 
+- Linux: persist exact workflow scope inside checkpoints and refuse copied or legacy unbound state; explain recovery in four languages.
+
+<!-- R5-CONTINUITY {"id":"R5-KOM-LINUX-EMBEDDED-RESUME-IDENTITY-20261227","baseline":"c688996d277d71c0c8397127a4ed012dd321138e","requirements":["KOM-01","R45-LNX-08","R45-KOM-04"],"existing":["LinuxWorkflowSession.Identity and ExecuteAsync","LinuxWorkflowWindow existing reset/cancel actions","Windows exact scope admission b5b0607"],"delta":"Embed the existing scope hash into each Linux checkpoint; refuse renamed/copied or legacy unbound checkpoints, unknown step IDs and null/mismatched values without replay. Four-language recovery notices and copied-checkpoint regression.","paths":["linux/Kombos.Core/LinuxWorkflowSession.cs","linux/Kombos.Linux/LinuxWorkflowWindow.cs","linux/Kombos.Core.Tests/LinuxParityTests.cs","linux/README.md","CHANGELOG.md"],"preserve":["Existing per-scope filenames and local lock","Dry-run with no writes","Local Ollama only, no automatic remote calls","Explicit start-over and write approval","Published Windows release unchanged"],"design":"Reuse existing Avalonia status and workflow UI; no duplicate engine or dialog.","tests":"Extend native workflow fixture with a copied checkpoint from another model. Source anchors checked; not executed.","limitations":"Legacy checkpoint requires explicit reset; native acceptance and other distro parity remain open. No new queue."} -->
+
 - Linux: synchronize the canonical workflow checkpoint and cancellation safety fixes with Windows.
 
 - Linux: confirmed empty-project deletion without orphaning saved conversations.

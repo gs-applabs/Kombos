@@ -139,6 +139,14 @@ internal sealed class LinuxWorkflowWindow:Window
             _status.Text=results.Any(r=>r.Status is "failed" or "blocked" or "not approved")?T("Μερική εκτέλεση / αποκλεισμένα βήματα","Partial run / blocked steps","Exécution partielle / étapes bloquées","Teillauf / blockierte Schritte"):T("Ολοκληρώθηκε","Completed","Terminé","Abgeschlossen");
         }
         catch(OperationCanceledException){_status.Text=T("Ακυρώθηκε· διατηρούνται τα checkpoints","Cancelled; checkpoints retained","Annulé ; points de reprise conservés","Abgebrochen; Prüfpunkte bleiben erhalten");}
+        catch(WorkflowCheckpointException){_status.Text=T("Αποτυχία αποθήκευσης checkpoint. Η ροή σταμάτησε· ελέγξτε τα υπάρχοντα αποτελέσματα πριν την επανάληψη.",
+            "Checkpoint save failed. Workflow stopped; check existing outputs before running again.",
+            "Échec de sauvegarde du point de reprise. Flux arrêté ; vérifiez les sorties avant de relancer.",
+            "Prüfpunkt konnte nicht gespeichert werden. Ablauf gestoppt; vor erneutem Start Ausgaben prüfen.");}
+        catch(InvalidDataException){_status.Text=T("Μη έγκυρο σημείο συνέχισης ή δεδομένα. Ελέγξτε τις εισόδους· για νέο checkpoint επιλέξτε ρητά Νέα εκτέλεση.",
+            "Invalid checkpoint or data. Check inputs; explicitly choose Start over for a new checkpoint.",
+            "Point de reprise ou données invalides. Vérifiez les entrées ; choisissez Recommencer pour un nouveau point.",
+            "Ungültiger Prüfpunkt oder Daten. Eingaben prüfen; für einen neuen Prüfpunkt Neu beginnen wählen.");}
         finally{_active=null;foreach(var b in _actions)b.IsEnabled=true;_picker.IsEnabled=_fields.IsEnabled=_cap.IsEnabled=true;}
     }
 }
