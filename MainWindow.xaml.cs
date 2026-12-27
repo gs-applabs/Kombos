@@ -3346,12 +3346,17 @@ namespace Kombos
         /// αρχείου (ImportFolderAsContext, ακριβό σε tokens και αργό), χτίζει/ενημερώνει τοπικά ένα ευρετήριο
         /// και στέλνει στον agent ΜΟΝΟ το δέντρο των αρχείων. Ο agent/χρήστης μετά ζητά στοχευμένα
         /// συγκεκριμένα αρχεία με /readfile - όπως ακριβώς θα διάβαζε κώδικα ένας πραγματικός συνεργάτης.</summary>
-        internal async Task<(bool Ok, string? Error)> ImportProjectIndexAsContextAsync(string folderPath)
+        internal async Task<(bool Ok, string? Error)> ImportProjectIndexAsContextAsync(string folderPath,
+            IProgress<int>? progress = null, CancellationToken ct = default)
         {
+            var conversationId = _currentConversationId;
             ProjectIndex index;
-            try { index = await ProjectMemoryStore.BuildOrUpdateIndexAsync(folderPath); }   // σε νήμα παρασκηνίου: το UI δεν παγώνει
+            try { index = await ProjectMemoryStore.BuildOrUpdateIndexAsync(folderPath, progress, ct); }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (Exception ex) { return (false, ex.Message); }
 
+            ct.ThrowIfCancellationRequested();
+            if (conversationId != _currentConversationId) return (false, L.ProjectConversationChanged);
             if (index.Files.Count == 0) return (false, null);
 
             _activeProjectPath = folderPath;
@@ -3369,28 +3374,33 @@ namespace Kombos
         /// <summary>/readfile - φέρνει στοχευμένα ΕΝΑ αρχείο του ενεργού project στη συζήτηση, αντί να έχει
         /// ήδη σταλεί (και να χρεώνεται σε κάθε turn) ολόκληρο το project. Περιορισμένο ΜΟΝΟ μέσα στο
         /// _activeProjectPath - καμία πρόσβαση εκτός του ρητά εισηγμένου project.</summary>
-        private Task<string> ReadProjectFileAsync(string relativePath)
+        private async Task<string> ReadProjectFileAsync(string relativePath)
         {
             relativePath = relativePath.Trim();
-            if (string.IsNullOrEmpty(_activeProjectPath)) return Task.FromResult(L.NoActiveProject);
-            if (string.IsNullOrEmpty(relativePath)) return Task.FromResult(L.ReadFileUsage);
+            var root = _activeProjectPath;
+            var conversationId = _currentConversationId;
+            if (string.IsNullOrEmpty(root)) return L.NoActiveProject;
+            if (string.IsNullOrEmpty(relativePath)) return L.ReadFileUsage;
 
             string fullPath;
-            try { fullPath = Services.Lab.ProjectPaths.Resolve(_activeProjectPath, relativePath); }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or ArgumentException or System.IO.IOException) { return Task.FromResult(L.ReadFileOutsideProject); }
+            try { fullPath = Services.Lab.ProjectPaths.Resolve(root, relativePath); }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or ArgumentException or System.IO.IOException) { return L.ReadFileOutsideProject; }
 
             string content;
-            try { content = System.IO.File.ReadAllText(fullPath); }
-            catch (Exception ex) { return Task.FromResult(L.SomethingWentWrong(ex.Message)); }
-
-            const int maxChars = 20000;
-            if (content.Length > maxChars) content = content[..maxChars] + "\n…";
+            try
+            {
+                var read = await ProjectMemoryStore.ReadBoundedTextAsync(fullPath, ProjectMemoryStore.ReadContextChars);
+                content = read.Text + (read.Truncated ? "\n…" : "");
+            }
+            catch (Exception ex) { return L.SomethingWentWrong(ex.Message); }
+            if (conversationId != _currentConversationId || !string.Equals(root, _activeProjectPath, StringComparison.OrdinalIgnoreCase))
+                return L.ProjectConversationChanged;
 
             var withPrefix = L.ImportedFilePrefix(relativePath) + content;
             var importTurn = new ChatTurn { Role = "user", Content = withPrefix };
             AddChatBubble(true, withPrefix, historyTurn: importTurn);
             _history.Add(importTurn);
-            return Task.FromResult(L.ReadFileAdded(relativePath));
+            return L.ReadFileAdded(relativePath);
         }
 
         /// <summary>/search (v4.5.0) - τοπική αναζήτηση λέξεων-κλειδιών σε ΟΛΟ το περιεχόμενο του ενεργού
@@ -3404,26 +3414,41 @@ namespace Kombos
             if (string.IsNullOrEmpty(_activeProjectPath)) return L.NoActiveProject;
             if (string.IsNullOrEmpty(query)) return L.SearchUsage;
 
-            var index = ProjectMemoryStore.LoadIndex(_activeProjectPath);
+            var root = _activeProjectPath;
+            var conversationId = _currentConversationId;
+            var index = ProjectMemoryStore.LoadIndex(root);
             if (index == null || index.Files.Count == 0) return L.NoActiveProject;
 
             var terms = query.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             var scored = new List<(string RelPath, int Score, string Snippet)>();
 
+            int incomplete = 0;
             foreach (var file in index.Files)
             {
-                var fullPath = System.IO.Path.Combine(_activeProjectPath, file.RelativePath);
+                if (conversationId != _currentConversationId || !string.Equals(root, _activeProjectPath, StringComparison.OrdinalIgnoreCase))
+                    return L.ProjectConversationChanged;
                 string content;
-                try { content = await System.IO.File.ReadAllTextAsync(fullPath); }
-                catch { continue; }
+                try
+                {
+                    var path = Services.Lab.ProjectPaths.Resolve(root, file.RelativePath);
+                    var read = await ProjectMemoryStore.ReadBoundedTextAsync(path, ProjectMemoryStore.SearchFileChars);
+                    content = read.Text;
+                    if (read.Truncated) incomplete++;
+                }
+                catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or ArgumentException)
+                { incomplete++; continue; }
 
                 int score = terms.Sum(term => CountOccurrences(content, term));
                 if (score == 0) continue;
 
-                scored.Add((file.RelativePath, score, ExtractSnippet(content, terms[0])));
+                var matchedTerm = terms.FirstOrDefault(term => content.Contains(term, StringComparison.OrdinalIgnoreCase));
+                scored.Add((file.RelativePath, score, ExtractSnippet(content, matchedTerm ?? terms[0])));
             }
 
-            if (scored.Count == 0) return L.SearchNoResults(query);
+            if (conversationId != _currentConversationId || !string.Equals(root, _activeProjectPath, StringComparison.OrdinalIgnoreCase))
+                return L.ProjectConversationChanged;
+            var coverage = incomplete > 0 ? "\n" + L.ProjectSearchIncomplete(incomplete) : "";
+            if (scored.Count == 0) return L.SearchNoResults(query) + coverage;
 
             var sb = new System.Text.StringBuilder();
             sb.AppendLine(L.SearchResultsHeader(query));
@@ -3431,6 +3456,7 @@ namespace Kombos
                 sb.AppendLine($"- `{r.RelPath}` ({r.Score}) — {r.Snippet}");
             sb.AppendLine();
             sb.Append(L.SearchHint);
+            sb.Append(coverage);
             return sb.ToString();
         }
 

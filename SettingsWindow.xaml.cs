@@ -33,6 +33,7 @@ namespace Kombos
             ApplySkinLayout();
             SkinChrome.ApplySquareIfClassic(_owner._skin, ShellBorder, SettingsHeader);
             SelectTab(initialTab);
+            Closed += (_, _) => _indexCancellation?.Cancel();
         }
 
         // ---------- Header drag / close ----------
@@ -117,6 +118,7 @@ namespace Kombos
             ProjectMemoryLabelText.Text = L.ProjectMemoryLabel;
             ProjectMemoryHintText.Text = L.ProjectMemoryHint;
             ImportProjectIndexButton.Content = L.ImportProjectIndexButton;
+            CancelProjectIndexButton.Content = L.CancelProjectIndex;
             VerifyProjectButton.Content = L.VerifyProjectButton;
             RefreshActiveProjectDisplay();
             ExportChatButton.Content = L.ExportChatButton;
@@ -402,26 +404,57 @@ namespace Kombos
             else Close();
         }
 
-        private bool _indexing;
+        private System.Threading.CancellationTokenSource? _indexCancellation;
+
+        private void CancelProjectIndexButton_Click(object sender, RoutedEventArgs e)
+        {
+            CancelProjectIndexButton.IsEnabled = false;
+            _indexCancellation?.Cancel();
+        }
 
         private async void ImportProjectIndexButton_Click(object sender, RoutedEventArgs e)
         {
-            if (_indexing) return; // διπλό κλικ: ήδη σε εξέλιξη
+            if (_indexCancellation != null) return;
             var dialog = new Microsoft.Win32.OpenFolderDialog();
             if (dialog.ShowDialog(this) != true) return;
-            _indexing = true;
+            using var cancellation = new System.Threading.CancellationTokenSource();
+            _indexCancellation = cancellation;
             ImportProjectIndexButton.IsEnabled = false;
+            CancelProjectIndexButton.IsEnabled = true;
+            ProjectIndexProgressPanel.Visibility = Visibility.Visible;
+            ProjectIndexProgressBar.Visibility = Visibility.Visible;
+            ProjectIndexProgressBar.IsIndeterminate = true;
+            CancelProjectIndexButton.Visibility = Visibility.Visible;
+            ProjectIndexProgressText.Text = L.ProjectIndexScanned(0);
+            var progress = new Progress<int>(count =>
+            {
+                if (ReferenceEquals(_indexCancellation, cancellation) && !cancellation.IsCancellationRequested)
+                    ProjectIndexProgressText.Text = L.ProjectIndexScanned(count);
+            });
             try
             {
-                var (ok, error) = await _owner.ImportProjectIndexAsContextAsync(dialog.FolderName);
+                var (ok, error) = await _owner.ImportProjectIndexAsContextAsync(dialog.FolderName, progress, cancellation.Token);
+                cancellation.Token.ThrowIfCancellationRequested();
                 if (!ok)
                 {
+                    ProjectIndexProgressPanel.Visibility = Visibility.Collapsed;
                     if (error != null) MessageBox.Show(this, error, L.LinkOpenError);
                     else MessageBox.Show(this, L.ImportFolderEmpty);
                 }
                 else { RefreshActiveProjectDisplay(); Close(); }
             }
-            finally { _indexing = false; ImportProjectIndexButton.IsEnabled = true; }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            {
+                ProjectIndexProgressText.Text = L.ProjectIndexCancelled;
+            }
+            finally
+            {
+                _indexCancellation = null;
+                ProjectIndexProgressBar.IsIndeterminate = false;
+                ProjectIndexProgressBar.Visibility = Visibility.Collapsed;
+                CancelProjectIndexButton.Visibility = Visibility.Collapsed;
+                ImportProjectIndexButton.IsEnabled = true;
+            }
         }
 
         private void RefreshActiveProjectDisplay()

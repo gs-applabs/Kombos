@@ -135,6 +135,15 @@
                         <Button x:Name="ImportProjectIndexButton" Padding="10" HorizontalContentAlignment="Left"
                                 Background="Transparent" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
                                 Foreground="{DynamicResource InkBrush}" Cursor="Hand" Click="ImportProjectIndexButton_Click"/>
+                        <StackPanel x:Name="ProjectIndexProgressPanel" Visibility="Collapsed" Margin="0,8,0,0">
+                            <TextBlock x:Name="ProjectIndexProgressText" TextWrapping="Wrap" FontSize="11"
+                                       Foreground="{DynamicResource InkBrush}" AutomationProperties.LiveSetting="Polite"/>
+                            <ProgressBar x:Name="ProjectIndexProgressBar" Height="5" Margin="0,6,0,6"
+                                         IsIndeterminate="False" Foreground="{DynamicResource InkBrush}"/>
+                            <Button x:Name="CancelProjectIndexButton" Padding="10,5" HorizontalAlignment="Left"
+                                    Background="Transparent" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                                    Foreground="{DynamicResource InkBrush}" Click="CancelProjectIndexButton_Click"/>
+                        </StackPanel>
                         <TextBlock x:Name="ActiveProjectStatusText" TextWrapping="Wrap" FontSize="10" Margin="0,6,0,0"
                                    Foreground="{DynamicResource InkSoftBrush}"/>
                         <Button x:Name="VerifyProjectButton" Margin="0,8,0,0" Padding="10" HorizontalContentAlignment="Left"

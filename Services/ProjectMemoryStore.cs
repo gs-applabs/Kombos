@@ -48,11 +48,51 @@ namespace Kombos.Services
             return Path.Combine(IndexRoot, hash, "index.json");
         }
 
-        private static IEnumerable<string> EnumerateProjectFiles(string rootPath) =>
-            Directory.EnumerateFiles(rootPath, "*", SearchOption.AllDirectories)
-                .Where(f => ImportableExtensions.Contains(Path.GetExtension(f).ToLowerInvariant()))
-                .Where(f => !f.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-                               .Any(seg => ExcludedDirNames.Contains(seg, StringComparer.OrdinalIgnoreCase)));
+        // Skip excluded folders before descending and never enumerate a reparse point.
+        private static IEnumerable<string> EnumerateProjectFiles(string rootPath, System.Threading.CancellationToken ct)
+        {
+            if ((File.GetAttributes(rootPath) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != FileAttributes.Directory)
+                throw new IOException("Project root must be a regular directory.");
+            var pending = new Stack<string>();
+            pending.Push(rootPath);
+            var options = new EnumerationOptions { RecurseSubdirectories = false,
+                IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
+            while (pending.Count > 0)
+            {
+                ct.ThrowIfCancellationRequested();
+                var directory = pending.Pop();
+                if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) continue;
+                foreach (var entry in Directory.EnumerateFileSystemEntries(directory, "*", options))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    FileAttributes attributes;
+                    try { attributes = File.GetAttributes(entry); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+                    if ((attributes & FileAttributes.ReparsePoint) != 0) continue;
+                    if ((attributes & FileAttributes.Directory) != 0)
+                    {
+                        if (!ExcludedDirNames.Contains(Path.GetFileName(entry), StringComparer.OrdinalIgnoreCase))
+                            pending.Push(entry);
+                    }
+                    else if (ImportableExtensions.Contains(Path.GetExtension(entry), StringComparer.OrdinalIgnoreCase))
+                        yield return entry;
+                }
+            }
+        }
+
+        public const int ReadContextChars = 20_000;
+        public const int SearchFileChars = 1_000_000;
+
+        // The extra character indicates truncation without allocating the rest of the file.
+        public static async System.Threading.Tasks.Task<(string Text, bool Truncated)> ReadBoundedTextAsync(
+            string path, int maxChars)
+        {
+            if (maxChars < 1 || maxChars > SearchFileChars) throw new ArgumentOutOfRangeException(nameof(maxChars));
+            using var reader = new StreamReader(path, detectEncodingFromByteOrderMarks: true);
+            var buffer = new char[maxChars + 1];
+            var count = await reader.ReadBlockAsync(buffer.AsMemory()).ConfigureAwait(false);
+            return (new string(buffer, 0, Math.Min(count, maxChars)), count > maxChars);
+        }
 
         /// <summary>Χτίζει ή ενημερώνει το ευρετήριο ενός project - rehash μόνο για αρχεία των οποίων άλλαξε
         /// η ημερομηνία τροποποίησης από την τελευταία φορά.</summary>
@@ -70,12 +110,16 @@ namespace Kombos.Services
 
             var index = new ProjectIndex { RootPath = rootPath, LastIndexedUtc = DateTime.UtcNow };
             int done = 0;
-            foreach (var file in EnumerateProjectFiles(rootPath))
+            progress?.Report(0);
+            foreach (var file in EnumerateProjectFiles(rootPath, ct))
             {
                 ct.ThrowIfCancellationRequested();
                 if (++done % 50 == 0) progress?.Report(done);
                 var relPath = Path.GetRelativePath(rootPath, file);
-                var mtimeTicks = File.GetLastWriteTimeUtc(file).Ticks;
+                string safePath;
+                try { safePath = Lab.ProjectPaths.Resolve(rootPath, relPath); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { continue; }
+                var mtimeTicks = File.GetLastWriteTimeUtc(safePath).Ticks;
 
                 if (existingByPath.TryGetValue(relPath, out var prior) && prior.LastModifiedTicks == mtimeTicks)
                 {
@@ -87,14 +131,28 @@ namespace Kombos.Services
                 try
                 {
                     // streaming hash: το αρχείο δεν φορτώνεται ολόκληρο στη μνήμη· τεράστια αρχεία δεν διαβάζονται καθόλου
-                    using var fs = File.OpenRead(file);
-                    hash = fs.Length > MaxHashFileBytes ? "large" : Convert.ToHexString(SHA256.HashData(fs))[..16];
+                    using var fs = File.OpenRead(safePath);
+                    if (fs.Length > MaxHashFileBytes) hash = "large";
+                    else
+                    {
+                        using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                        var buffer = new byte[64 * 1024];
+                        int read;
+                        while ((read = fs.Read(buffer, 0, buffer.Length)) > 0)
+                        {
+                            ct.ThrowIfCancellationRequested();
+                            hasher.AppendData(buffer, 0, read);
+                        }
+                        hash = Convert.ToHexString(hasher.GetHashAndReset())[..16];
+                    }
                 }
-                catch { continue; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
                 index.Files.Add(new ProjectFileEntry { RelativePath = relPath, Hash = hash, LastModifiedTicks = mtimeTicks });
             }
 
-            SaveIndex(index);
+            ct.ThrowIfCancellationRequested();
+            SaveIndex(index, ct);
+            progress?.Report(done);
             return index;
         }
 
@@ -116,15 +174,22 @@ namespace Kombos.Services
             catch { return null; }
         }
 
-        private static void SaveIndex(ProjectIndex index)
+        private static void SaveIndex(ProjectIndex index, System.Threading.CancellationToken ct)
         {
+            var path = IndexFilePath(index.RootPath);
+            var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             try
             {
-                var path = IndexFilePath(index.RootPath);
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                File.WriteAllText(path, JsonSerializer.Serialize(index));
+                File.WriteAllText(temp, JsonSerializer.Serialize(index));
+                ct.ThrowIfCancellationRequested();
+                File.Move(temp, path, overwrite: true);
             }
-            catch { /* ένα αποτυχημένο save ευρετηρίου δεν πρέπει να ρίξει την εφαρμογή */ }
+            finally
+            {
+                if (File.Exists(temp))
+                    try { File.Delete(temp); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            }
         }
 
         /// <summary>Το δέντρο αρχείων σε συμπαγή μορφή κειμένου - αυτό (όχι το περιεχόμενο) στέλνεται στον

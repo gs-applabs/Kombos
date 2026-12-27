@@ -266,6 +266,30 @@ namespace Kombos.Tests
         }
 
         [Fact]
+        public void SharedProjectResolver_RejectsAbsolutePathsAndAlternateStreams()
+        {
+            var inside = Path.Combine(_dir, "a.txt");
+            File.WriteAllText(inside, "inside");
+            Assert.Equal(inside, Kombos.Services.Lab.ProjectPaths.Resolve(_dir, "a.txt"));
+            Assert.Throws<UnauthorizedAccessException>(() => Kombos.Services.Lab.ProjectPaths.Resolve(_dir, inside));
+            Assert.Throws<UnauthorizedAccessException>(() => Kombos.Services.Lab.ProjectPaths.Resolve(_dir, "a.txt:secret"));
+            Assert.Throws<UnauthorizedAccessException>(() => Kombos.Services.Lab.ProjectPaths.Resolve(_dir, "../outside.txt"));
+        }
+
+        [Fact]
+        public async Task BoundedRead_ReportsTruncation()
+        {
+            var path = Path.Combine(_dir, "long.txt");
+            File.WriteAllText(path, new string('α', 120) + "tail");
+            var partial = await ProjectMemoryStore.ReadBoundedTextAsync(path, 100);
+            Assert.True(partial.Truncated);
+            Assert.Equal(new string('α', 100), partial.Text);
+            var complete = await ProjectMemoryStore.ReadBoundedTextAsync(path, 200);
+            Assert.False(complete.Truncated);
+            Assert.EndsWith("tail", complete.Text);
+        }
+
+        [Fact]
         public void HashLimit_IsDefined_AndSmallFilesAreHashed()
         {
             Assert.True(ProjectMemoryStore.MaxHashFileBytes >= 1024 * 1024);

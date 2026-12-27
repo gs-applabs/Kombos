@@ -2907,6 +2907,42 @@ namespace Kombos.Localization
             _ => "🧠 Projekt importieren (Index, nicht vollständiger Inhalt)"
         };
 
+        public static string CancelProjectIndex => Current switch
+        {
+            Lang.EL => "Ακύρωση σάρωσης",
+            Lang.EN => "Cancel scan",
+            Lang.FR => "Annuler l’analyse",
+            _ => "Scan abbrechen"
+        };
+        public static string ProjectIndexScanned(int count) => Current switch
+        {
+            Lang.EL => $"Σάρωση project — εξετάστηκαν {count:N0} αρχεία…",
+            Lang.EN => $"Scanning project — {count:N0} files examined…",
+            Lang.FR => $"Analyse du projet — {count:N0} fichiers examinés…",
+            _ => $"Projekt wird durchsucht — {count:N0} Dateien geprüft…"
+        };
+        public static string ProjectIndexCancelled => Current switch
+        {
+            Lang.EL => "Η σάρωση ακυρώθηκε. Δεν προστέθηκε project στη συνομιλία.",
+            Lang.EN => "Scan cancelled. No project was added to the conversation.",
+            Lang.FR => "Analyse annulée. Aucun projet ajouté à la conversation.",
+            _ => "Scan abgebrochen. Kein Projekt zur Unterhaltung hinzugefügt."
+        };
+        public static string ProjectConversationChanged => Current switch
+        {
+            Lang.EL => "Η ενεργή συνομιλία ή το project άλλαξε. Επανέλαβε την ενέργεια.",
+            Lang.EN => "The active conversation or project changed. Repeat the action.",
+            Lang.FR => "La conversation ou le projet actif a changé. Répétez l’action.",
+            _ => "Die aktive Unterhaltung oder das Projekt wurde geändert. Wiederholen Sie die Aktion."
+        };
+        public static string ProjectSearchIncomplete(int count) => Current switch
+        {
+            Lang.EL => $"Μερική κάλυψη: {count:N0} αρχεία δεν διαβάστηκαν πλήρως (μέγεθος, πρόσβαση ή μη ασφαλής διαδρομή).",
+            Lang.EN => $"Partial coverage: {count:N0} files were not read in full (size, access, or unsafe path).",
+            Lang.FR => $"Couverture partielle : {count:N0} fichiers non lus intégralement (taille, accès ou chemin non sûr).",
+            _ => $"Teilweise Abdeckung: {count:N0} Dateien nicht vollständig gelesen (Größe, Zugriff oder unsicherer Pfad)."
+        };
+
         public static string VerifyProjectButton => Current switch
         {
             Lang.EL => "✅ Τοπική επαλήθευση συμβατότητας (/verify)",
