@@ -100,7 +100,7 @@ namespace Kombos.Services.Lab
             long totalTerms = 0;
             bool limited = false;
 
-            foreach (var file in relativeFiles.Distinct(StringComparer.OrdinalIgnoreCase))
+            foreach (var file in relativeFiles.Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal))
             {
                 ct.ThrowIfCancellationRequested();
                 if (examined == MaxFiles) { limited = true; break; }
@@ -155,7 +155,7 @@ namespace Kombos.Services.Lab
             foreach (var hit in hits.OrderByDescending(h => h.Score).ThenBy(h => h.Citation.File, StringComparer.OrdinalIgnoreCase).ThenBy(h => h.Citation.StartLine))
             {
                 ct.ThrowIfCancellationRequested();
-                if (result.Any(r => string.Equals(r.Citation.File, hit.Citation.File, StringComparison.OrdinalIgnoreCase) &&
+                if (result.Any(r => string.Equals(r.Citation.File, hit.Citation.File, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) &&
                     r.Citation.StartLine <= hit.Citation.EndLine && hit.Citation.StartLine <= r.Citation.EndLine)) continue;
                 result.Add(hit);
                 if (result.Count == top) break;

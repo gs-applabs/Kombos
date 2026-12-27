@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Kombos.Linux</AssemblyName>
+    <Version>5.0.0</Version>
+    <InformationalVersion>5.0.0-linux-dev</InformationalVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Kombos.Core/Kombos.Core.csproj" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <EmbeddedResource Include="../../Themes/Light.xaml" LogicalName="Kombos.Palette.Light" />
+    <EmbeddedResource Include="../../Themes/Dark.xaml" LogicalName="Kombos.Palette.Dark" />
+    <AvaloniaResource Include="../../kombos.ico" Link="Assets/kombos.ico" />
+  </ItemGroup>
+</Project>

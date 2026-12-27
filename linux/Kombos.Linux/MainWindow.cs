@@ -1,0 +1,341 @@
+using System.Diagnostics;
+using System.Text.Json;
+using System.Xml.Linq;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Platform;
+using Avalonia.Platform.Storage;
+using Avalonia.Styling;
+using Kombos.Data;
+using Kombos.Localization;
+using Kombos.Models;
+using Kombos.Services;
+using Kombos.Services.Lab;
+
+namespace Kombos.Linux;
+
+// Native Linux host of the existing catalog, language, chat and research engines.
+// No remote provider, plugin execution or Windows credential import is enabled in this first increment.
+internal sealed class MainWindow : Window
+{
+    private readonly List<Conversation> _conversations;
+    private Conversation _current = new();
+    private bool _dark, _busy;
+    private string _category = Catalog.Categories.First().Id;
+    private string _draft = "", _query = "", _chosenModel = "";
+    private List<string> _localModels = new();
+    private long _tokens;
+    private CancellationTokenSource? _request;
+    private readonly Dictionary<string, IBrush> _palette = new();
+    private TextBox _input = null!, _search = null!;
+    private StackPanel _chat = null!, _history = null!;
+    private WrapPanel _tools = null!;
+    private TextBlock _status = null!, _usage = null!;
+    private ComboBox _model = null!;
+    private Button _send = null!, _cancel = null!;
+
+    public MainWindow()
+    {
+        Width = 1280; Height = 880; MinWidth = 900; MinHeight = 660;
+        try
+        {
+            using var icon = AssetLoader.Open(new Uri("avares://Kombos.Linux/Assets/kombos.ico"));
+            Icon = new WindowIcon(icon);
+        }
+        catch (Exception ex) { Console.Error.WriteLine("Native icon load: " + ex.GetType().Name); }
+        _conversations = ConversationStore.Load().Where(c => c != null && c.History != null).ToList();
+        _current = _conversations.FirstOrDefault() ?? new Conversation();
+        Closing += (_, _) => _request?.Cancel();
+        Rebuild();
+    }
+
+    private static string T(string el,string en,string fr,string de) => L.PickToolText(el,en,fr,de);
+    private IBrush B(string name) => _palette[name];
+
+    private void ReadPalette()
+    {
+        using var stream = typeof(MainWindow).Assembly.GetManifestResourceStream(_dark ? "Kombos.Palette.Dark" : "Kombos.Palette.Light")
+            ?? throw new InvalidOperationException("Missing canonical theme.");
+        _palette.Clear();
+        foreach (var node in XDocument.Load(stream).Descendants().Where(n => n.Name.LocalName == "SolidColorBrush"))
+        {
+            var key = node.Attributes().FirstOrDefault(a => a.Name.LocalName == "Key")?.Value;
+            var color = node.Attribute("Color")?.Value;
+            if (key != null && color != null && color.StartsWith('#'))
+                _palette[key] = new SolidColorBrush(Color.Parse(color));
+        }
+    }
+
+    private TextBlock Text(string value, double size = 14, bool soft = false) => new()
+    {
+        Text = value, FontSize = size, Foreground = B(soft ? "InkSoftBrush" : "InkBrush"),
+        TextWrapping = TextWrapping.Wrap
+    };
+    private Button ActionButton(string label, Action action, bool sidebar = false)
+    {
+        var b = new Button { Content = label, Padding = new Thickness(10,6),
+            HorizontalAlignment = sidebar ? HorizontalAlignment.Stretch : HorizontalAlignment.Left,
+            HorizontalContentAlignment = HorizontalAlignment.Left };
+        if (sidebar) { b.Background = Brushes.Transparent; b.Foreground = Brushes.White; }
+        b.Click += (_, _) => action();
+        return b;
+    }
+    private static void Add(Grid g, Control c, int row, int col = 0)
+    {
+        Grid.SetRow(c,row); Grid.SetColumn(c,col); g.Children.Add(c);
+    }
+
+    private void Rebuild()
+    {
+        if (_busy) return;
+        if (_input != null) _draft = _input.Text ?? "";
+        if (_search != null) _query = _search.Text ?? "";
+        if (_model?.SelectedItem is string m) _chosenModel = m;
+        ReadPalette();
+        RequestedThemeVariant = _dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        Title = L.HeaderTitle + " — Linux · 5.0.0";
+        Background = B("PaperBrush");
+        var root = new Grid { ColumnDefinitions = new ColumnDefinitions("190,*") };
+        var side = new StackPanel { Spacing = 6, Margin = new Thickness(12,18) };
+        var brand = Text(L.HeaderTitle,24); brand.Foreground = Brushes.White; brand.FontWeight = FontWeight.Bold;
+        side.Children.Add(brand);
+        side.Children.Add(new TextBlock { Text="GS App Labs · 5.0.0", Foreground=Brushes.White, FontSize=11 });
+        side.Children.Add(ActionButton(L.NewChatButton, () => { if (_busy) return; _current = new(); _draft=""; _input.Text=""; RenderChat(); },true));
+        side.Children.Add(ActionButton(L.ThemeToggleLabel, () => { _dark = !_dark; Rebuild(); },true));
+        side.Children.Add(ActionButton(L.LangToggleTooltip + " · " + L.Current, () => { if (_busy) return; L.Current = L.Next; Rebuild(); },true));
+        side.Children.Add(ActionButton(L.PromptLibraryTitle, () => _ = ShowPromptsAsync(),true));
+        side.Children.Add(ActionButton(L.LabTitle, () => _ = ShowLabAsync(),true));
+        side.Children.Add(new TextBlock { Text=L.HistoryTitle, Foreground=Brushes.White, Margin=new Thickness(0,10,0,2) });
+        _history = new StackPanel { Spacing=3 };
+        side.Children.Add(_history);
+        var sideBorder = new Border { Background=B("SidebarBrush"), Child=new ScrollViewer { Content=side } };
+        Add(root,sideBorder,0);
+        var body = new Grid { RowDefinitions=new RowDefinitions("Auto,260,Auto,*,Auto"), Margin=new Thickness(24,16), RowSpacing=10 };
+        var heading = new StackPanel { Spacing=4 };
+        var title = Text(L.HeaderTitle,28); title.FontWeight=FontWeight.Bold;
+        heading.Children.Add(title);
+        heading.Children.Add(Text(T("Τοπικός agent · εγγενής έκδοση Linux υπό ανάπτυξη","Local agent · native Linux development build","Agent local · version Linux en développement","Lokaler Agent · Linux-Entwicklungsversion"),13,true));
+        var provider = new StackPanel { Orientation=Orientation.Horizontal, Spacing=8 };
+        _model = new ComboBox { MinWidth=220, ItemsSource=_localModels };
+        if (_localModels.Contains(_chosenModel)) _model.SelectedItem=_chosenModel;
+        else if (_localModels.Count>0) _model.SelectedIndex=0;
+        provider.Children.Add(_model);
+        provider.Children.Add(ActionButton(T("Εντοπισμός Ollama","Discover Ollama","Détecter Ollama","Ollama erkennen"), () => _ = DiscoverAsync()));
+        heading.Children.Add(provider);
+        Add(body,heading,0);
+
+        var chatGrid = new Grid { RowDefinitions=new RowDefinitions("*,Auto"), RowSpacing=6 };
+        _chat = new StackPanel { Spacing=8 };
+        Add(chatGrid,new ScrollViewer { Content=_chat, VerticalScrollBarVisibility=ScrollBarVisibility.Auto },0);
+        var compose = new Grid { ColumnDefinitions=new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing=8 };
+        _input = new TextBox { Text=_draft, AcceptsReturn=true, MinHeight=48, MaxHeight=100,
+            Watermark=T("Μήνυμα στον τοπικό agent","Message the local agent","Message à l’agent local","Nachricht an lokalen Agenten"),
+            TextWrapping=TextWrapping.Wrap };
+        _send=ActionButton(L.SendButton,()=>_ = SendAsync());
+        _send.Background=B("ClaudeBrush"); _send.Foreground=Brushes.White;
+        _cancel=ActionButton(T("Διακοπή","Stop","Arrêter","Stopp"),()=>_request?.Cancel()); _cancel.IsEnabled=false;
+        Add(compose,_input,0); Add(compose,_send,0,1); Add(compose,_cancel,0,2);
+        Add(chatGrid,compose,1);
+        Add(body,new Border { Background=B("PanelBrush"),BorderBrush=B("LineBrush"),BorderThickness=new Thickness(1),
+            CornerRadius=new CornerRadius(8),Padding=new Thickness(12),Child=chatGrid },1);
+
+        var categories=new WrapPanel();
+        foreach (var c in Catalog.Categories)
+        {
+            var b=ActionButton(c.Icon+" "+T(c.Label,c.LabelEn,c.LabelFr,c.LabelDe),()=>{ _category=c.Id; RenderTools(); });
+            b.Margin=new Thickness(0,0,4,4); b.Foreground=B(c.BrushKey); categories.Children.Add(b);
+        }
+        var tabRow=new Grid { ColumnDefinitions=new ColumnDefinitions("*,180"), ColumnSpacing=8 };
+        Add(tabRow,categories,0);
+        _search=new TextBox { Text=_query, Watermark=L.ToolSearchPlaceholder };
+        _search.TextChanged+=(_,_)=>RenderTools();
+        Add(tabRow,_search,0,1);
+        Add(body,tabRow,2);
+        _tools=new WrapPanel { Orientation=Orientation.Horizontal };
+        Add(body,new ScrollViewer { Content=_tools, VerticalScrollBarVisibility=ScrollBarVisibility.Auto },3);
+        var footer=new Grid { ColumnDefinitions=new ColumnDefinitions("*,Auto"), ColumnSpacing=8 };
+        _status=Text(T("Έτοιμο · τοπική λειτουργία","Ready · local only","Prêt · local uniquement","Bereit · nur lokal"),12,true);
+        _usage=Text("0 tokens",12,true);
+        Add(footer,_status,0); Add(footer,_usage,0,1); Add(body,footer,4);
+        Add(root,body,0,1);
+        Content=root;
+        RenderChat(); RenderHistory(); RenderTools(); UpdateUsage();
+    }
+
+    private void RenderHistory()
+    {
+        _history.Children.Clear();
+        foreach (var c in _conversations.OrderByDescending(c=>c.UpdatedAtUtc).Take(50))
+            _history.Children.Add(ActionButton(c.Title,()=>{ if(_busy)return; _current=c; _input.Text=""; RenderChat(); },true));
+    }
+
+    private void RenderChat()
+    {
+        _chat.Children.Clear();
+        foreach (var turn in _current.History.Where(t=>t!=null))
+        {
+            var item=new StackPanel { Spacing=4 };
+            var who=Text(turn.Role=="user" ? T("Εσύ","You","Vous","Du") : "Ollama",12,true);
+            who.FontWeight=FontWeight.SemiBold;
+            item.Children.Add(who); item.Children.Add(Text(turn.Content));
+            _chat.Children.Add(new Border { Background=B("PaperBrush"), CornerRadius=new CornerRadius(6),
+                Padding=new Thickness(10), Child=item });
+        }
+    }
+
+    private void RenderTools()
+    {
+        if (_tools == null || _search == null) return;
+        _tools.Children.Clear();
+        var q=(_search.Text??"").Trim();
+        foreach (var item in Catalog.Tools.Where(t=>t.CategoryId==_category))
+        {
+            var description=T(item.Description,item.DescriptionEn,item.DescriptionFr,item.DescriptionDe);
+            if(q.Length>0 && !item.Name.Contains(q,StringComparison.OrdinalIgnoreCase) && !description.Contains(q,StringComparison.OrdinalIgnoreCase))continue;
+            var content=new StackPanel { Spacing=6 };
+            var title=Text(item.Name,16);title.FontWeight=FontWeight.Bold;content.Children.Add(title);
+            content.Children.Add(Text(description,13));
+            content.Children.Add(Text(T(item.Free,item.FreeEn,item.FreeFr,item.FreeDe),12,true));
+            var open=ActionButton(T("Ιστότοπος","Website","Site web","Webseite"),()=>{
+                if(!UrlSafety.IsSafeWebUrl(item.Url))return;
+                try { Process.Start(new ProcessStartInfo(item.Url){UseShellExecute=true}); }
+                catch { _status.Text=T("Αδυναμία ανοίγματος","Cannot open link","Lien indisponible","Link konnte nicht geöffnet werden"); }
+            });
+            content.Children.Add(open);
+            _tools.Children.Add(new Border { Width=230,Margin=new Thickness(0,0,10,10),
+                BorderBrush=B("LineBrush"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(8),
+                Padding=new Thickness(12),Background=B("PanelBrush"),Child=content });
+        }
+    }
+
+    private void Busy(bool busy)
+    {
+        _busy=busy; _send.IsEnabled=!busy; _cancel.IsEnabled=busy; _model.IsEnabled=!busy;
+    }
+    private void UpdateUsage() => _usage.Text=_tokens.ToString("N0")+" tokens";
+    private async Task DiscoverAsync()
+    {
+        if(_busy)return;
+        Busy(true);
+        using var cts=new CancellationTokenSource(TimeSpan.FromSeconds(8)); _request=cts;
+        try
+        {
+            _localModels=await LocalCapabilities.ModelsAsync(cts.Token);
+            _model.ItemsSource=_localModels;
+            if(_localModels.Count>0)_model.SelectedIndex=0;
+            _status.Text=_localModels.Count>0 ? _localModels.Count+" local model(s)" : T("Δεν βρέθηκε τοπικό μοντέλο","No local model found","Aucun modèle local","Kein lokales Modell");
+        }
+        catch(OperationCanceledException){_status.Text="Cancelled";}
+        catch(Exception){_status.Text="Local discovery failed";}
+        finally{_request=null;Busy(false);}
+    }
+    private async Task SendAsync()
+    {
+        if(_busy)return;
+        var prompt=(_input.Text??"").Trim();
+        var model=_model.SelectedItem as string;
+        if(!LocalGatewayClient.ValidModel(model)||prompt.Length is 0 or >16000)
+        {
+            _status.Text=T("Επίλεξε τοπικό μοντέλο και έγκυρο μήνυμα","Select a local model and valid message","Choisir un modèle local et un message valide","Lokales Modell und gültige Nachricht auswählen");
+            return;
+        }
+        Busy(true);
+        using var cts=new CancellationTokenSource(TimeSpan.FromSeconds(120)); _request=cts;
+        try
+        {
+            var turn=new ChatTurn {Role="user",Content=prompt};
+            var history=_current.History.Where(t=>t!=null&&(t.Role=="user"||t.Role=="assistant")).TakeLast(40).Append(turn).ToList();
+            // The existing client accepts only the fixed loopback endpoint, no redirects/proxy.
+            var result=await LocalGatewayClient.SendAsync(model!,"You are the local Kombos assistant.",history,cts.Token);
+            _current.History.Add(turn);
+            _current.History.Add(new ChatTurn {Role="assistant",Content=result.ReplyText});
+            _current.Title=string.IsNullOrWhiteSpace(_current.Title)?prompt[..Math.Min(45,prompt.Length)]:_current.Title;
+            _current.UpdatedAtUtc=DateTime.UtcNow.ToString("O");
+            if(!_conversations.Contains(_current))_conversations.Add(_current);
+            _tokens+=result.InputTokens+result.OutputTokens;
+            _input.Text=""; RenderChat(); RenderHistory(); UpdateUsage();
+            ConversationStore.WriteAtomic(Path.Combine(AppPaths.Root,"conversations.json"),ConversationStore.Serialize(_conversations));
+            _status.Text="Local response received";
+        }
+        catch(OperationCanceledException){_status.Text="Cancelled";}
+        catch(Exception){_status.Text="Local request or local save failed";}
+        finally{_request=null;Busy(false);}
+    }
+
+    private async Task ShowPromptsAsync()
+    {
+        if(_busy)return;
+        var w=new Window { Title=L.PromptLibraryTitle,Width=600,Height=520,WindowStartupLocation=WindowStartupLocation.CenterOwner };
+        var panel=new StackPanel { Spacing=6,Margin=new Thickness(12) };
+        foreach(var prompt in PromptLibrary.Items)
+            panel.Children.Add(ActionButton(T(prompt.Title,prompt.TitleEn,prompt.TitleFr,prompt.TitleDe),()=>{
+                _input.Text=T(prompt.Prompt,prompt.PromptEn,prompt.PromptFr,prompt.PromptDe);w.Close();
+            }));
+        w.Content=new ScrollViewer{Content=panel};
+        await w.ShowDialog(this);
+    }
+
+    private async Task ShowLabAsync()
+    {
+        if(_busy)return;
+        var w=new Window {Title=L.LabTitle,Width=760,Height=660,WindowStartupLocation=WindowStartupLocation.CenterOwner};
+        var panel=new StackPanel {Spacing=8,Margin=new Thickness(16)};
+        string? root=null;
+        var path=Text(T("Επίλεξε φάκελο project","Select a project folder","Choisir un dossier","Projektordner auswählen"),13,true);
+        var choose=new Button {Content=T("Φάκελος","Folder","Dossier","Ordner")};
+        var templates=WorkflowTemplates.All;
+        var combo=new ComboBox {ItemsSource=templates.Select(t=>t.Title).ToList(),SelectedIndex=0,HorizontalAlignment=HorizontalAlignment.Stretch};
+        var inputs=new StackPanel {Spacing=6};
+        var values=new Dictionary<string,TextBox>();
+        var report=new TextBlock {TextWrapping=TextWrapping.Wrap};
+        void BuildInputs()
+        {
+            inputs.Children.Clear();values.Clear();
+            if(combo.SelectedIndex<0)return;
+            foreach(var input in templates[combo.SelectedIndex].Inputs)
+            {
+                inputs.Children.Add(Text(input.Label,13));
+                var field=new TextBox {Text=input.Example};values[input.Key]=field;inputs.Children.Add(field);
+            }
+        }
+        combo.SelectionChanged+=(_,_)=>BuildInputs();
+        BuildInputs();
+        choose.Click+=async (_,_)=>{
+            try
+            {
+                var folders=await w.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions{AllowMultiple=false});
+                root=folders.FirstOrDefault()?.TryGetLocalPath();
+                path.Text=root??"No folder selected";
+            }
+            catch(Exception){path.Text="Folder selection unavailable";}
+        };
+        var run=new Button {Content=T("Δοκιμή χωρίς εγγραφή ή κλήση","Dry run · no writes or calls","Simulation sans écriture ni appel","Probelauf ohne Schreiben oder Aufrufe")};
+        run.Click+=async (_,_)=>{
+            if(root==null||combo.SelectedIndex<0)return;
+            var selected=templates[combo.SelectedIndex];
+            var arguments=values.ToDictionary(x=>x.Key,x=>x.Value.Text??"");
+            var selectedRoot=root;
+            run.IsEnabled=false;choose.IsEnabled=false;
+            try
+            {
+                var result=await Task.Run(async ()=>{
+                    // Enumerate only the explicitly selected project; do not follow directory links.
+                    var files=Directory.EnumerateFiles(selectedRoot,"*",new EnumerationOptions{RecurseSubdirectories=true,
+                        AttributesToSkip=FileAttributes.ReparsePoint,IgnoreInaccessible=true,MaxRecursionDepth=8})
+                        .Take(2001).Select(p=>Path.GetRelativePath(selectedRoot,p)).ToList();
+                    if(files.Count>2000)throw new InvalidOperationException("Project file limit exceeded.");
+                    var context=new WorkflowContext{ProjectRoot=selectedRoot,ProjectFiles=files};
+                    return await WorkflowEngine.RunAsync(selected,new WorkflowRun{Inputs=arguments},context,dryRun:true);
+                });
+                report.Text=string.Join("\n\n",result.Select(r=>r.Id+" · "+r.Status+"\n"+r.Output));
+            }
+            catch(Exception){report.Text="Dry run failed; no write or provider call was permitted.";}
+            finally{run.IsEnabled=true;choose.IsEnabled=true;}
+        };
+        panel.Children.Add(path);panel.Children.Add(choose);panel.Children.Add(combo);panel.Children.Add(inputs);
+        panel.Children.Add(run);panel.Children.Add(report);w.Content=new ScrollViewer{Content=panel};await w.ShowDialog(this);
+    }
+}

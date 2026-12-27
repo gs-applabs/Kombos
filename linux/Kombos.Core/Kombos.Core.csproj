@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Kombos.Core</AssemblyName>
+  </PropertyGroup>
+  <!-- Compile the existing source, not a Linux fork of the business logic. -->
+  <ItemGroup>
+    <Compile Include="../../Models/Models.cs" Link="Models/Models.cs" />
+    <Compile Include="../../Data/Catalog.cs" Link="Data/Catalog.cs" />
+    <Compile Include="../../Data/PromptLibrary.cs" Link="Data/PromptLibrary.cs" />
+    <Compile Include="../../Localization/L.cs" Link="Localization/L.cs" />
+    <Compile Include="../../Services/AppPaths.cs;../../Services/ClaudeClient.cs;../../Services/LocalGatewayClient.cs;../../Services/ConversationStore.cs;../../Services/ProjectsListStore.cs;../../Services/PresetsStore.cs;../../Services/UsageLogStore.cs;../../Services/UrlSafety.cs" Link="Services/%(Filename)%(Extension)" />
+    <Compile Include="../../Services/Lab/*.cs" Link="Services/Lab/%(Filename)%(Extension)" />
+    <InternalsVisibleTo Include="Kombos.Linux" />
+    <InternalsVisibleTo Include="Kombos.Core.Tests" />
+  </ItemGroup>
+</Project>

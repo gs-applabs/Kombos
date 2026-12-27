@@ -37,6 +37,8 @@
     <Compile Remove="plugins-src\**\*.cs" />
     <None Remove="plugins-src\**" />
     <Compile Remove="Kombos.Tests\**\*.cs" />
+    <Compile Remove="linux\**\*.cs" />
+    <None Remove="linux\**" />
     <None Remove="Kombos.Tests\**" />
   </ItemGroup>
 

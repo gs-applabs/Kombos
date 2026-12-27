@@ -1,0 +1,55 @@
+name: Kombos Linux portable core and native X11 smoke
+on:
+  push:
+    branches: ['linux/kombos-native']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: kombos-linux-native
+  cancel-in-progress: false
+jobs:
+  native:
+    if: github.ref == 'refs/heads/linux/kombos-native'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - name: Native GUI prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth xdotool imagemagick libx11-6 libice6 libsm6 libfontconfig1 libgl1 libxkbcommon0
+      - name: Existing portable tests
+        run: |
+          mkdir -p linux-evidence
+          dotnet test linux/Kombos.Core.Tests/Kombos.Core.Tests.csproj -c Release --logger 'trx;LogFileName=portable.trx' --results-directory "$PWD/linux-evidence"
+      - name: Build native Linux application
+        run: dotnet build linux/Kombos.Linux/Kombos.Linux.csproj -c Release
+      - name: Open real application and capture actual screen
+        shell: bash
+        run: |
+          set -euo pipefail
+          export KOMBOS_DATA_DIR="$RUNNER_TEMP/kombos-linux-smoke"
+          xvfb-run -a -s '-screen 0 1440x1000x24' bash -euo pipefail -c '
+            dotnet linux/Kombos.Linux/bin/Release/net11.0/Kombos.Linux.dll >linux-evidence/native.log 2>&1 &
+            pid=$!
+            trap "kill $pid 2>/dev/null || true" EXIT
+            window=$(timeout 30 xdotool search --sync --onlyvisible --name "Linux")
+            kill -0 "$pid"
+            sleep 2
+            import -window root linux-evidence/native-x11.png
+            test -s linux-evidence/native-x11.png
+            kill -0 "$pid"
+            test "$(stat -c %a "$KOMBOS_DATA_DIR")" = 700
+          '
+          git rev-parse HEAD > linux-evidence/source.txt
+          sha256sum linux-evidence/native-x11.png > linux-evidence/capture.sha256
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kombos-linux-native-evidence
+          path: linux-evidence/
+          if-no-files-found: warn
