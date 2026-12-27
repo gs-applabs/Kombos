@@ -304,13 +304,22 @@ namespace Kombos
                     return;
                 }
                 DrawGraph(template);
-                var reported = new HashSet<string>();
+                var reported = new Dictionary<string,StepReport>();
+                var ordered = WorkflowEngine.Order(template);
                 void ShowReport(StepReport report)
                 {
-                    if (stepStates.TryGetValue(report.Id, out var state)) state.Text = StepStatus(report.Status);
-                    reported.Add(report.Id);
+                    if (!stepStates.TryGetValue(report.Id, out var state)) return;
+                    state.Text = StepStatus(report.Status);
+                    reported[report.Id] = report;
                     progressBar.Value = reported.Count;
                     progressText.Text = $"{reported.Count} / {stepStates.Count}";
+                    // Display actual intermediate results as they arrive, and keep
+                    // them when a later step is cancelled or checkpoint storage fails.
+                    output.Text = string.Join("\n\n", ordered.Where(step=>reported.ContainsKey(step.Id)).Select(step=>
+                    {
+                        var r=reported[step.Id];
+                        return $"[{StepStatus(r.Status)}] {r.Id} ({r.Kind})\n{(r.Output.Length > 1500 ? r.Output[..1500] + "…" : r.Output)}";
+                    }));
                 }
                 var context = new WorkflowContext
                 {
@@ -331,8 +340,7 @@ namespace Kombos
                 if (!_closing.IsCancellationRequested)
                 {
                     foreach (var report in reports) ShowReport(report);
-                    output.Text = string.Join("\n\n", reports.Select(r =>
-                        $"[{r.Status}] {r.Id} ({r.Kind})\n{(r.Output.Length > 1500 ? r.Output[..1500] + "…" : r.Output)}"));
+                    if(reports.Count==0)output.Clear();
                 }
                 }
                 catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
