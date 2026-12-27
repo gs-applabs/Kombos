@@ -242,6 +242,47 @@ namespace Kombos.Tests
         }
 
         [Fact]
+        public void SearchCoverageReportsSkippedFilesAndDeduplicatesPaths()
+        {
+            var coverage = Retrieval.SearchWithCoverage(_root,
+                new[] { "notes.md", "notes.md", "missing.txt", "../outside.txt" }, "license");
+            Assert.Equal(3, coverage.ExaminedFiles);
+            Assert.Equal(1, coverage.IndexedFiles);
+            Assert.Equal(2, coverage.SkippedFiles);
+            Assert.False(coverage.LimitReached);
+            Assert.Single(coverage.Hits);
+        }
+
+        [Fact]
+        public void SearchCoverageStopsBeforeAnOversizedCorpusAndKeepsRealCitations()
+        {
+            var files = new List<string>();
+            // No single file exceeds the per-file limit, but the corpus exceeds its budget.
+            for (int i = 0; i < 13; i++)
+            {
+                var name = $"large-{i}.txt";
+                File.WriteAllText(Path.Combine(_root, name), "license\n" + new string('x', 1_000_000));
+                files.Add(name);
+            }
+            var coverage = Retrieval.SearchWithCoverage(_root, files, "license");
+            Assert.True(coverage.LimitReached);
+            Assert.InRange(coverage.IndexedFiles, 1, files.Count - 1);
+            Assert.NotEmpty(coverage.Hits);
+            Assert.All(coverage.Hits, h => Assert.Equal(CitationState.Verified, Retrieval.Verify(_root, h.Citation)));
+        }
+
+        [Fact]
+        public void SearchCancellationAndInvalidCitationBoundsAreHandled()
+        {
+            using var cancel = new System.Threading.CancellationTokenSource();
+            cancel.Cancel();
+            Assert.ThrowsAny<OperationCanceledException>(() => Retrieval.SearchWithCoverage(_root, _files, "license", ct: cancel.Token));
+            var hit = Retrieval.Search(_root, new[] { "notes.md" }, "license").Single();
+            Assert.Equal(CitationState.Changed, Retrieval.Verify(_root, hit.Citation with { EndLine = int.MaxValue }));
+            Assert.Equal(CitationState.Changed, Retrieval.Verify(_root, hit.Citation with { StartLine = int.MinValue }));
+        }
+
+        [Fact]
         public void NotebookExportsAndPurges()
         {
             var store = new EvidenceNotebook(Path.Combine(_root, "notebook.json"));

@@ -386,26 +386,90 @@ namespace Kombos
             var hits = new List<SearchHit>();
             var lastQuery = "";
             var lastRoot = "";
+            CancellationTokenSource? activeSearch = null;
+            var searchStatus = Label("");
+            AutomationProperties.SetLiveSetting(searchStatus, AutomationLiveSetting.Polite);
+            var searchProgress = new ProgressBar { Height = 5, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 4, 0, 4) };
+            searchProgress.SetResourceReference(Control.ForegroundProperty, "InkBrush");
+            var cancelSearch = Action(T("Ακύρωση αναζήτησης", "Cancel search", "Annuler la recherche", "Suche abbrechen"), () => activeSearch?.Cancel());
+            cancelSearch.IsEnabled = false;
+
+            void ClearHits()
+            {
+                list.ItemsSource = null;
+                hits.Clear();
+                passage.Clear();
+                lastRoot = "";
+                lastQuery = "";
+            }
 
             void ShowNotebook() => saved.Text = notebook.ExportMarkdown();
-            list.SelectionChanged += (_, _) => passage.Text = list.SelectedIndex >= 0 ? hits[list.SelectedIndex].Citation.Quote : "";
+            list.SelectionChanged += (_, _) => passage.Text = list.SelectedIndex >= 0 && list.SelectedIndex < hits.Count
+                ? hits[list.SelectedIndex].Citation.Quote : "";
             ShowNotebook();
 
             return Stack(Label(ProjectText()), Label(T("Τοπική αναζήτηση, χωρίς καμία αποστολή σε πάροχο.", "Local search; nothing is sent to any provider.", "Recherche locale ; rien n'est envoyé à un fournisseur.", "Lokale Suche; nichts wird an Anbieter gesendet.")), query,
                 Row(ActionAsync(T("Αναζήτηση", "Search", "Chercher", "Suchen"), async () =>
                 {
+                    if (activeSearch != null) return;
                     var (root, files) = Project();
-                    var text = query.Text;
-                    hits = await Task.Run(() => Retrieval.Search(root, files, text, 10, _closing.Token), _closing.Token);
-                    lastQuery = text;
-                    lastRoot = root;
-                    passage.Clear();
-                    list.ItemsSource = hits.Select(h => h.Citation.Label).ToList();
-                })),
+                    var text = query.Text.Trim();
+                    if (text.Length == 0) return;
+                    ClearHits();
+                    using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
+                    activeSearch = cancellation;
+                    query.IsEnabled = false;
+                    cancelSearch.IsEnabled = true;
+                    searchProgress.Visibility = Visibility.Visible;
+                    searchProgress.IsIndeterminate = true;
+                    searchStatus.Text = T("Τοπική αναζήτηση…", "Searching locally…", "Recherche locale…", "Lokale Suche…");
+                    try
+                    {
+                        var coverage = await Task.Run(() => Retrieval.SearchWithCoverage(root, files, text, 10, cancellation.Token), cancellation.Token);
+                        cancellation.Token.ThrowIfCancellationRequested();
+                        if (!string.Equals(root, _owner._activeProjectPath, StringComparison.OrdinalIgnoreCase))
+                        {
+                            searchStatus.Text = L.ProjectConversationChanged;
+                            return;
+                        }
+                        hits = coverage.Hits;
+                        lastQuery = text;
+                        lastRoot = root;
+                        list.ItemsSource = hits.Select(h => h.Citation.Label).ToList();
+                        searchStatus.Text = T($"Αρχεία: {coverage.IndexedFiles}/{files.Count} · Παραλείφθηκαν: {coverage.SkippedFiles} · Ευρήματα: {hits.Count}",
+                            $"Files: {coverage.IndexedFiles}/{files.Count} · Skipped: {coverage.SkippedFiles} · Results: {hits.Count}",
+                            $"Fichiers : {coverage.IndexedFiles}/{files.Count} · Ignorés : {coverage.SkippedFiles} · Résultats : {hits.Count}",
+                            $"Dateien: {coverage.IndexedFiles}/{files.Count} · Übersprungen: {coverage.SkippedFiles} · Treffer: {hits.Count}");
+                        if (coverage.LimitReached)
+                            searchStatus.Text += "\n" + T("Μερική κάλυψη: όριο πόρων. Τα υπόλοιπα αρχεία δεν αξιολογήθηκαν.",
+                                "Partial coverage: resource limit. Remaining files were not evaluated.",
+                                "Couverture partielle : limite de ressources. Les autres fichiers n’ont pas été évalués.",
+                                "Teilweise Abdeckung: Ressourcenlimit. Übrige Dateien wurden nicht ausgewertet.");
+                    }
+                    catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+                    {
+                        ClearHits();
+                        searchStatus.Text = T("Ακυρώθηκε.", "Cancelled.", "Annulé.", "Abgebrochen.");
+                    }
+                    finally
+                    {
+                        activeSearch = null;
+                        query.IsEnabled = true;
+                        cancelSearch.IsEnabled = false;
+                        searchProgress.IsIndeterminate = false;
+                        searchProgress.Visibility = Visibility.Collapsed;
+                    }
+                }), cancelSearch), searchProgress, searchStatus,
                 list, passage, Label(T("Σημείωση για το τεκμήριο", "Note for the evidence", "Note sur la preuve", "Notiz zum Beleg")), note,
                 Row(Action(T("Κράτησε το τεκμήριο", "Keep evidence", "Garder la preuve", "Beleg behalten"), () =>
                     {
-                        if (list.SelectedIndex < 0) return;
+                        if (activeSearch != null || list.SelectedIndex < 0 || list.SelectedIndex >= hits.Count) return;
+                        if (!string.Equals(lastRoot, _owner._activeProjectPath, StringComparison.OrdinalIgnoreCase))
+                        {
+                            ClearHits();
+                            searchStatus.Text = L.ProjectConversationChanged;
+                            return;
+                        }
                         notebook.Add(lastRoot, lastQuery, hits[list.SelectedIndex].Citation, note.Text);
                         note.Clear();
                         ShowNotebook();
@@ -426,10 +490,9 @@ namespace Kombos
                         var root = _owner._activeProjectPath;
                         if (string.IsNullOrEmpty(root) || !Confirm(T("Διαγραφή του ευρετηρίου; Τα αρχεία σου δεν αγγίζονται.", "Delete the index? Your files are not touched.",
                                 "Supprimer l'index ? Vos fichiers restent intacts.", "Index löschen? Ihre Dateien bleiben unberührt."))) return;
+                        activeSearch?.Cancel();
                         ProjectMemoryStore.DeleteIndex(root);
-                        hits.Clear();
-                        list.ItemsSource = null;
-                        passage.Clear();
+                        ClearHits();
                     })),
                 saved);
         }
