@@ -89,6 +89,80 @@ namespace Kombos.Tests
         }
 
         [Fact]
+        public void StaleCheckCannotEraseAcceptedVersionOrNewerCache()
+        {
+            var path = Path.Combine(_dir, "atomic.json");
+            var first = new UpdateNoticeStore(path);
+            var second = new UpdateNoticeStore(path);
+            var stale = first.Load();
+            second.Save(new UpdateNoticeState
+            {
+                LatestTag = "v9.2.0", ETag = "new", LastCheckUtc = new DateTime(2026, 12, 27, 8, 0, 0, DateTimeKind.Utc)
+            });
+            second.MarkNotified("9.2.0");
+            stale.LatestTag = "v9.1.0";
+            stale.LastCheckUtc = new DateTime(2026, 12, 27, 7, 0, 0, DateTimeKind.Utc);
+            first.Save(stale);
+            var restored = new UpdateNoticeStore(path).Load();
+            Assert.Equal("9.2.0", restored.NotifiedVersion);
+            Assert.Equal("v9.2.0", restored.LatestTag);
+            Assert.Equal("new", restored.ETag);
+            Assert.Empty(Directory.GetFiles(_dir, "*.tmp"));
+        }
+
+        [Fact]
+        public async Task NotificationAcceptedDuringNetworkCheckIsNotAnnouncedAgain()
+        {
+            var store = new UpdateNoticeStore(Path.Combine(_dir, "inflight.json"));
+            var h = new FakeHandler { Respond = _ =>
+            {
+                store.MarkNotified("9.1.2");
+                return Release("v9.1.2");
+            }};
+            using var http = new HttpClient(h);
+            var notifier = new UpdateNotifier(http, store, "o/r", "4.8.2");
+            Assert.Null(await notifier.CheckAsync());
+            Assert.Equal("9.1.2", store.Load().NotifiedVersion);
+        }
+
+        [Fact]
+        public async Task TwoNotifiersForSameFileCannotPresentTwice()
+        {
+            var path = Path.Combine(_dir, "parallel.json");
+            using var http = new HttpClient();
+            var first = new UpdateNotifier(http, new UpdateNoticeStore(path), "o/r", "4.8.2");
+            var second = new UpdateNotifier(http, new UpdateNoticeStore(path), "o/r", "4.8.2");
+            var info = new ReleaseInfo("v9.1.2", "9.1.2", "https://github.com/o/r/releases/tag/v9.1.2");
+            int shown = 0;
+            bool Show() { Interlocked.Increment(ref shown); return true; }
+            var results = await Task.WhenAll(
+                Task.Run(() => first.TryPresent(info, true, "Release", "Body", Show, Show)),
+                Task.Run(() => second.TryPresent(info, false, "Release", "Body", Show, Show)));
+            Assert.Single(results.Where(x => x));
+            Assert.Equal(1, shown);
+            Assert.Equal("9.1.2", new UpdateNoticeStore(path).Load().NotifiedVersion);
+        }
+
+        [Fact]
+        public void FailedCacheWriteRetainsInProcessDeduplication()
+        {
+            // A directory occupying the target file makes the final atomic move fail.
+            var path = Path.Combine(_dir, "blocked.json");
+            Directory.CreateDirectory(path);
+            var store = new UpdateNoticeStore(path);
+            using var http = new HttpClient();
+            var notifier = new UpdateNotifier(http, store, "o/r", "4.8.2");
+            var info = new ReleaseInfo("v9.1.2", "9.1.2", "https://github.com/o/r/releases/tag/v9.1.2");
+            int shown = 0;
+            bool Show() { shown++; return true; }
+            Assert.True(notifier.TryPresent(info, false, "Release", "Body", Show, Show));
+            Assert.False(notifier.TryPresent(info, true, "Release", "Body", Show, Show));
+            Assert.Equal(1, shown);
+            Assert.Equal("9.1.2", store.Load().NotifiedVersion);
+            Assert.Empty(Directory.GetFiles(_dir, "*.tmp"));
+        }
+
+        [Fact]
         public async Task NotifiesOncePerVersion_ThenRemembers()
         {
             var h = new FakeHandler { Respond = _ => Release("v4.9.0") };

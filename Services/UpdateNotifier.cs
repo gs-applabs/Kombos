@@ -24,25 +24,106 @@ namespace Kombos.Services
     /// <summary>Αποθηκεύει ETag + "ποια έκδοση είπαμε ήδη στον χρήστη" σε ένα μικρό JSON (%AppData%\Kombos).</summary>
     public class UpdateNoticeStore
     {
+        // All check/presentation state transactions are serialized in this process.
+        private static readonly object Gate = new();
+        private static readonly System.Collections.Generic.HashSet<string> Presenting =
+            new(StringComparer.OrdinalIgnoreCase);
         private readonly string _path;
+        // A failed disk write must not cause another popup during this process lifetime.
+        private string _acceptedVersion = "";
+
         public UpdateNoticeStore(string? path = null) =>
-            _path = path ?? Path.Combine(AppPaths.Root, "update-notice.json");
+            _path = Path.GetFullPath(path ?? Path.Combine(AppPaths.Root, "update-notice.json"));
+
+        private static string Newest(string? first, string? second)
+        {
+            var a = VersionComparer.IsNewer(first, "0") ? first! : "";
+            var b = VersionComparer.IsNewer(second, "0") ? second! : "";
+            return VersionComparer.IsNewer(b, a.Length == 0 ? "0" : a) ? b : a;
+        }
+
+        private UpdateNoticeState LoadCore()
+        {
+            UpdateNoticeState state = new();
+            try
+            {
+                if (File.Exists(_path))
+                    state = JsonSerializer.Deserialize<UpdateNoticeState>(File.ReadAllText(_path)) ?? new();
+            }
+            catch { /* Optional update cache; keep the in-process accepted watermark. */ }
+            _acceptedVersion = Newest(_acceptedVersion, state.NotifiedVersion);
+            state.NotifiedVersion = _acceptedVersion;
+            return state;
+        }
 
         public UpdateNoticeState Load()
         {
-            try { if (File.Exists(_path)) return JsonSerializer.Deserialize<UpdateNoticeState>(File.ReadAllText(_path)) ?? new(); }
-            catch { }
-            return new();
+            lock (Gate) return LoadCore();
         }
 
-        public void Save(UpdateNoticeState s)
+        private void WriteCore(UpdateNoticeState state)
         {
+            string? temp = null;
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-                File.WriteAllText(_path, JsonSerializer.Serialize(s));
+                temp = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    JsonSerializer.Serialize(stream, state);
+                    stream.Flush(flushToDisk: true);
+                }
+                // Same-directory replacement: readers see the old or the complete new JSON.
+                if (File.Exists(_path)) File.Replace(temp, _path, null);
+                else File.Move(temp, _path);
             }
-            catch { }
+            catch { /* An optional update cache cannot prevent normal application use. */ }
+            finally
+            {
+                if (temp != null) { try { File.Delete(temp); } catch { } }
+            }
+        }
+
+        public void Save(UpdateNoticeState state)
+        {
+            lock (Gate)
+            {
+                var current = LoadCore();
+                _acceptedVersion = Newest(current.NotifiedVersion, state.NotifiedVersion);
+                // A network check that started before another check/presentation must not
+                // roll back a newer completed check or the already accepted notification.
+                var next = state.LastCheckUtc >= current.LastCheckUtc ? state : current;
+                next.NotifiedVersion = _acceptedVersion;
+                WriteCore(next);
+            }
+        }
+
+        public void MarkNotified(string version)
+        {
+            lock (Gate)
+            {
+                var state = LoadCore();
+                if (!VersionComparer.IsNewer(version, state.NotifiedVersion.Length == 0 ? "0" : state.NotifiedVersion)) return;
+                _acceptedVersion = state.NotifiedVersion = version;
+                WriteCore(state);
+            }
+        }
+
+        internal bool TryPresentOnce(string version, Func<bool> present)
+        {
+            lock (Gate)
+            {
+                var state = LoadCore();
+                if (!VersionComparer.IsNewer(version, state.NotifiedVersion.Length == 0 ? "0" : state.NotifiedVersion) ||
+                    !Presenting.Add(_path)) return false;
+                try
+                {
+                    if (!present()) return false;
+                    MarkNotified(version);
+                    return true;
+                }
+                finally { Presenting.Remove(_path); }
+            }
         }
     }
 
@@ -96,6 +177,7 @@ namespace Kombos.Services
 
                 state.LastCheckUtc = DateTime.UtcNow;
                 _store.Save(state);
+                state = _store.Load();
 
                 if (!VersionComparer.IsNewer(state.LatestTag, _current)) return null;
                 var version = state.LatestTag.TrimStart('v', 'V');
@@ -109,33 +191,27 @@ namespace Kombos.Services
         }
 
         /// <summary>Ο χρήστης ενημερώθηκε (ή απέρριψε) για αυτή την έκδοση - δεν ξαναεμφανίζεται.</summary>
-        public void MarkNotified(string version)
-        {
-            var s = _store.Load();
-            if (!VersionComparer.IsNewer(version, string.IsNullOrWhiteSpace(s.NotifiedVersion) ? "0" : s.NotifiedVersion)) return;
-            s.NotifiedVersion = version;
-            _store.Save(s);
-        }
+        public void MarkNotified(string version) => _store.MarkNotified(version);
 
 #if OPSIS_WPF_CANDIDATE
         private readonly Opsis.UI.Wpf.NotificationRouter _notifications = new();
 #endif
         public bool TryPresent(ReleaseInfo info, bool native, string title, string body, Func<bool> custom, Func<bool> windows)
         {
-            var seen = _store.Load().NotifiedVersion;
-            if (!VersionComparer.IsNewer(info.Version, string.IsNullOrWhiteSpace(seen) ? "0" : seen)) return false;
+            if (!VersionComparer.IsNewer(info.Version, _current)) return false;
+            return _store.TryPresentOnce(info.Version, () =>
+            {
 #if OPSIS_WPF_CANDIDATE
-            if (!VersionComparer.TryParse(info.Version, out var parts, out _)) return false;
-            var result = _notifications.Present(new Opsis.UI.Wpf.NotificationMessage(
-                "kombos.release:" + string.Join(".", parts), title, body),
-                native ? Opsis.UI.Wpf.NotificationChannel.WindowsBalloon : Opsis.UI.Wpf.NotificationChannel.Custom,
-                _ => custom(), _ => windows());
-            bool accepted = result is Opsis.UI.Wpf.NotificationResult.Accepted or Opsis.UI.Wpf.NotificationResult.Duplicate;
+                if (!VersionComparer.TryParse(info.Version, out var parts, out _)) return false;
+                var result = _notifications.Present(new Opsis.UI.Wpf.NotificationMessage(
+                    "kombos.release:" + string.Join(".", parts), title, body),
+                    native ? Opsis.UI.Wpf.NotificationChannel.WindowsBalloon : Opsis.UI.Wpf.NotificationChannel.Custom,
+                    _ => custom(), _ => windows());
+                return result is Opsis.UI.Wpf.NotificationResult.Accepted or Opsis.UI.Wpf.NotificationResult.Duplicate;
 #else
-            bool accepted = native ? windows() : custom();
+                return native ? windows() : custom();
 #endif
-            if (accepted) MarkNotified(info.Version);
-            return accepted;
+            });
         }
 
         public static bool IsAllowedReleaseUrl(string url) =>
