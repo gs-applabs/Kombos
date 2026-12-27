@@ -19,6 +19,39 @@ public sealed class LinuxParityTests
         Assert.Equal("http://127.0.0.1:11434/v1",LocalGatewayClient.Endpoint);
     }
 
+    [Theory]
+    [InlineData(Lang.EL,"el")]
+    [InlineData(Lang.EN,"en")]
+    [InlineData(Lang.FR,"fr")]
+    [InlineData(Lang.DE,"de")]
+    public void SpeechUsesFixedSystemExecutableAndStdin(Lang language,string voice)
+    {
+        var start=LinuxSpeechPlayback.StartInfo(language);
+        Assert.Equal("/usr/bin/espeak-ng",start.FileName);
+        Assert.False(start.UseShellExecute);
+        Assert.True(start.RedirectStandardInput);
+        Assert.True(start.RedirectStandardOutput);
+        Assert.True(start.RedirectStandardError);
+        Assert.Equal(new[]{"-b","1","-v",voice,"--stdin"},start.ArgumentList);
+        Assert.Empty(start.StandardInputEncoding!.GetPreamble());
+        Assert.True(LinuxSpeechPlayback.TryPrepare("**hello**; $(fixture)\n--help",out var plain));
+        Assert.Equal("hello; $(fixture)\n--help",plain);
+        Assert.False(LinuxSpeechPlayback.TryPrepare("x\0y",out _));
+        Assert.False(LinuxSpeechPlayback.TryPrepare("###",out _));
+        Assert.False(LinuxSpeechPlayback.TryPrepare(new string('x',16001),out _));
+    }
+
+    [Fact]
+    public async Task SpeechRejectsInvalidAndPrecancelledRequestsWithoutLaunching()
+    {
+        using var cancelled=new CancellationTokenSource();
+        cancelled.Cancel();
+        Assert.Equal(LinuxSpeechPlayback.Outcome.Cancelled,
+            await LinuxSpeechPlayback.SpeakAsync("fixture",Lang.EN,cancelled.Token));
+        Assert.Equal(LinuxSpeechPlayback.Outcome.InvalidText,
+            await LinuxSpeechPlayback.SpeakAsync("###",Lang.EN,default));
+    }
+
     [Fact]
     public void StrictLocalDiscoveryDistinguishesEmptyMalformedAndDuplicateModels()
     {

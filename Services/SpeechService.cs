@@ -1,7 +1,6 @@
 using System;
 using System.Speech.Recognition;
 using System.Speech.Synthesis;
-using System.Text.RegularExpressions;
 
 namespace Kombos.Services
 {
@@ -14,19 +13,13 @@ namespace Kombos.Services
         private static SpeechSynthesizer? _synth;
         private static SpeechRecognitionEngine? _recognizer;
 
-        private static readonly Regex MarkdownNoise = new(@"[*_`#]+|~~", RegexOptions.Compiled);
-
-        /// <summary>Αφαιρεί τα πιο κοινά markdown σύμβολα ώστε η ανάγνωση να μην προφέρει κυριολεκτικά
-        /// αστερίσκους/κάγκελα - όχι πλήρης markdown parser, μόνο καθαρισμός για ομιλία.</summary>
-        private static string StripMarkdownForSpeech(string text) => MarkdownNoise.Replace(text, "");
-
         public static bool TrySpeak(string text)
         {
             try
             {
                 _synth ??= new SpeechSynthesizer();
                 _synth.SpeakAsyncCancelAll();
-                _synth.SpeakAsync(StripMarkdownForSpeech(text));
+                _synth.SpeakAsync(SpeechText.Plain(text));
                 return true;
             }
             catch

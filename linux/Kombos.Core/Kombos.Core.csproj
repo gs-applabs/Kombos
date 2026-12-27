@@ -11,7 +11,7 @@
     <Compile Include="../../Data/Catalog.cs" Link="Data/Catalog.cs" />
     <Compile Include="../../Data/PromptLibrary.cs" Link="Data/PromptLibrary.cs" />
     <Compile Include="../../Localization/L.cs" Link="Localization/L.cs" />
-    <Compile Include="../../Services/AppPaths.cs;../../Services/ClaudeClient.cs;../../Services/LocalGatewayClient.cs;../../Services/ConversationStore.cs;../../Services/ProjectsListStore.cs;../../Services/PresetsStore.cs;../../Services/UsageLogStore.cs;../../Services/UrlSafety.cs;../../Services/GatewayServer.cs;../../Services/GatewayAttemptBudget.cs;../../Services/GatewayClient.cs;../../Services/OpenAiCompatibleClient.cs" Link="Services/%(Filename)%(Extension)" />
+    <Compile Include="../../Services/AppPaths.cs;../../Services/ClaudeClient.cs;../../Services/LocalGatewayClient.cs;../../Services/ConversationStore.cs;../../Services/ProjectsListStore.cs;../../Services/PresetsStore.cs;../../Services/UsageLogStore.cs;../../Services/UrlSafety.cs;../../Services/GatewayServer.cs;../../Services/GatewayAttemptBudget.cs;../../Services/GatewayClient.cs;../../Services/OpenAiCompatibleClient.cs;../../Services/SpeechText.cs" Link="Services/%(Filename)%(Extension)" />
     <Compile Include="../../Services/Lab/*.cs" Link="Services/Lab/%(Filename)%(Extension)" />
     <InternalsVisibleTo Include="Kombos.Linux" />
     <InternalsVisibleTo Include="Kombos.Core.Tests" />

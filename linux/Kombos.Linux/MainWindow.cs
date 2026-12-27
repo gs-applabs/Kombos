@@ -44,6 +44,12 @@ internal sealed class MainWindow : Window
     private TextBlock _status = null!, _usage = null!;
     private ComboBox _model = null!;
     private readonly LinuxGatewaySession _gateway=new();
+    private CancellationTokenSource? _speechRequest;
+    private Lang? _speechLanguage;
+    private TextBlock _speechStatus=null!;
+    private Button _speechStop=null!;
+    private ComboBox _speechVoice=null!;
+    private readonly List<Button> _speechReadButtons=new();
     private Button _send = null!, _cancel = null!;
 
     public MainWindow()
@@ -63,7 +69,7 @@ internal sealed class MainWindow : Window
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         { _projectCatalogUnavailable = true; Console.Error.WriteLine("Project catalog unavailable: " + ex.GetType().Name); }
         _current = _conversations.FirstOrDefault() ?? new Conversation();
-        Closing += (_, _) => { _closing=true; _request?.Cancel(); _gateway.Dispose(); };
+        Closing += (_, _) => { _closing=true; _request?.Cancel(); _speechRequest?.Cancel(); _gateway.Dispose(); };
         Rebuild();
     }
 
@@ -136,6 +142,7 @@ internal sealed class MainWindow : Window
     private void Rebuild()
     {
         if (_busy) return;
+        _speechRequest?.Cancel();
         if (_input != null) _draft = _input.Text ?? "";
         if (_search != null) _query = _search.Text ?? "";
         if (_model?.SelectedItem is string m) _chosenModel = m;
@@ -186,6 +193,17 @@ internal sealed class MainWindow : Window
         provider.Children.Add(_model);
         provider.Children.Add(ActionButton(T("Εντοπισμός Ollama","Discover Ollama","Détecter Ollama","Ollama erkennen"), () => _ = DiscoverAsync()));
         heading.Children.Add(provider);
+        var speech=new WrapPanel{Orientation=Orientation.Horizontal};
+        _speechVoice=new ComboBox{ItemsSource=new[]{"Ελληνικά","English","Français","Deutsch"},MinWidth=115,
+            SelectedIndex=(int)(_speechLanguage??L.Current)};
+        Avalonia.Automation.AutomationProperties.SetName(_speechVoice,T("Γλώσσα ανάγνωσης","Reading language","Langue de lecture","Vorlesesprache"));
+        _speechVoice.SelectionChanged+=(_,_)=>{if(_speechVoice.SelectedIndex is >=0 and <=3)_speechLanguage=(Lang)_speechVoice.SelectedIndex;};
+        _speechStop=ActionButton(T("Διακοπή ανάγνωσης","Stop reading","Arrêter la lecture","Vorlesen stoppen"),()=>_speechRequest?.Cancel());
+        _speechStatus=Text(LinuxSpeechPlayback.Available?
+            T("Τοπική ανάγνωση","Local speech","Lecture locale","Lokales Vorlesen"):
+            T("Δεν βρέθηκε eSpeak NG","eSpeak NG not installed","eSpeak NG non installé","eSpeak NG nicht installiert"),12,true);
+        speech.Children.Add(_speechVoice);speech.Children.Add(_speechStop);speech.Children.Add(_speechStatus);
+        heading.Children.Add(speech);
         _projectHeading=Text("",12,true); heading.Children.Add(_projectHeading);
         Add(body,heading,0);
 
@@ -407,6 +425,9 @@ internal sealed class MainWindow : Window
 
     private void RenderChat()
     {
+        // Navigation or a new chat snapshot must not keep reading hidden text.
+        _speechRequest?.Cancel();
+        _speechReadButtons.Clear();
         _chat.Children.Clear();
         if(_historyReadOnly)
         {
@@ -426,9 +447,51 @@ internal sealed class MainWindow : Window
             var who=Text(turn.Role=="user" ? T("Εσύ","You","Vous","Du") : "Ollama",12,true);
             who.FontWeight=FontWeight.SemiBold;
             item.Children.Add(who); item.Children.Add(Text(turn.Content));
+            if(turn.Role=="assistant"&&!string.IsNullOrWhiteSpace(turn.Content))
+            {
+                var read=ActionButton(T("Ανάγνωση απάντησης","Read reply","Lire la réponse","Antwort vorlesen"),
+                    ()=>_ = ReadReplyAsync(turn.Content));
+                read.Tag=LinuxSpeechPlayback.TryPrepare(turn.Content,out _);
+                if(read.Tag is false)ToolTip.SetTip(read,T("Μη αναγνώσιμο κείμενο ή υπέρβαση 16.000 χαρακτήρων",
+                    "Unreadable text or over 16,000 characters","Texte illisible ou plus de 16 000 caractères","Nicht lesbarer Text oder über 16.000 Zeichen"));
+                _speechReadButtons.Add(read);item.Children.Add(read);
+            }
             _chat.Children.Add(new Border { Background=B("PaperBrush"), CornerRadius=new CornerRadius(6),
                 Padding=new Thickness(10), Child=item });
         }
+        UpdateSpeechControls();
+    }
+
+    private void UpdateSpeechControls()
+    {
+        var busy=_speechRequest!=null;
+        var available=LinuxSpeechPlayback.Available;
+        _speechStop.IsEnabled=busy;
+        _speechVoice.IsEnabled=available&&!busy;
+        foreach(var button in _speechReadButtons)
+            button.IsEnabled=available&&!busy&&button.Tag is true;
+    }
+
+    private async Task ReadReplyAsync(string text)
+    {
+        if(_closing||_speechRequest!=null)return;
+        using var request=new CancellationTokenSource();
+        _speechRequest=request;UpdateSpeechControls();
+        _speechStatus.Text=T("Ανάγνωση…","Reading…","Lecture…","Vorlesen…");
+        try
+        {
+            var outcome=await LinuxSpeechPlayback.SpeakAsync(text,_speechLanguage??L.Current,request.Token);
+            if(_closing)return;
+            _speechStatus.Text=outcome switch
+            {
+                LinuxSpeechPlayback.Outcome.Completed=>T("Η ανάγνωση ολοκληρώθηκε","Reading finished","Lecture terminée","Vorlesen beendet"),
+                LinuxSpeechPlayback.Outcome.Cancelled=>T("Η ανάγνωση σταμάτησε","Reading stopped","Lecture arrêtée","Vorlesen gestoppt"),
+                LinuxSpeechPlayback.Outcome.Unavailable=>T("Δεν βρέθηκε eSpeak NG","eSpeak NG not installed","eSpeak NG non installé","eSpeak NG nicht installiert"),
+                LinuxSpeechPlayback.Outcome.InvalidText=>T("Μη αναγνώσιμο κείμενο","Text cannot be read","Texte non lisible","Text nicht lesbar"),
+                _=>T("Αποτυχία τοπικής ανάγνωσης","Local speech failed","Échec de la lecture locale","Lokales Vorlesen fehlgeschlagen")
+            };
+        }
+        finally{_speechRequest=null;if(!_closing)UpdateSpeechControls();}
     }
 
     private void RenderTools()
