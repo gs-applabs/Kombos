@@ -283,6 +283,24 @@ namespace Kombos.Tests
         }
 
         [Fact]
+        public void NotebookRemovesOnlySelectedEvidenceAndPreservesSourceFile()
+        {
+            var path = Path.Combine(_root, "notebook.json");
+            var store = new EvidenceNotebook(path);
+            var citation = Retrieval.Search(_root, new[] { "notes.md" }, "license").Single().Citation;
+            var original = File.ReadAllBytes(Path.Combine(_root, "notes.md"));
+            var first = store.Add(_root, "license", citation, "first");
+            var second = store.Add(_root, "license", citation, "second");
+            store.Remove(first.Id);
+            var remaining = Assert.Single(new EvidenceNotebook(path).Load());
+            Assert.Equal(second.Id, remaining.Id);
+            Assert.Equal("second", remaining.Note);
+            Assert.Equal(original, File.ReadAllBytes(Path.Combine(_root, "notes.md")));
+            store.Remove("missing");
+            Assert.Equal(second.Id, Assert.Single(store.Load()).Id);
+        }
+
+        [Fact]
         public void NotebookExportsAndPurges()
         {
             var store = new EvidenceNotebook(Path.Combine(_root, "notebook.json"));

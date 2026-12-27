@@ -398,6 +398,13 @@ namespace Kombos
             var passage = Box(T("Απόσπασμα", "Passage", "Passage", "Textstelle"), 8, readOnly: true);
             var note = Box(T("Σημείωση", "Note", "Note", "Notiz"));
             var saved = Box(T("Σημειωματάριο", "Notebook", "Carnet", "Notizbuch"), 8, readOnly: true);
+            var savedEntries = new ListBox { MinHeight = 75, MaxHeight = 160 };
+            AutomationProperties.SetName(savedEntries,T("Αποθηκευμένα τεκμήρια","Saved evidence","Preuves enregistrées","Gespeicherte Belege"));
+            savedEntries.SetResourceReference(Control.BackgroundProperty,"PaperBrush");
+            savedEntries.SetResourceReference(Control.ForegroundProperty,"InkBrush");
+            var entries = new List<EvidenceEntry>();
+            var notebookStatus = Label("");
+            AutomationProperties.SetLiveSetting(notebookStatus,AutomationLiveSetting.Polite);
             var hits = new List<SearchHit>();
             var lastQuery = "";
             var lastRoot = "";
@@ -418,7 +425,49 @@ namespace Kombos
                 lastQuery = "";
             }
 
-            void ShowNotebook() => saved.Text = notebook.ExportMarkdown();
+            Button? removeEvidence = null;
+            void ShowNotebook()
+            {
+                string? selected = savedEntries.SelectedIndex >= 0 && savedEntries.SelectedIndex < entries.Count
+                    ? entries[savedEntries.SelectedIndex].Id : null;
+                try
+                {
+                    var loaded = notebook.Load();
+                    var markdown = notebook.ExportMarkdown();
+                    entries = loaded;
+                    savedEntries.ItemsSource = entries.Select(e => e.Citation.Label + " · " +
+                        e.AddedUtc.ToLocalTime().ToString("g")).ToArray();
+                    var index = entries.FindIndex(e => e.Id == selected);
+                    savedEntries.SelectedIndex = index >= 0 ? index : -1;
+                    saved.Text = markdown;
+                    notebookStatus.Text = entries.Count + " · " + T("τεκμήρια","evidence entries","preuves","Belege");
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+                {
+                    entries.Clear(); savedEntries.ItemsSource = null; saved.Clear();
+                    notebookStatus.Text = T("Το σημειωματάριο δεν διαβάστηκε. Δεν τροποποιήθηκε.",
+                        "Notebook could not be read. It was not modified.",
+                        "Carnet illisible. Il n'a pas été modifié.",
+                        "Notizbuch konnte nicht gelesen werden. Es wurde nicht geändert.");
+                }
+                if (removeEvidence != null) removeEvidence.IsEnabled = savedEntries.SelectedIndex >= 0;
+            }
+            removeEvidence = Action(T("Διαγραφή επιλεγμένου τεκμηρίου","Remove selected evidence",
+                "Supprimer la preuve sélectionnée","Ausgewählten Beleg löschen"), () =>
+            {
+                int index = savedEntries.SelectedIndex;
+                if (index < 0 || index >= entries.Count) return;
+                var entry = entries[index];
+                if (!Confirm(T("Διαγραφή μόνο του επιλεγμένου τεκμηρίου; Το αρχείο προέλευσης δεν αλλάζει.",
+                    "Delete only the selected evidence? The source file is unchanged.",
+                    "Supprimer uniquement la preuve sélectionnée ? Le fichier source reste intact.",
+                    "Nur den ausgewählten Beleg löschen? Die Quelldatei bleibt unverändert."))) return;
+                notebook.Remove(entry.Id);
+                ShowNotebook();
+            });
+            removeEvidence.IsEnabled = false;
+            savedEntries.SelectionChanged += (_,_) => removeEvidence.IsEnabled =
+                savedEntries.SelectedIndex >= 0 && savedEntries.SelectedIndex < entries.Count;
             list.SelectionChanged += (_, _) => passage.Text = list.SelectedIndex >= 0 && list.SelectedIndex < hits.Count
                 ? hits[list.SelectedIndex].Citation.Quote : "";
             ShowNotebook();
@@ -509,7 +558,8 @@ namespace Kombos
                         ProjectMemoryStore.DeleteIndex(root);
                         ClearHits();
                     })),
-                saved);
+                Label(T("Αποθηκευμένα τεκμήρια","Saved evidence","Preuves enregistrées","Gespeicherte Belege"),true),
+                savedEntries,removeEvidence,notebookStatus,saved);
         }
 
         // ---------- πάροχοι ----------
