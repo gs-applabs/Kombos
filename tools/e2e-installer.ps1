@@ -2,7 +2,7 @@
 # for real, so it REFUSES to run anywhere else (it would change the registry and Program Files of the machine it runs on).
 #
 #   -Scenario fresh          new setup on a clean machine
-#   -Scenario from-per-user  an old per-user release (default v4.9.1), started and with "Start with Windows", then the new machine-wide setup
+#   -Scenario from-per-user  verifies elevated setup refuses a running legacy per-user release, then tests the documented separate uninstall/reinstall with preserved data and explicit startup selection
 #   -Scenario from-latest    the newest published release, then the new setup (an update)
 #
 # Results: <Out>\report.md (also the job summary), the Inno logs, a screenshot. Exit code 1 on any failed check.
@@ -127,7 +127,7 @@ if ($Scenario -ne 'fresh') {
         Check $oldIsPerUser "$tag installs per user (%LocalAppData%\Programs)"
         $startupLnk = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Startup\$GreekName.lnk"
         Check ((Test-Path $startupLnk) -or ($null -ne (Reg-Value 'HKCU' $RunKey 'Kombos'))) 'the old per-user copy has its start-up entry'
-        # the old program is RUNNING while the new setup removes it (an isolated data folder, never real settings)
+        # Keep the verified old fixture running to prove the new elevated setup refuses unsafe automatic migration.
         $env:KOMBOS_DATA_DIR = Join-Path $Out 'old-data'
         $old = Start-Process -FilePath (Join-Path $UserDir 'Kombos.exe') -PassThru
         Remove-Item Env:\KOMBOS_DATA_DIR -ErrorAction SilentlyContinue
@@ -157,8 +157,58 @@ if ($Scenario -eq 'from-latest') {
 # ---- 2. the new setup ------------------------------------------------------------------------------------------------------------------
 $newArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
 if ($Scenario -eq 'fresh') { if ($LateStartup) { $newArgs += '/TASKS=""' } else { $newArgs += '/TASKS="startupicon"' } }
+if ($Scenario -eq 'from-per-user') {
+    if ($failures -ne 0) { throw 'Legacy fixture is not valid' }
+    $legacyExe = Join-Path $UserDir 'Kombos.exe'
+    $legacyUninstaller = Join-Path $UserDir 'unins000.exe'
+    $settingsFile = Join-Path $SettingsDir 'settings.json'
+    $privateFile = Join-Path $SettingsDir 'migration-private-fixture.txt'
+    Set-Content -LiteralPath $privateFile 'Synthetic private conversations; preserve exact bytes.' -Encoding utf8
+    $legacyExeHash = (Get-FileHash -LiteralPath $legacyExe -Algorithm SHA256).Hash
+    $legacyUninstallerHash = (Get-FileHash -LiteralPath $legacyUninstaller -Algorithm SHA256).Hash
+    $settingsHash = (Get-FileHash -LiteralPath $settingsFile -Algorithm SHA256).Hash
+    $privateHash = (Get-FileHash -LiteralPath $privateFile -Algorithm SHA256).Hash
+    $legacyStartup = Reg-Value 'HKCU' $RunKey 'Kombos'
+    $legacyShortcut = Test-Path $startupLnk
+    $blocked = Run-Setup $NewSetup $newArgs 'legacy-refusal.log'
+    Check ($blocked -eq 7) "elevated setup safely refused legacy migration (exit $blocked)"
+    Check ((Get-Content (Join-Path $Out 'legacy-refusal.log') -Raw) -match 'KOMBOS_LEGACY_PER_USER_MANUAL_MIGRATION_REQUIRED') 'explicit legacy migration refusal recorded'
+    Check ((Reg-Key 'HKCU' $UninstallKey) -and -not (Reg-Key 'HKLM' $UninstallKey) -and -not (Test-Path $MachineDir)) 'refusal left only original installation'
+    Check ((Get-FileHash -LiteralPath $legacyExe -Algorithm SHA256).Hash -eq $legacyExeHash) 'refusal preserved original program bytes'
+    Check ((Get-FileHash -LiteralPath $legacyUninstaller -Algorithm SHA256).Hash -eq $legacyUninstallerHash) 'refusal preserved original uninstaller bytes'
+    $old.Refresh()
+    Check (-not $old.HasExited) 'refusal did not terminate running legacy program'
+    Check ((Reg-Value 'HKCU' $RunKey 'Kombos') -eq $legacyStartup -and (Test-Path $startupLnk) -eq $legacyShortcut) 'refusal retained startup choice'
+    Check ((Get-FileHash -LiteralPath $settingsFile -Algorithm SHA256).Hash -eq $settingsHash) 'refusal retained settings bytes'
+    Check ((Get-FileHash -LiteralPath $privateFile -Algorithm SHA256).Hash -eq $privateHash) 'refusal retained private fixture bytes'
+    if ($failures -ne 0) { throw 'Legacy refusal failed; do not modify fixture further' }
+
+    # Simulate the documented separate user action ONLY in the disposable test.
+    # No production setup invokes a registry-selected or user-writable executable as admin.
+    # The fixture executable/uninstaller came from the exact published, hash-verified baseline.
+    if (!$old.HasExited) {
+        $old.Refresh()
+        if ($old.Path -ne $legacyExe) { throw 'Unexpected legacy process image' }
+        Stop-Process -Id $old.Id -Force
+        if (!$old.WaitForExit(15000)) { throw 'Legacy fixture failed to exit' }
+    }
+    if ((Get-FileHash -LiteralPath $legacyUninstaller -Algorithm SHA256).Hash -ne $legacyUninstallerHash) { throw 'Legacy fixture uninstaller changed' }
+    $removed = Run-Setup $legacyUninstaller @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') 'legacy-user-uninstall.log'
+    Check ($removed -eq 0) "separate legacy fixture uninstall completed (exit $removed)"
+    for ($i=0; $i -lt 30 -and (Test-Path $UserDir); $i++) { Start-Sleep -Seconds 1 }
+    Check (-not (Reg-Key 'HKCU' $UninstallKey) -and -not (Test-Path $UserDir)) 'legacy fixture and registration removed'
+    Check ((Get-FileHash -LiteralPath $settingsFile -Algorithm SHA256).Hash -eq $settingsHash) 'separate uninstall preserved settings bytes'
+    Check ((Get-FileHash -LiteralPath $privateFile -Algorithm SHA256).Hash -eq $privateHash) 'separate uninstall preserved private fixture bytes'
+    if ($failures -ne 0) { throw 'Legacy uninstall failed; do not start new setup' }
+    $newArgs += '/TASKS="startupicon"'
+    Note 'Legacy migration is separate user uninstall/reinstall, not automatic elevated migration; actual standard-user UAC interaction not certified on this runner.'
+}
 $code = Run-Setup $NewSetup $newArgs 'new-setup.log'
 Check ($code -eq 0) "the new setup finished (exit code $code)"
+if ($code -ne 0) {
+    $report | Set-Content (Join-Path $Out 'report.md')
+    throw 'Setup did not complete; stop before checks of absent installation files'
+}
 Start-Sleep -Seconds 2
 
 $version = Expected-Version
@@ -268,6 +318,10 @@ Check (-not (Test-Path (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Pro
 if ($Scenario -ne 'fresh') {
     $config = Get-Content (Join-Path $SettingsDir 'settings.json') -Raw -ErrorAction SilentlyContinue
     Check ($config -like '*"Language":"DE"*') 'the settings (language) survived the upgrade'
+    if ($Scenario -eq 'from-per-user') {
+        Check ((Get-FileHash -LiteralPath $settingsFile -Algorithm SHA256).Hash -eq $settingsHash) 'legacy migration retained exact settings bytes'
+        Check ((Get-FileHash -LiteralPath $privateFile -Algorithm SHA256).Hash -eq $privateHash) 'legacy migration retained exact private fixture bytes'
+    }
 }
 $runValue = Reg-Value 'HKCU' $RunKey 'Kombos'
 if ($LateStartup) {
@@ -366,6 +420,10 @@ Check (-not (Test-Path $menu)) 'the Start menu folder is gone'
 Check ($null -eq (Reg-Value 'HKLM' $RunKey 'Kombos') -and $null -eq (Reg-Value 'HKCU' $RunKey 'Kombos')) 'no start-up value is left (HKLM / HKCU Run)'
 Check (@(Programs-Copies).Count -eq 0) 'no Kombos.exe is left anywhere in the program folders'
 if ($Scenario -ne 'fresh') { Check (Test-Path $SettingsDir) 'the settings in %AppData% are kept by a silent uninstall (by design)' }
+if ($Scenario -eq 'from-per-user') {
+    Check ((Get-FileHash -LiteralPath $settingsFile -Algorithm SHA256).Hash -eq $settingsHash) 'final uninstall retained exact legacy settings'
+    Check ((Get-FileHash -LiteralPath $privateFile -Algorithm SHA256).Hash -eq $privateHash) 'final uninstall retained exact legacy private fixture'
+}
 if ($VerifyRepair) {
     $absentCode=Run-Setup $NewSetup @('/REPAIR','/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') 'repair-absent.log'
     Check ($absentCode -gt 0 -and -not (Reg-Key 'HKLM' $UninstallKey) -and @(Programs-Copies).Count -eq 0) 'repair without installation refused; did not create an installation'

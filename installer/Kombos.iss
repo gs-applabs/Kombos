@@ -104,10 +104,10 @@ greek.StartWithWindowsTask=Εκκίνηση του %1 μαζί με τα Windows
 english.StartWithWindowsTask=Start %1 with Windows
 french.StartWithWindowsTask=Démarrer %1 avec Windows
 german.StartWithWindowsTask=%1 mit Windows starten
-greek.OldInstallRemains=Εντοπίστηκε παλαιότερη εγκατάσταση του Κόμβου ανά χρήστη. Απεγκαταστήστε την από τις Ρυθμίσεις των Windows με τον αρχικό λογαριασμό, διατηρήστε τις ρυθμίσεις και τις συζητήσεις και εκτελέστε ξανά το Setup.
-english.OldInstallRemains=An earlier per-user Kombos installation was detected. Uninstall it from Windows Settings under its original user account, retain settings and conversations, then run Setup again.
-french.OldInstallRemains=Une ancienne installation de Kombos par utilisateur a été détectée. Désinstallez-la dans les paramètres Windows avec le compte d’origine, conservez les données et relancez le programme d’installation.
-german.OldInstallRemains=Eine ältere benutzerspezifische Kombos-Installation wurde erkannt. Deinstallieren Sie sie in den Windows-Einstellungen unter dem ursprünglichen Konto, behalten Sie die Daten und starten Sie Setup erneut.
+greek.OldInstallRemains=Εντοπίστηκε παλαιότερη εγκατάσταση του Κόμβου ανά χρήστη. Κλείστε τον Κόμβο, απεγκαταστήστε τον από τις Ρυθμίσεις των Windows με τον αρχικό λογαριασμό, επιλέξτε διατήρηση δεδομένων και εκτελέστε ξανά το Setup. Αν επιθυμείτε εκκίνηση με τα Windows, επιλέξτε ξανά τη σχετική εργασία.
+english.OldInstallRemains=An earlier per-user Kombos installation was detected. Exit Kombos, uninstall it in Windows Settings under its original user account, keep settings and conversations, then run Setup again. If desired, select Start with Windows again.
+french.OldInstallRemains=Une ancienne installation de Kombos par utilisateur a été détectée. Quittez Kombos, désinstallez-le dans les paramètres Windows avec le compte d’origine, conservez les données et relancez le programme d’installation. Si souhaité, sélectionnez à nouveau le démarrage avec Windows.
+german.OldInstallRemains=Eine ältere benutzerspezifische Kombos-Installation wurde erkannt. Beenden Sie Kombos, deinstallieren Sie es in den Windows-Einstellungen unter dem ursprünglichen Konto, behalten Sie die Daten und starten Sie Setup erneut. Wählen Sie bei Bedarf den Windows-Autostart erneut.
 greek.DeleteSettings=Να διαγραφούν και οι ρυθμίσεις και οι συζητήσεις του Κόμβου (%AppData%\Kombos);
 english.DeleteSettings=Also delete the Kombos settings and conversations (%AppData%\Kombos)?
 french.DeleteSettings=Supprimer aussi les paramètres et les conversations de Kombos (%AppData%\Kombos) ?
@@ -240,7 +240,7 @@ begin
   end;
   Left := RemovePerUserInstall;
   if Left <> '' then
-    Result := CustomMessage('OldInstallRemains') + #13#10 + Left;
+    Result := CustomMessage('OldInstallRemains');
 end;
 
 procedure CurPageChanged(CurPageID: Integer);

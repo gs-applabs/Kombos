@@ -1,12 +1,12 @@
-# Upgrading from a per-user Kombos (≤ 4.9.3) to the machine-wide install (4.9.4)
+# Safe migration from Kombos per-user (4.9.3 or older) to 5.0.0
 
-Older setups installed per user into `%LocalAppData%\Programs\Kombos`. From 4.9.4 the setup installs for all users into `%ProgramFiles%\Kombos` and needs administrator approval.
+Older versions installed in `%LocalAppData%\Programs\Kombos`. Current versions install in `%ProgramFiles%\Kombos` with administrator approval.
 
-What the setup does, in order (`installer\Kombos.iss`, function `RemovePerUserInstall`):
+1. Exit the old Kombos from its tray menu (not merely minimize).
+2. Under the original user account open Windows Settings → Apps → Installed apps (or Apps & features), uninstall the old Kombos and **keep settings and conversations**. Do not select deletion of app data. Do not delete the AppData folder.
+3. Run the new official setup. Select Start with Windows again if desired.
+4. Launch Kombos and verify the settings and conversations.
 
-1. Ends a running `Kombos.exe` **only if its image lies inside the old per-user folder**.
-2. Runs the old uninstaller silently — only when it lies inside that folder (a registry value is never executed from anywhere else). Settings in `%AppData%\Kombos` are kept.
-3. Waits (up to 5 s) until the old uninstall entry (`HKCU`) and folder are gone; if our own old copy is still partly there it is cleaned by hand. If something still remains, setup stops with a message (English, Greek, French, German) instead of leaving two copies.
-4. Removes the old `HKCU\...\Run\Kombos` value and the old Startup shortcut; if either existed, "Start with Windows" is pre-selected (interactive) or re-created pointing into Program Files (silent).
+The elevated setup intentionally refuses a detected legacy per-user installation (Inno exit 7). It must never invoke an uninstaller or recursively delete files from a user-writable directory with elevated privileges, even if a registry entry points there. Do not bypass this safeguard. An orphaned installation should be resolved through normal Windows repair/uninstall under the original user.
 
-Checked end to end on clean GitHub runners by `.github/workflows/installer-e2e.yml` (scenarios `fresh`, `from-per-user`, `from-latest`). UAC cannot be tested there.
+Run 52082790672 confirmed this refusal, as well as native R7 playback, reduced motion, fresh install, repair and uninstall. The updated disposable test now verifies unchanged legacy program/registration/startup/settings/private data on refusal, then separately uninstalls the pinned official legacy fixture, re-runs setup, selects startup explicitly, and verifies preserved bytes. This is not a claim of automatic migration or a standard-user UAC test. Exact new run pending.
