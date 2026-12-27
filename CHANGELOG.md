@@ -6,6 +6,10 @@ languages (Greek, English, French, German) - is always available inside the app 
 
 ## v5.0.0 — Unpublished development candidate
 
+- Windows: synchronize the selected evaluation's metrics, actual replies, rating and selected CSV export; retain separate all-results export. Failed-only groups display no successful-call latency.
+
+<!-- R5-CONTINUITY {"id":"R5-KOM-03-SELECTED-EVALUATION-EVIDENCE-20261227","baseline":"af03d601a1bf8ce2ba9cbcbea68c350a3c02c587","requirements":["KOM-03","CORE-04"],"existing":"Workload selector filtered metrics only; replies and rating still showed all workloads.","delta":"Bind metrics and replies to one workload snapshot, retain selection by object identity, separate selected and all CSV export, suppress missing median for failed-only groups.","paths":["LabWindow.cs","CHANGELOG.md"],"tests":"Source anchors checked; native tests not executed.","limitations":"Native WPF acceptance pending; published release unchanged; no additional queue."} -->
+
 - Windows: show actual workflow output during execution and retain reported results after cancellation or storage failure.
 
 <!-- R5-CONTINUITY {"id":"R5-KOM-WINDOWS-LIVE-WORKFLOW-OUTPUT-20261227","baseline":"b5b0607bb6f501eda08ebccda5205a097000d725","requirements":["KOM-01","R45-KOM-04"],"existing":["LabWindow existing workflow graph, actual step status and progress callbacks","Output was populated only after entire run returned"],"delta":"Render bounded actual step results in dependency order on each report, using existing four-language status mapping; retain completed output after cancellation or checkpoint failure. Replace duplicate final-output formatter.","paths":["LabWindow.cs","CHANGELOG.md"],"preserve":["Existing native WPF cards, progress count and workflow engine","Explicit write approval and provider budget","Published Windows release unchanged","No extra queue"],"design":"Reuse existing output control and graph; no second visualization or renderer.","tests":"Source anchors checked; native rendering and regression not executed.","limitations":"Live native acceptance pending; no claim that unreported output was retained."} -->

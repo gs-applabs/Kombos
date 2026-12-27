@@ -654,6 +654,7 @@ namespace Kombos
             var workloadPicker=new ComboBox { MinWidth=200, Margin=new Thickness(0,4,0,6) };
             AutomationProperties.SetName(workloadPicker,T("Ομάδα αξιολόγησης","Evaluation workload","Groupe d'évaluation","Bewertungsgruppe"));
             string? chosenWorkload=null;
+            var visibleResults=new List<EvalResult>();
             var evaluationStatus = Label("");
             AutomationProperties.SetLiveSetting(evaluationStatus, AutomationLiveSetting.Polite);
             var evaluationProgress = new ProgressBar { Height = 6, Minimum = 0, Maximum = 1, Margin = new Thickness(0, 4, 0, 4) };
@@ -666,7 +667,8 @@ namespace Kombos
             void Show()
             {
                 refreshing = true;
-                var selected = list.SelectedIndex;
+                var selected = list.SelectedIndex>=0&&list.SelectedIndex<visibleResults.Count
+                    ?visibleResults[list.SelectedIndex]:null;
                 // Compare only a single recorded workload, never unrelated prompt sets.
                 var workloads=results.Select(r=>r.Workload).Reverse().Distinct(StringComparer.Ordinal).ToList();
                 if(chosenWorkload==null||!workloads.Contains(chosenWorkload))chosenWorkload=workloads.FirstOrDefault();
@@ -674,10 +676,11 @@ namespace Kombos
                 workloadPicker.SelectedItem=chosenWorkload;
                 workloadPicker.IsEnabled=activeEvaluation==null&&workloads.Count>0;
                 var latest = chosenWorkload;
-                var summaries = Evaluation.Summarize(results.Where(r => r.Workload == latest));
+                visibleResults=results.Where(r=>r.Workload==latest).ToList();
+                var summaries = Evaluation.Summarize(visibleResults);
                 long maxLatency=Math.Max(1L,summaries.Where(s=>s.Succeeded>0).Select(s=>s.MedianMilliseconds).DefaultIfEmpty(0L).Max());
                 summary.Text = latest == null ? "" : latest + "\n" + string.Join("\n", summaries.Select(s =>
-                    $"{s.Provider}: {s.Succeeded}/{s.Runs} · {s.MedianMilliseconds} ms · {s.Tokens} tokens · " +
+                    $"{s.Provider}: {s.Succeeded}/{s.Runs} · {(s.Succeeded>0?s.MedianMilliseconds+" ms":"—")} · {s.Tokens} tokens · " +
                     (s.AverageRating is { } r ? $"★ {r:0.0}" : T("χωρίς βαθμό", "not rated", "non noté", "nicht bewertet"))));
                 metrics.Children.Clear();
                 foreach (var item in summaries)
@@ -698,30 +701,30 @@ namespace Kombos
                         metrics.Children.Add(latency);
                     }
                 }
-                list.ItemsSource = results.Select(r => $"{r.Workload} #{r.Prompt} · {r.Provider} · {(r.Success ? "ok" : "fail")} · {r.Milliseconds} ms" + (r.Rating > 0 ? $" · ★ {r.Rating}" : "")).ToList();
-                list.SelectedIndex = selected >= 0 && selected < results.Count ? selected : -1;
-                reply.Text = list.SelectedIndex >= 0 ? results[list.SelectedIndex].Reply : "";
-                rating.SelectedIndex = list.SelectedIndex >= 0 && results[list.SelectedIndex].Success ? Math.Clamp(results[list.SelectedIndex].Rating,0,5) : 0;
-                rating.IsEnabled=activeEvaluation==null&&list.SelectedIndex>=0&&results[list.SelectedIndex].Success;
+                list.ItemsSource = visibleResults.Select(r => $"#{r.Prompt} · {r.Provider} · {(r.Success ? "ok" : "fail")} · {r.Milliseconds} ms" + (r.Rating > 0&&r.Success ? $" · ★ {r.Rating}" : "")).ToList();
+                list.SelectedIndex = selected is null ? -1 : visibleResults.IndexOf(selected);
+                reply.Text = list.SelectedIndex >= 0 ? visibleResults[list.SelectedIndex].Reply : "";
+                rating.SelectedIndex = list.SelectedIndex >= 0 && visibleResults[list.SelectedIndex].Success ? Math.Clamp(visibleResults[list.SelectedIndex].Rating,0,5) : 0;
+                rating.IsEnabled=activeEvaluation==null&&list.SelectedIndex>=0&&visibleResults[list.SelectedIndex].Success;
                 refreshing = false;
             }
             list.SelectionChanged += (_, _) =>
             {
                 var index = list.SelectedIndex;
-                reply.Text = index >= 0 && index < results.Count ? results[index].Reply : "";
+                reply.Text = index >= 0 && index < visibleResults.Count ? visibleResults[index].Reply : "";
                 if (!refreshing)
                 {
                     refreshing=true;
-                    rating.IsEnabled=activeEvaluation==null&&index>=0&&index<results.Count&&results[index].Success;
-                    rating.SelectedIndex=rating.IsEnabled?Math.Clamp(results[index].Rating,0,5):0;
+                    rating.IsEnabled=activeEvaluation==null&&index>=0&&index<visibleResults.Count&&visibleResults[index].Success;
+                    rating.SelectedIndex=rating.IsEnabled?Math.Clamp(visibleResults[index].Rating,0,5):0;
                     refreshing=false;
                 }
             };
             rating.SelectionChanged += (_, _) =>
             {
                 if (refreshing || activeEvaluation != null || list.SelectedIndex < 0 ||
-                    list.SelectedIndex >= results.Count || rating.SelectedIndex < 0||!results[list.SelectedIndex].Success) return;
-                results[list.SelectedIndex].Rating = rating.SelectedIndex;
+                    list.SelectedIndex >= visibleResults.Count || rating.SelectedIndex < 0||!visibleResults[list.SelectedIndex].Success) return;
+                visibleResults[list.SelectedIndex].Rating = rating.SelectedIndex;
                 store.Save(results);
                 Show();
             };
@@ -811,9 +814,15 @@ namespace Kombos
             panel.Children.Add(list);
             panel.Children.Add(reply);
             panel.Children.Add(Row(Label(T("Ο βαθμός σου  ", "Your rating  ", "Votre note  ", "Ihre Note  ")), rating,
-                Action(T("Εξαγωγή CSV…", "Export CSV…", "Exporter CSV…", "CSV exportieren…"), () =>
+                Action(T("Εξαγωγή επιλεγμένης αξιολόγησης CSV…", "Export selected evaluation CSV…", "Exporter l’évaluation choisie CSV…", "Gewählte Bewertung als CSV exportieren…"), () =>
                 {
-                    if (SavePath("evaluation.csv", "CSV|*.csv") is { } path) File.WriteAllText(path, Evaluation.ToCsv(results), new System.Text.UTF8Encoding(true));
+                    if(activeEvaluation!=null||visibleResults.Count==0)return;
+                    if (SavePath("evaluation.csv", "CSV|*.csv") is { } path) File.WriteAllText(path, Evaluation.ToCsv(visibleResults), new System.Text.UTF8Encoding(true));
+                }),
+                Action(T("Εξαγωγή όλων CSV…", "Export all CSV…", "Exporter tout CSV…", "Alle als CSV exportieren…"), () =>
+                {
+                    if(activeEvaluation!=null||results.Count==0)return;
+                    if (SavePath("all-evaluations.csv", "CSV|*.csv") is { } path) File.WriteAllText(path, Evaluation.ToCsv(results), new System.Text.UTF8Encoding(true));
                 }),
                 Action(T("Διαγραφή αποτελεσμάτων", "Delete results", "Supprimer les résultats", "Ergebnisse löschen"), () =>
                 {
