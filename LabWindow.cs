@@ -21,6 +21,8 @@ namespace Kombos
     {
         private readonly MainWindow _owner;
         private readonly CancellationTokenSource _closing = new();
+        // One workflow transaction per process, including a window reopened during cancellation.
+        private static readonly SemaphoreSlim WorkflowGate = new(1, 1);
         private static string T(string el, string en, string fr, string de) => L.PickToolText(el, en, fr, de);
         private static string RunsRoot => Path.Combine(AppPaths.Root, "workflow-runs");
 
@@ -152,6 +154,64 @@ namespace Kombos
 
             var editor = Box(T("Πρότυπο σε JSON", "Template as JSON", "Modèle en JSON", "Vorlage als JSON"), 12);
             var contract = Label("");
+            var graph = new StackPanel();
+            var stepStates = new Dictionary<string, TextBlock>();
+            var progressText = Label("");
+            AutomationProperties.SetLiveSetting(progressText, AutomationLiveSetting.Polite);
+            var progressBar = new ProgressBar { Height = 6, Minimum = 0, Margin = new Thickness(0, 5, 0, 6) };
+            progressBar.SetResourceReference(Control.ForegroundProperty, "InkBrush");
+            AutomationProperties.SetName(progressBar, T("Πρόοδος ροής", "Workflow progress", "Progression du flux", "Ablauffortschritt"));
+            CancellationTokenSource? activeRun = null;
+            Button? dryButton = null, runButton = null, resetButton = null, saveButton = null;
+            var cancelButton = Action(T("Ακύρωση", "Cancel", "Annuler", "Abbrechen"), () => activeRun?.Cancel());
+            cancelButton.IsEnabled = false;
+
+            string StepStatus(string status) => status switch
+            {
+                "ok" => T("Ολοκληρώθηκε", "Completed", "Terminé", "Abgeschlossen"),
+                "planned" => T("Προεπισκόπηση", "Planned", "Planifié", "Geplant"),
+                "checkpoint" => T("Ανάκτηση", "Resumed", "Repris", "Fortgesetzt"),
+                "blocked" => T("Μπλοκαρισμένο", "Blocked", "Bloqué", "Blockiert"),
+                "not approved" => T("Χωρίς έγκριση", "Not approved", "Non approuvé", "Nicht genehmigt"),
+                "failed" => T("Αποτυχία", "Failed", "Échec", "Fehler"),
+                _ => T("Εκκρεμεί", "Pending", "En attente", "Ausstehend")
+            };
+
+            void DrawGraph(WorkflowTemplate template)
+            {
+                graph.Children.Clear();
+                stepStates.Clear();
+                int number = 0;
+                foreach (var step in WorkflowEngine.Order(template))
+                {
+                    var heading = Label($"{++number}. {step.Id} · {step.Kind}", true);
+                    var dependencies = Label(step.After.Length == 0
+                        ? T("Αρχικό βήμα", "Entry step", "Étape initiale", "Startschritt")
+                        : T("Εξαρτάται από: ", "Depends on: ", "Dépend de : ", "Abhängig von: ") + string.Join(", ", step.After));
+                    var state = Label(StepStatus(""));
+                    stepStates.Add(step.Id, state);
+                    var card = new Border { CornerRadius = new CornerRadius(5), BorderThickness = new Thickness(1),
+                        Padding = new Thickness(9, 3, 9, 6), Margin = new Thickness(0, 3, 0, 3),
+                        Child = Stack(heading, dependencies, state) };
+                    card.SetResourceReference(Border.BackgroundProperty, "PaperBrush");
+                    card.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+                    graph.Children.Add(card);
+                }
+                progressBar.Maximum = Math.Max(1, stepStates.Count);
+                progressBar.Value = 0;
+                progressText.Text = $"0 / {stepStates.Count}";
+            }
+
+            void SetBusy(bool busy)
+            {
+                picker.IsEnabled = inputs.IsEnabled = calls.IsEnabled = editor.IsEnabled = !busy;
+                if (dryButton != null) dryButton.IsEnabled = !busy;
+                if (runButton != null) runButton.IsEnabled = !busy;
+                if (resetButton != null) resetButton.IsEnabled = !busy;
+                if (saveButton != null) saveButton.IsEnabled = !busy;
+                cancelButton.IsEnabled = busy;
+            }
+
             void Reload(string? id = null, int version = 0)
             {
                 templates = WorkflowTemplates.All.Concat(store.Load()).ToList();
@@ -180,11 +240,23 @@ namespace Kombos
                     inputs.Children.Add(boxes[input.Key] = Box(input.Label, text: input.Example));
                 }
                 output.Clear();
+                DrawGraph(template);
             };
             Reload();
 
             async Task Run(bool dryRun)
             {
+                if (!WorkflowGate.Wait(0))
+                {
+                    progressText.Text = T("Μια ροή εκτελείται ήδη.", "A workflow is already running.",
+                        "Un flux est déjà en cours.", "Ein Ablauf läuft bereits.");
+                    return;
+                }
+                using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
+                activeRun = cancellation;
+                SetBusy(true);
+                try
+                {
                 var template = templates[picker.SelectedIndex];
                 var (root, files) = Project();
                 if (!int.TryParse(calls.Text, out var cap) || cap is < 0 or > 20) throw new ArgumentException("0-20");
@@ -192,43 +264,80 @@ namespace Kombos
                 WorkflowEngine.CheckInputs(template, values);
 
                 var checkpoint = Path.Combine(RunsRoot, $"{template.Id}.v{template.Version}.json");
-                WorkflowRun? saved = null;
-                try { saved = JsonFile.Load<WorkflowRun>(checkpoint); } catch (JsonException) { }
+                // Preview is always fresh; never reads or mutates a persisted execution checkpoint.
+                WorkflowRun? saved = dryRun ? null : JsonFile.Load<WorkflowRun>(checkpoint);
                 // Συνέχιση μόνο αν ίδια έκδοση, ίδιες είσοδοι και ίδιο project.
                 var same = saved != null && saved.Version == template.Version && saved.Inputs.Count == values.Count + 1 &&
                            values.All(v => saved.Inputs.GetValueOrDefault(v.Key) == v.Value) && saved.Inputs.GetValueOrDefault("$project") == root;
                 var run = same ? saved! : new WorkflowRun { Inputs = new Dictionary<string, string>(values) { ["$project"] = root } };
 
                 string? provider = null;
+                string? selectedLocalModel = null;
                 if (template.Steps.Any(s => s.Kind == StepKind.Ask) && !dryRun)
                 {
-                    var (order, localModel) = await _owner.ResolveLabProvidersAsync(template.Task, _closing.Token);
+                    var (order, localModel) = await _owner.ResolveLabProvidersAsync(template.Task, cancellation.Token);
+                    cancellation.Token.ThrowIfCancellationRequested();
                     provider = order.FirstOrDefault();
                     if (provider != null && !Confirm(T($"Το βήμα αυτό θα στείλει κείμενο των αρχείων σου στον πάροχο «{provider}». Συνέχεια;",
                             $"This step will send text from your files to the provider “{provider}”. Continue?",
                             $"Cette étape enverra du texte de vos fichiers au fournisseur « {provider} ». Continuer ?",
                             $"Dieser Schritt sendet Text aus Ihren Dateien an den Anbieter „{provider}“. Fortfahren?"))) return;
-                    _labLocalModel = localModel;
+                    selectedLocalModel = localModel;
                 }
 
+                cancellation.Token.ThrowIfCancellationRequested();
+                DrawGraph(template);
+                var reported = new HashSet<string>();
+                void ShowReport(StepReport report)
+                {
+                    if (stepStates.TryGetValue(report.Id, out var state)) state.Text = StepStatus(report.Status);
+                    reported.Add(report.Id);
+                    progressBar.Value = reported.Count;
+                    progressText.Text = $"{reported.Count} / {stepStates.Count}";
+                }
                 var context = new WorkflowContext
                 {
                     ProjectRoot = root, ProjectFiles = files, MaxProviderCalls = cap,
-                    Ask = provider == null ? null : async (_, prompt, ct) => (await _owner.CallProviderAsync(provider, _labLocalModel, prompt, ct)).Reply,
-                    ApproveWrite = plan => Confirm(T("Να γραφτεί;", "Write this?", "Écrire ceci ?", "Dies schreiben?") + "\n\n" + plan),
+                    Ask = provider == null ? null : async (_, prompt, ct) =>
+                        (await Dispatcher.InvokeAsync(() => _owner.CallProviderAsync(provider, selectedLocalModel, prompt, ct)).Task.Unwrap()).Reply,
+                    ApproveWrite = plan => Dispatcher.Invoke(() => !cancellation.IsCancellationRequested &&
+                        Confirm(T("Να γραφτεί;", "Write this?", "Écrire ceci ?", "Dies schreiben?") + "\n\n" + plan)),
                     Checkpoint = r => { if (!dryRun) JsonFile.Save(checkpoint, r); },
+                    Progress = new Progress<StepReport>(r =>
+                    {
+                        if (ReferenceEquals(activeRun, cancellation) && !_closing.IsCancellationRequested) ShowReport(r);
+                    })
                 };
                 output.Text = "…";
-                var reports = await WorkflowEngine.RunAsync(template, run, context, dryRun, _closing.Token);
-                output.Text = string.Join("\n\n", reports.Select(r =>
-                    $"[{r.Status}] {r.Id} ({r.Kind})\n{(r.Output.Length > 1500 ? r.Output[..1500] + "…" : r.Output)}"));
+                // Local reads and transformations no longer occupy the UI dispatcher.
+                var reports = await Task.Run(() => WorkflowEngine.RunAsync(template, run, context, dryRun, cancellation.Token), cancellation.Token);
+                if (!_closing.IsCancellationRequested)
+                {
+                    foreach (var report in reports) ShowReport(report);
+                    output.Text = string.Join("\n\n", reports.Select(r =>
+                        $"[{r.Status}] {r.Id} ({r.Kind})\n{(r.Output.Length > 1500 ? r.Output[..1500] + "…" : r.Output)}"));
+                }
+                }
+                catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+                {
+                    if (!_closing.IsCancellationRequested)
+                        progressText.Text = T("Ακυρώθηκε. Τα ολοκληρωμένα βήματα διατηρούνται.",
+                            "Cancelled. Completed steps are retained.", "Annulé. Les étapes terminées sont conservées.",
+                            "Abgebrochen. Abgeschlossene Schritte bleiben erhalten.");
+                }
+                finally
+                {
+                    activeRun = null;
+                    SetBusy(false);
+                    WorkflowGate.Release();
+                }
             }
 
             var edit = new Expander
             {
                 Header = T("Επεξεργασία βημάτων (JSON)", "Edit steps (JSON)", "Modifier les étapes (JSON)", "Schritte bearbeiten (JSON)"),
                 Margin = new Thickness(0, 8, 0, 0),
-                Content = Stack(editor, Row(Action(T("Αποθήκευση ως νέα έκδοση", "Save as new version", "Enregistrer une nouvelle version", "Als neue Version speichern"), () =>
+                Content = Stack(editor, Row(saveButton = Action(T("Αποθήκευση ως νέα έκδοση", "Save as new version", "Enregistrer une nouvelle version", "Als neue Version speichern"), () =>
                 {
                     var saved = store.Save(editor.Text);
                     Reload(saved.Id, saved.Version);
@@ -238,19 +347,28 @@ namespace Kombos
 
             return Stack(Label(ProjectText()), picker, description, contract, inputs,
                 Row(Label(T("Μέγιστες κλήσεις παρόχου", "Maximum provider calls", "Appels fournisseur maximum", "Maximale Anbieteraufrufe") + "  "), calls),
-                Row(ActionAsync(T("Δοκιμή χωρίς αλλαγές", "Dry run", "Essai à blanc", "Probelauf"), () => Run(true)),
-                    ActionAsync(T("Εκτέλεση / συνέχιση", "Run / resume", "Exécuter / reprendre", "Ausführen / fortsetzen"), () => Run(false)),
-                    Action(T("Νέα εκτέλεση", "Start over", "Recommencer", "Neu beginnen"), () =>
+                Row(dryButton = ActionAsync(T("Δοκιμή χωρίς αλλαγές", "Dry run", "Essai à blanc", "Probelauf"), () => Run(true)),
+                    runButton = ActionAsync(T("Εκτέλεση / συνέχιση", "Run / resume", "Exécuter / reprendre", "Ausführen / fortsetzen"), () => Run(false)),
+                    resetButton = Action(T("Νέα εκτέλεση", "Start over", "Recommencer", "Neu beginnen"), () =>
                     {
-                        var chosen = templates[picker.SelectedIndex];
-                        var path = Path.Combine(RunsRoot, $"{chosen.Id}.v{chosen.Version}.json");
-                        if (File.Exists(path)) File.Delete(path);
-                        output.Clear();
-                    })),
-                output, edit);
+                        if (!WorkflowGate.Wait(0)) return;
+                        try
+                        {
+                            var chosen = templates[picker.SelectedIndex];
+                            var path = Path.Combine(RunsRoot, $"{chosen.Id}.v{chosen.Version}.json");
+                            if (File.Exists(path) && !Confirm(T("Διαγραφή σημείου συνέχισης; Η επόμενη εκτέλεση μπορεί να χρεωθεί ξανά.",
+                                "Delete checkpoint? The next run may incur provider charges again.",
+                                "Supprimer le point de reprise ? La prochaine exécution peut être facturée à nouveau.",
+                                "Checkpoint löschen? Beim nächsten Lauf können erneut Kosten entstehen."))) return;
+                            if (File.Exists(path)) File.Delete(path);
+                            output.Clear();
+                            DrawGraph(chosen);
+                        }
+                        finally { WorkflowGate.Release(); }
+                    }), cancelButton),
+                progressText, progressBar, Label(T("Βήματα και εξαρτήσεις", "Steps and dependencies", "Étapes et dépendances", "Schritte und Abhängigkeiten"), true),
+                graph, output, edit);
         }
-
-        private string? _labLocalModel;
 
         // ---------- έρευνα ----------
 

@@ -85,6 +85,44 @@ namespace Kombos.Tests
             Assert.Single(Directory.GetDirectories(Path.Combine(_root, ProjectPaths.OutputFolder), "backup-*"));
         }
 
+        private sealed class InlineProgress : IProgress<StepReport>
+        {
+            public List<StepReport> Reports { get; } = new();
+            public void Report(StepReport value) => Reports.Add(value);
+        }
+
+        [Fact]
+        public async Task PreviewReportsEveryStepWithoutChangingSavedRun()
+        {
+            var template = Template("summarize-note");
+            var run = Example(template);
+            var progress = new InlineProgress();
+            var context = new WorkflowContext { ProjectRoot = _root, ProjectFiles = _files,
+                MaxProviderCalls = 3, Progress = progress,
+                Ask = (_, _, _) => throw new InvalidOperationException("Preview must not call a provider"),
+                ApproveWrite = _ => throw new InvalidOperationException("Preview must not request writes"),
+                Checkpoint = _ => throw new InvalidOperationException("Preview must not persist") };
+            var reports = await WorkflowEngine.RunAsync(template, run, context, dryRun: true);
+            Assert.Equal(reports, progress.Reports);
+            Assert.Equal(template.Steps.Count, reports.Count);
+            Assert.Empty(run.Done);
+            Assert.Empty(run.TemplateId);
+            Assert.Equal(0, run.Version);
+            Assert.Equal(0, run.ProviderCalls);
+        }
+
+        [Fact]
+        public async Task CancellationDuringWriteApprovalNeverCreatesOutput()
+        {
+            var template = Template("merge-unique");
+            using var cancel = new System.Threading.CancellationTokenSource();
+            var context = new WorkflowContext { ProjectRoot = _root, ProjectFiles = _files,
+                ApproveWrite = _ => { cancel.Cancel(); return true; } };
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                WorkflowEngine.RunAsync(template, Example(template), context, dryRun: false, cancel.Token));
+            Assert.False(Directory.Exists(Path.Combine(_root, ProjectPaths.OutputFolder)));
+        }
+
         [Fact]
         public async Task WritesNeedApprovalAndNeverOverwrite()
         {

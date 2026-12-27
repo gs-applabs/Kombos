@@ -53,6 +53,7 @@ namespace Kombos.Services.Lab
         public Func<string, bool> ApproveWrite { get; init; } = _ => false;
         public int MaxProviderCalls { get; init; } = 3;
         public Action<WorkflowRun>? Checkpoint { get; init; }
+        public IProgress<StepReport>? Progress { get; init; }
     }
 
     /// <summary>KOM-01: μικρή μηχανή βημάτων (DAG) με τυποποιημένες εισόδους, dry-run, checkpoint/συνέχιση,
@@ -115,18 +116,27 @@ namespace Kombos.Services.Lab
             CheckInputs(template, run.Inputs);
             if (run.TemplateId.Length > 0 && (run.TemplateId != template.Id || run.Version != template.Version))
                 throw new InvalidOperationException("The saved run belongs to another template version.");
-            run.TemplateId = template.Id;
-            run.Version = template.Version;
+            if (!dryRun)
+            {
+                run.TemplateId = template.Id;
+                run.Version = template.Version;
+            }
 
             var outputs = new Dictionary<string, string>();
             var blocked = new HashSet<string>();
             var reports = new List<StepReport>();
-            var plannedCalls = run.ProviderCalls;
+            var plannedCalls = dryRun ? 0 : run.ProviderCalls;
 
             foreach (var step in ordered)
             {
                 ct.ThrowIfCancellationRequested();
-                StepReport Report(string status, string output) { var r = new StepReport(step.Id, step.Kind, status, output); reports.Add(r); return r; }
+                StepReport Report(string status, string output)
+                {
+                    var r = new StepReport(step.Id, step.Kind, status, output);
+                    reports.Add(r);
+                    context.Progress?.Report(r);
+                    return r;
+                }
 
                 if (step.After.Any(blocked.Contains)) { blocked.Add(step.Id); Report("blocked", ""); continue; }
 
@@ -136,7 +146,8 @@ namespace Kombos.Services.Lab
 
                 // Συνέχιση μόνο για ό,τι κοστίζει ή γράφει. Οι τοπικές αναγνώσεις ξανατρέχουν, ώστε ένα αλλαγμένο
                 // αρχείο να αλλάζει και την υπογραφή των επόμενων βημάτων αντί να δοθεί παλιό αποτέλεσμα.
-                if (step.Kind is StepKind.Ask or StepKind.Write && run.Done.TryGetValue(step.Id, out var saved) && saved.Signature == signature)
+                if (!dryRun && (step.Kind is StepKind.Ask or StepKind.Write) &&
+                    run.Done.TryGetValue(step.Id, out var saved) && saved.Signature == signature)
                 {
                     outputs[step.Id] = saved.Output;
                     Report("checkpoint", saved.Output);
@@ -170,6 +181,7 @@ namespace Kombos.Services.Lab
                         else
                         {
                             if (!context.ApproveWrite(plan)) { blocked.Add(step.Id); Report("not approved", plan); continue; }
+                            ct.ThrowIfCancellationRequested();
                             output = step.Kind == StepKind.Write ? Write(context, args) : Backup(context, args, ct);
                         }
                     }
