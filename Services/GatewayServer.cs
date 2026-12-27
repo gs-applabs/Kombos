@@ -43,6 +43,9 @@ namespace Kombos.Services
         private readonly string? _accessTokenHash;
         /// <summary>Ονομασμένοι πελάτες με δικά τους δικαιώματα· αν υπάρχει έστω ένας, απαιτείται token.</summary>
         public IReadOnlyList<GatewayClientGrant> Clients { get; init; } = Array.Empty<GatewayClientGrant>();
+        // Once credential-based access has been enabled, removal of the last
+        // credential must not silently restore anonymous provider access.
+        public bool RequireAuthorization { get; init; }
         private readonly GatewayAttemptBudget _attemptBudget;
         private readonly int _attemptsPerHour;
         private readonly string? _localModel;
@@ -103,10 +106,10 @@ namespace Kombos.Services
         private static readonly GatewayClientGrant FullAccess = new("", "", true, true);
 
         /// <summary>Το δικαίωμα του αιτήματος ή null. Το γενικό token δίνει πλήρη πρόσβαση· χωρίς κανένα token και
-        /// κανέναν πελάτη ισχύει η παλιά ανοιχτή loopback λειτουργία.</summary>
+        /// κανέναν πελάτη ισχύει η παλιά ανοιχτή loopback λειτουργία μόνο αν δεν απαιτείται εξουσιοδότηση.</summary>
         private GatewayClientGrant? Authorize(string[]? headers)
         {
-            if (string.IsNullOrEmpty(_accessTokenHash) && Clients.Count == 0) return FullAccess;
+            if (string.IsNullOrEmpty(_accessTokenHash) && Clients.Count == 0 && !RequireAuthorization) return FullAccess;
             if (!string.IsNullOrEmpty(_accessTokenHash) && IsAuthorized(_accessTokenHash, headers)) return FullAccess;
             foreach (var client in Clients)
                 if (!string.IsNullOrEmpty(client.TokenHash) && IsAuthorized(client.TokenHash, headers)) return client;

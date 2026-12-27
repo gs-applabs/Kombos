@@ -227,6 +227,28 @@ namespace Kombos.Tests
         }
 
         [Fact]
+        public async Task RevokedLastCredentialNeverReopensAnonymousAccess()
+        {
+            int snapshots=0,calls=0;
+            using var server=new GatewayServer(()=>{snapshots++;return new List<GatewayAgentEntry>{new("fixture","key",null,null)};},
+                _=>{},(_,_,_,_)=>{calls++;return Task.FromResult(new ClaudeResult{ReplyText="unexpected"});},
+                TimeSpan.FromSeconds(10)){RequireAuthorization=true};
+            Assert.True(server.TryStart(28479,out var error),error);
+            using var http=new HttpClient();
+            foreach(string? token in new string?[]{null,GatewayServer.CreateAccessToken()})
+            {
+                using var get=new HttpRequestMessage(HttpMethod.Get,"http://127.0.0.1:28479/v1/models");
+                using var post=new HttpRequestMessage(HttpMethod.Post,"http://127.0.0.1:28479/v1/chat/completions")
+                {Content=new StringContent("{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}",Encoding.UTF8,"application/json")};
+                if(token!=null){get.Headers.Authorization=new AuthenticationHeaderValue("Bearer",token);post.Headers.Authorization=new AuthenticationHeaderValue("Bearer",token);}
+                using var discovery=await http.SendAsync(get);using var completion=await http.SendAsync(post);
+                Assert.Equal(HttpStatusCode.Unauthorized,discovery.StatusCode);
+                Assert.Equal(HttpStatusCode.Unauthorized,completion.StatusCode);
+            }
+            Assert.Equal(0,snapshots+calls);
+        }
+
+        [Fact]
         public async Task GatewayClientsGetOnlyTheirOwnRoutes()
         {
             var localOnly = GatewayServer.CreateAccessToken();

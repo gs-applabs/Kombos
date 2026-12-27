@@ -46,6 +46,7 @@ namespace Kombos
         internal string _gatewayLocalModel = "";
         private readonly GatewayAttemptBudget _gatewayAttemptBudget = new();
         internal string _gatewayAccessTokenHash = "";
+        internal bool _gatewayRequireAuthorization;
         internal List<GatewayClientGrant> _gatewayClients = new();
         internal GatewayServer? _gatewayServer;
         internal readonly List<GatewayRequestLogEntry> _gatewayLog = new();
@@ -1071,6 +1072,7 @@ namespace Kombos
             _gatewayEnabled = settings.GatewayEnabled;
             _gatewayAccessTokenHash = settings.GatewayAccessTokenHash ?? "";
             _gatewayClients = settings.GatewayClients?.Where(c => c != null && !string.IsNullOrEmpty(c.TokenHash)).ToList() ?? new();
+            _gatewayRequireAuthorization=settings.GatewayRequireAuthorization||!string.IsNullOrEmpty(_gatewayAccessTokenHash)||(settings.GatewayClients?.Count??0)>0;
             _gatewayPort = settings.GatewayPort > 0 ? settings.GatewayPort : 8420;
             _gatewayAttemptsPerHour = Math.Clamp(settings.GatewayAttemptsPerHour, 0, 10000);
             _gatewayLocalModel = LocalGatewayClient.ValidModel(settings.GatewayLocalModel) ? settings.GatewayLocalModel : "";
@@ -1144,6 +1146,7 @@ namespace Kombos
                 UpdateCheckRepo = _updateCheckRepo,
                 GatewayEnabled = _gatewayEnabled,
                 GatewayAccessTokenHash = _gatewayAccessTokenHash,
+                GatewayRequireAuthorization = _gatewayRequireAuthorization,
                 GatewayClients = _gatewayClients.ToList(),
                 GatewayPort = _gatewayPort,
                 GatewayAttemptsPerHour = _gatewayAttemptsPerHour,
@@ -4784,10 +4787,31 @@ namespace Kombos
 
         /// <summary>"Κόμβος Gateway" (v4.6.0) - ξεκινά/σταματά την τοπική HTTP πύλη ανάλογα με το
         /// _gatewayEnabled. Καλείται στην εκκίνηση και κάθε φορά που ο χρήστης αλλάζει τη ρύθμιση/θύρα.</summary>
+        // Persist the entire credential change first, otherwise keep the old
+        // live listener and configuration. The replacement listener cancels
+        // outstanding requests; already submitted external calls cannot be recalled.
+        internal bool TryChangeGatewayCredentials(List<GatewayClientGrant> clients,string globalHash)
+        {
+            var previousClients=_gatewayClients;
+            var previousHash=_gatewayAccessTokenHash;
+            var previousRequired=_gatewayRequireAuthorization;
+            _gatewayClients=clients.ToList();
+            _gatewayAccessTokenHash=globalHash;
+            _gatewayRequireAuthorization=true;
+            if(!TrySaveSettings())
+            {
+                _gatewayClients=previousClients;_gatewayAccessTokenHash=previousHash;
+                _gatewayRequireAuthorization=previousRequired;
+                return false;
+            }
+            ApplyGatewaySetting();
+            return true;
+        }
+
         internal void ApplyGatewaySetting()
         {
             _gatewayServer?.Dispose();
-            _gatewayServer = new GatewayServer(GetGatewayPriorityAgents, OnGatewayRequestLogged, _gatewayAccessTokenHash, _gatewayAttemptBudget, _gatewayAttemptsPerHour, _gatewayLocalModel) { Clients = _gatewayClients.ToList() };
+            _gatewayServer = new GatewayServer(GetGatewayPriorityAgents, OnGatewayRequestLogged, _gatewayAccessTokenHash, _gatewayAttemptBudget, _gatewayAttemptsPerHour, _gatewayLocalModel) { Clients = _gatewayClients.ToList(), RequireAuthorization=_gatewayRequireAuthorization };
             _gatewayStartError = null;
 
             if (!_gatewayEnabled) return;

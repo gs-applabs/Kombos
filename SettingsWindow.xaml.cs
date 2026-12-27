@@ -303,7 +303,13 @@ namespace Kombos
             }
 
             var secured = !string.IsNullOrEmpty(_owner._gatewayAccessTokenHash);
-            GatewayAuthStatusText.Text = secured ? L.GatewayTokenActive : L.GatewayTokenInactive;
+            GatewayAuthStatusText.Text = secured ? L.GatewayTokenActive :
+                _owner._gatewayRequireAuthorization||_owner._gatewayClients.Count>0?
+                L.PickToolText("Απαιτείται token. Χωρίς γενικό token, επιτρέπονται μόνο οι εξουσιοδοτημένοι πελάτες.",
+                    "Token required. Without a global token, only authorized clients are allowed.",
+                    "Jeton requis. Sans jeton général, seuls les clients autorisés sont admis.",
+                    "Token erforderlich. Ohne allgemeines Token sind nur berechtigte Clients zugelassen."):
+                L.GatewayTokenInactive;
             GatewayDisableTokenButton.IsEnabled = secured;
             GatewayLogPanel.Children.Clear();
             foreach (var entry in _owner._gatewayLog.Take(10))
@@ -348,18 +354,21 @@ namespace Kombos
             var token = GatewayServer.CreateAccessToken();
             try { Clipboard.SetText(token); }
             catch (System.Runtime.InteropServices.ExternalException) { MessageBox.Show(this, L.AnywhereClipboardUnavailable); return; }
-            _owner._gatewayAccessTokenHash = GatewayServer.HashAccessToken(token);
-            _owner.ApplyGatewaySetting();
-            _owner.SaveSettings();
+            if(!_owner.TryChangeGatewayCredentials(_owner._gatewayClients,GatewayServer.HashAccessToken(token)))
+            {
+                MessageBox.Show(this,L.PickToolText("Δεν αποθηκεύτηκε το νέο token. Το παλιό παραμένει ενεργό.","Token was not saved. Previous credential remains active.","Jeton non enregistré. L'ancien reste actif.","Token nicht gespeichert. Das alte bleibt aktiv."));
+                return;
+            }
             RefreshGatewayStatus();
             MessageBox.Show(this, L.GatewayTokenCopied);
         }
         private void GatewayDisableTokenButton_Click(object sender, RoutedEventArgs e)
         {
-            if (MessageBox.Show(this, L.GatewayTokenInactive, L.GatewayHeader, MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-            _owner._gatewayAccessTokenHash = "";
-            _owner.ApplyGatewaySetting();
-            _owner.SaveSettings();
+            if (MessageBox.Show(this,L.PickToolText("Ανάκληση γενικού token; Η πύλη δεν θα δέχεται ανώνυμα αιτήματα.",
+                "Revoke global token? Anonymous requests will remain blocked.","Révoquer le jeton général ? Les requêtes anonymes resteront bloquées.",
+                "Allgemeines Token widerrufen? Anonyme Anfragen bleiben gesperrt."), L.GatewayHeader, MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            if(!_owner.TryChangeGatewayCredentials(_owner._gatewayClients,""))
+                MessageBox.Show(this,L.PickToolText("Η ανάκληση δεν αποθηκεύτηκε.","Revocation was not saved.","Révocation non enregistrée.","Widerruf nicht gespeichert."));
             RefreshGatewayStatus();
         }
 

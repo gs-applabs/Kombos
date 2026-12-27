@@ -1071,38 +1071,84 @@ namespace Kombos
             var local = Check(T("Τοπικό μοντέλο", "Local model", "Modèle local", "Lokales Modell"), true);
             var remote = Check(T("Απομακρυσμένοι πάροχοι (πιθανή χρέωση)", "Remote providers (may cost money)", "Fournisseurs distants (éventuellement payants)", "Externe Anbieter (evtl. kostenpflichtig)"), false);
 
-            void Show() => list.ItemsSource = _owner._gatewayClients.Select(c => $"{c.Name} · local: {(c.AllowLocal ? "✓" : "✗")} · remote: {(c.AllowRemote ? "✓" : "✗")}").ToList();
-            void Apply() { _owner.ApplyGatewaySetting(); _owner.SaveSettings(); Show(); }
+            var status=Label("");
+            AutomationProperties.SetLiveSetting(status,AutomationLiveSetting.Polite);
+            var view=new List<GatewayClientGrant>();
+            void Show(string? selectedName=null)
+            {
+                view=_owner._gatewayClients.ToList();
+                list.ItemsSource=view.Select(c=>$"{c.Name} · "+T("Τοπικό","Local","Local","Lokal")+
+                    $": {(c.AllowLocal?"✓":"✗")} · "+T("Απομακρυσμένο","Remote","Distant","Extern")+$": {(c.AllowRemote?"✓":"✗")}").ToList();
+                list.SelectedIndex=view.FindIndex(c=>c.Name==selectedName);
+                status.Text=_owner._gatewayStartError!=null?L.GatewayStartFailed(_owner._gatewayStartError):
+                    (_owner._gatewayRequireAuthorization||view.Count>0||!string.IsNullOrEmpty(_owner._gatewayAccessTokenHash))?
+                    T("Ανώνυμη πρόσβαση αποκλεισμένη.","Anonymous access blocked.","Accès anonyme bloqué.","Anonymer Zugriff gesperrt."):
+                    T("Παλαιά λειτουργία loopback χωρίς token.","Legacy loopback without token.","Mode loopback ancien sans jeton.","Alter Loopback-Modus ohne Token.");
+            }
+            GatewayClientGrant? Selected()=>list.SelectedIndex>=0&&list.SelectedIndex<view.Count?view[list.SelectedIndex]:null;
+            bool Commit(List<GatewayClientGrant> proposed,string? selection=null)
+            {
+                if(!_owner.TryChangeGatewayCredentials(proposed,_owner._gatewayAccessTokenHash))
+                {
+                    status.Text=T("Η αλλαγή δεν αποθηκεύτηκε. Τα προηγούμενα δικαιώματα διατηρήθηκαν.",
+                        "Change not saved. Previous permissions retained.","Modification non enregistrée. Droits précédents conservés.",
+                        "Änderung nicht gespeichert. Bisherige Rechte bleiben erhalten.");
+                    return false;
+                }
+                Show(selection);return true;
+            }
+            bool Copy(string token)
+            {
+                try{Clipboard.SetText(token);return true;}
+                catch(System.Runtime.InteropServices.ExternalException){status.Text=L.AnywhereClipboardUnavailable;return false;}
+            }
+            list.SelectionChanged+=(_,_)=>{
+                if(Selected() is not {} client)return;
+                local.IsChecked=client.AllowLocal;remote.IsChecked=client.AllowRemote;
+            };
             Show();
 
-            return Stack(Label(T("Κάθε εφαρμογή παίρνει δικό της token και μόνο τα δικαιώματα που της δίνεις. Με έστω έναν πελάτη, κανείς δεν συνδέεται χωρίς token.",
-                    "Each application gets its own token and only the permissions you give it. Once any client exists, nobody connects without a token.",
-                    "Chaque application reçoit son propre jeton et seulement les droits accordés. Dès qu'un client existe, aucune connexion sans jeton.",
-                    "Jede Anwendung erhält ein eigenes Token und nur die erteilten Rechte. Sobald ein Client existiert, geht nichts ohne Token.")),
-                list, Label(T("Όνομα εφαρμογής", "Application name", "Nom de l'application", "Anwendungsname")), name, Row(local, remote),
-                Row(Action(T("Προσθήκη και αντιγραφή token", "Add and copy token", "Ajouter et copier le jeton", "Hinzufügen und Token kopieren"), () =>
-                    {
-                        if (_owner._gatewayClients.Count >= GatewayClientGrant.MaxClients || !GatewayClientGrant.ValidName(name.Text, _owner._gatewayClients)) return;
-                        if (local.IsChecked != true && remote.IsChecked != true) return;
-                        var token = GatewayServer.CreateAccessToken();
-                        try { Clipboard.SetText(token); }
-                        catch (System.Runtime.InteropServices.ExternalException) { MessageBox.Show(this, L.AnywhereClipboardUnavailable); return; }
-                        _owner._gatewayClients.Add(new GatewayClientGrant(name.Text.Trim(), GatewayServer.HashAccessToken(token), remote.IsChecked == true, local.IsChecked == true));
-                        name.Clear();
-                        Apply();
-                        MessageBox.Show(this, L.GatewayTokenCopied);
-                    }),
-                    Action(T("Ανάκληση επιλεγμένου", "Revoke selected", "Révoquer la sélection", "Auswahl widerrufen"), () =>
-                    {
-                        if (list.SelectedIndex < 0) return;
-                        var last = _owner._gatewayClients.Count == 1 && string.IsNullOrEmpty(_owner._gatewayAccessTokenHash);
-                        if (!Confirm(last
-                                ? T("Ήταν ο τελευταίος πελάτης και δεν υπάρχει γενικό token: η πύλη θα δέχεται ξανά κάθε τοπικό πρόγραμμα. Συνέχεια;", "This is the last client and there is no general token: the gateway will accept any local program again. Continue?",
-                                    "Dernier client et aucun jeton général : la passerelle acceptera de nouveau tout programme local. Continuer ?", "Letzter Client ohne allgemeines Token: Das Gateway akzeptiert dann wieder jedes lokale Programm. Fortfahren?")
-                                : T("Ανάκληση του token;", "Revoke this token?", "Révoquer ce jeton ?", "Dieses Token widerrufen?"))) return;
-                        _owner._gatewayClients.RemoveAt(list.SelectedIndex);
-                        Apply();
-                    })));
+            return Stack(Label(T("Κάθε εφαρμογή έχει δικό της token. Η ανάκληση του τελευταίου token δεν επιτρέπει ανώνυμη πρόσβαση.",
+                    "Each application has its own token. Revoking the last token does not allow anonymous access.",
+                    "Chaque application a son jeton. Révoquer le dernier jeton n’autorise pas l’accès anonyme.",
+                    "Jede Anwendung hat ein eigenes Token. Der Widerruf des letzten Tokens erlaubt keinen anonymen Zugriff.")),
+                list, Label(T("Όνομα νέας εφαρμογής","New application name","Nom de la nouvelle application","Name der neuen Anwendung")),name,Row(local,remote),
+                Row(Action(T("Προσθήκη και αντιγραφή token","Add and copy token","Ajouter et copier le jeton","Hinzufügen und Token kopieren"),()=>{
+                    if(_owner._gatewayClients.Count>=GatewayClientGrant.MaxClients||!GatewayClientGrant.ValidName(name.Text,_owner._gatewayClients))
+                    {status.Text=T("Μη έγκυρο ή διπλό όνομα.","Invalid or duplicate name.","Nom invalide ou en double.","Ungültiger oder doppelter Name.");return;}
+                    if(local.IsChecked!=true&&remote.IsChecked!=true)return;
+                    var token=GatewayServer.CreateAccessToken();
+                    if(!Copy(token))return;
+                    var grant=new GatewayClientGrant(name.Text.Trim(),GatewayServer.HashAccessToken(token),remote.IsChecked==true,local.IsChecked==true);
+                    var proposed=_owner._gatewayClients.Append(grant).ToList();
+                    if(Commit(proposed,grant.Name)){name.Clear();MessageBox.Show(this,L.GatewayTokenCopied);}
+                }),
+                Action(T("Αλλαγή δικαιωμάτων","Update permissions","Modifier les droits","Berechtigungen ändern"),()=>{
+                    if(Selected() is not {} client||!_owner._gatewayClients.Contains(client))return;
+                    if(local.IsChecked!=true&&remote.IsChecked!=true)return;
+                    var updated=client with{AllowLocal=local.IsChecked==true,AllowRemote=remote.IsChecked==true};
+                    if(updated==client)return;
+                    if(!Confirm(T("Αλλαγή δικαιωμάτων του επιλεγμένου πελάτη;","Change permissions for selected client?",
+                        "Modifier les droits du client sélectionné ?","Berechtigungen des gewählten Clients ändern?")))return;
+                    Commit(_owner._gatewayClients.Select(c=>c==client?updated:c).ToList(),client.Name);
+                }),
+                Action(T("Ανανέωση token","Rotate token","Renouveler le jeton","Token erneuern"),()=>{
+                    if(Selected() is not {} client||!_owner._gatewayClients.Contains(client))return;
+                    if(!Confirm(T("Το προηγούμενο token θα πάψει να ισχύει.","The old token will stop working.",
+                        "L’ancien jeton cessera de fonctionner.","Das alte Token wird ungültig.")))return;
+                    var token=GatewayServer.CreateAccessToken();
+                    if(!Copy(token))return;
+                    var updated=client with{TokenHash=GatewayServer.HashAccessToken(token)};
+                    if(Commit(_owner._gatewayClients.Select(c=>c==client?updated:c).ToList(),client.Name))
+                        MessageBox.Show(this,L.GatewayTokenCopied);
+                }),
+                Action(T("Ανάκληση επιλεγμένου","Revoke selected","Révoquer la sélection","Auswahl widerrufen"),()=>{
+                    if(Selected() is not {} client||!_owner._gatewayClients.Contains(client))return;
+                    if(!Confirm(T("Ανάκληση token; Η ανώνυμη πρόσβαση θα παραμείνει αποκλεισμένη.",
+                        "Revoke token? Anonymous access will remain blocked.","Révoquer le jeton ? L’accès anonyme restera bloqué.",
+                        "Token widerrufen? Anonymer Zugriff bleibt gesperrt.")))return;
+                    Commit(_owner._gatewayClients.Where(c=>c!=client).ToList());
+                })),status);
         }
 
         // ---------- μνήμη ----------
