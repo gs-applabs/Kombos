@@ -19,7 +19,8 @@
     <ApplicationIcon>kombos.ico</ApplicationIcon>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(OpsisWpfCertification)' == 'true'">
+  <!-- Stable 0.7.0 now contains the shared WPF API; normal builds must use it too. -->
+  <PropertyGroup>
     <DefineConstants>$(DefineConstants);OPSIS_WPF_CANDIDATE</DefineConstants>
   </PropertyGroup>
 
