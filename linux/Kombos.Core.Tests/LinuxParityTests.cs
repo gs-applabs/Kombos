@@ -20,6 +20,18 @@ public sealed class LinuxParityTests
     }
 
     [Fact]
+    public void ChatRefreshRetainsExplicitModelAndUnsentDraft()
+    {
+        var models=new[]{"model-a","model-b"};
+        Assert.Equal("model-a",LinuxChatContinuity.SelectModel(models,""));
+        Assert.Equal("model-b",LinuxChatContinuity.SelectModel(models,"model-b"));
+        Assert.Null(LinuxChatContinuity.SelectModel(models,"unavailable"));
+        Assert.Null(LinuxChatContinuity.SelectModel(Array.Empty<string>(),"model-a"));
+        Assert.Equal("",LinuxChatContinuity.AfterSend("sent","sent"));
+        Assert.Equal("next message",LinuxChatContinuity.AfterSend("next message","sent"));
+    }
+
+    [Fact]
     public void ProjectCatalogRoundTripsAndCorruptionIsNotOverwritten()
     {
         var root=Path.Combine(Path.GetTempPath(),"kombos-project-test-"+Guid.NewGuid().ToString("N"));

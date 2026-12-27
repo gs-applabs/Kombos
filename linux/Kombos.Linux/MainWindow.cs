@@ -28,7 +28,7 @@ internal sealed class MainWindow : Window
     private StackPanel _projectNav = null!;
     private TextBlock _projectHeading = null!;
     private Conversation _current = new();
-    private bool _dark, _busy;
+    private bool _dark, _busy, _closing;
     private string _category = Catalog.Categories.First().Id;
     private string _draft = "", _query = "", _chosenModel = "";
     private List<string> _localModels = new();
@@ -58,7 +58,7 @@ internal sealed class MainWindow : Window
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         { _projectCatalogUnavailable = true; Console.Error.WriteLine("Project catalog unavailable: " + ex.GetType().Name); }
         _current = _conversations.FirstOrDefault() ?? new Conversation();
-        Closing += (_, _) => { _request?.Cancel(); _gateway.Dispose(); };
+        Closing += (_, _) => { _closing=true; _request?.Cancel(); _gateway.Dispose(); };
         Rebuild();
     }
 
@@ -173,8 +173,8 @@ internal sealed class MainWindow : Window
         heading.Children.Add(Text(T("Τοπικός agent · εγγενής έκδοση Linux υπό ανάπτυξη","Local agent · native Linux development build","Agent local · version Linux en développement","Lokaler Agent · Linux-Entwicklungsversion"),13,true));
         var provider = new StackPanel { Orientation=Orientation.Horizontal, Spacing=8 };
         _model = new ComboBox { MinWidth=220, ItemsSource=_localModels };
-        if (_localModels.Contains(_chosenModel)) _model.SelectedItem=_chosenModel;
-        else if (_localModels.Count>0) _model.SelectedIndex=0;
+        _model.SelectedItem=LinuxChatContinuity.SelectModel(_localModels,_chosenModel);
+        _model.SelectionChanged+=(_,_)=>{if(_model.SelectedItem is string selected)_chosenModel=selected;};
         provider.Children.Add(_model);
         provider.Children.Add(ActionButton(T("Εντοπισμός Ollama","Discover Ollama","Détecter Ollama","Ollama erkennen"), () => _ = DiscoverAsync()));
         heading.Children.Add(provider);
@@ -368,19 +368,24 @@ internal sealed class MainWindow : Window
         using var cts=new CancellationTokenSource(TimeSpan.FromSeconds(8)); _request=cts;
         try
         {
-            _localModels=await LocalCapabilities.ModelsAsync(cts.Token);
+            var models=await LocalCapabilities.ModelsAsync(cts.Token);
+            cts.Token.ThrowIfCancellationRequested();
+            if(_closing)return;
+            var preferred=_model.SelectedItem as string??_chosenModel;
+            _localModels=models;
             _model.ItemsSource=_localModels;
-            if(_localModels.Count>0)_model.SelectedIndex=0;
+            _model.SelectedItem=LinuxChatContinuity.SelectModel(_localModels,preferred);
             _status.Text=_localModels.Count>0 ? _localModels.Count+" local model(s)" : T("Δεν βρέθηκε τοπικό μοντέλο","No local model found","Aucun modèle local","Kein lokales Modell");
         }
-        catch(OperationCanceledException){_status.Text=T("Ακυρώθηκε","Cancelled","Annulé","Abgebrochen");}
-        catch(Exception){_status.Text=T("Αποτυχία εντοπισμού","Local discovery failed","Échec de détection","Erkennung fehlgeschlagen");}
-        finally{_request=null;Busy(false);}
+        catch(OperationCanceledException){if(!_closing)_status.Text=T("Ακυρώθηκε","Cancelled","Annulé","Abgebrochen");}
+        catch(Exception){if(!_closing)_status.Text=T("Αποτυχία εντοπισμού","Local discovery failed","Échec de détection","Erkennung fehlgeschlagen");}
+        finally{_request=null;if(!_closing)Busy(false);}
     }
     private async Task SendAsync()
     {
         if(_busy)return;
-        var prompt=(_input.Text??"").Trim();
+        var sentDraft=_input.Text??"";
+        var prompt=sentDraft.Trim();
         var model=_model.SelectedItem as string;
         if(!LocalGatewayClient.ValidModel(model)||prompt.Length is 0 or >16000)
         {
@@ -400,19 +405,22 @@ internal sealed class MainWindow : Window
             if(project!=null&&!string.IsNullOrWhiteSpace(project.Instructions))
                 systemPrompt+="\n\nProject instructions:\n"+project.Instructions;
             var result=await LocalGatewayClient.SendAsync(model!,systemPrompt,history,cts.Token);
+            cts.Token.ThrowIfCancellationRequested();
+            if(_closing)return;
             _current.History.Add(turn);
             _current.History.Add(new ChatTurn {Role="assistant",Content=result.ReplyText});
             _current.Title=string.IsNullOrWhiteSpace(_current.Title)?prompt[..Math.Min(45,prompt.Length)]:_current.Title;
             _current.UpdatedAtUtc=DateTime.UtcNow.ToString("O");
             if(!_conversations.Contains(_current))_conversations.Add(_current);
             _tokens+=result.InputTokens+result.OutputTokens;
-            _input.Text=""; RenderChat(); RenderHistory(); UpdateUsage();
+            _input.Text=LinuxChatContinuity.AfterSend(_input.Text??"",sentDraft);
+            RenderChat(); RenderHistory(); UpdateUsage();
             ConversationStore.WriteAtomic(Path.Combine(AppPaths.Root,"conversations.json"),ConversationStore.Serialize(_conversations));
             _status.Text=T("Ελήφθη τοπική απάντηση","Local response received","Réponse locale reçue","Lokale Antwort erhalten");
         }
-        catch(OperationCanceledException){_status.Text=T("Ακυρώθηκε","Cancelled","Annulé","Abgebrochen");}
-        catch(Exception){_status.Text=T("Αποτυχία τοπικής κλήσης ή αποθήκευσης","Local request or local save failed","Échec de la requête ou de l’enregistrement","Lokaler Aufruf oder Speicherung fehlgeschlagen");}
-        finally{_request=null;Busy(false);}
+        catch(OperationCanceledException){if(!_closing)_status.Text=T("Ακυρώθηκε","Cancelled","Annulé","Abgebrochen");}
+        catch(Exception){if(!_closing)_status.Text=T("Αποτυχία τοπικής κλήσης ή αποθήκευσης","Local request or local save failed","Échec de la requête ou de l’enregistrement","Lokaler Aufruf oder Speicherung fehlgeschlagen");}
+        finally{_request=null;if(!_closing)Busy(false);}
     }
 
     private async Task ShowPromptsAsync()
