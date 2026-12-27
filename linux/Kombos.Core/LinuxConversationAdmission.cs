@@ -54,6 +54,15 @@ internal static class LinuxConversationAdmission
         }).ToList();
     }
 
+    internal static List<KombosProject> RemoveEmptyProject(List<KombosProject> projects,List<Conversation> conversations,string projectId)
+    {
+        Validate(conversations);
+        if(!projects.Any(p=>p.Id==projectId))throw new ArgumentException("Project not found.");
+        if(conversations.Any(c=>c.ProjectId==projectId))
+            throw new InvalidOperationException("Move conversations before deleting their project.");
+        return projects.Where(p=>p.Id!=projectId).ToList();
+    }
+
     internal static bool TrySave(string path,List<Conversation> rows)
     {
         try{Save(path,rows);return true;}

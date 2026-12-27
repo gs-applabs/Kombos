@@ -37,3 +37,5 @@ Local discovery distinguishes a valid empty Ollama catalog from transport or mal
 If saving a received local reply fails, the reply remains visible in memory, the user receives an explicit unsaved warning and further sends are blocked for that session. Copy the reply before closing; the previous on-disk files are not deliberately replaced during corruption recovery.
 
 Native project reassignment: explicitly move a saved conversation to another local project or no project. Persist the new snapshot before changing the visible project; existing turns remain unchanged. A failed save does not move the conversation. Project instructions apply to future explicit local sends only.
+
+Native project deletion is explicit and limited to empty projects: move saved conversations first, preserve any active draft, then confirm deletion. Project data are saved before changing the visible catalog. No conversation or project files are deleted by this action.

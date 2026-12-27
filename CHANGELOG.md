@@ -6,6 +6,10 @@ languages (Greek, English, French, German) - is always available inside the app 
 
 ## v5.0.0 — Unpublished development candidate
 
+- Linux: confirmed empty-project deletion without orphaning saved conversations.
+
+<!-- R5-CONTINUITY {"id":"R5-KOM-LINUX-EMPTY-PROJECT-DELETION-20261227","baseline":"b932713c245cfe235540da81e5ee697e37872091","requirements":["R45-LNX-08","KOM-01"],"existing":"Native project creation/editing/reassignment; no deletion.","delta":"Explicit confirmed empty-project removal, refuses occupied projects and unsent active draft, saves before UI update; core regression and docs.","design":"Reuse strict project store and conversation admission; never delete conversation data.","tests":"Regression authored not executed.","paths":["linux/Kombos.Core/LinuxConversationAdmission.cs","linux/Kombos.Linux/MainWindow.cs","linux/Kombos.Core.Tests/LinuxParityTests.cs","linux/README.md"],"limitations":"No multi-process transactional locking; native acceptance pending."} -->
+
 - Linux: move saved conversations between local projects or remove project assignment.
 
 <!-- R5-CONTINUITY {"id":"R5-KOM-LINUX-CONVERSATION-REASSIGNMENT-20261227","baseline":"042393a50fe7c4ccbdc73805c3268967943aa939","requirements":["KOM-01","R45-LNX-08"],"existing":"Native projects and filtered history; no move action.","delta":"Add explicit native project reassignment of saved conversations, prepare snapshot without modifying live records, save before visible reassignment, preserve draft/history and stop on failed storage. Add regression.","design":"Reuse existing conversation admission and project catalog, four languages, no cloud or new storage.","tests":"Source and anchors checked; new test authored not run.","paths":["linux/Kombos.Linux/MainWindow.cs","linux/Kombos.Core/LinuxConversationAdmission.cs","linux/Kombos.Core.Tests/LinuxParityTests.cs","linux/README.md"],"preserve":["Windows branch","Local-only Ollama","Existing history and privacy","No extra queue"],"limitations":"Project deletion and cross-process concurrency remain outstanding; native acceptance pending."} -->

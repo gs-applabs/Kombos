@@ -124,6 +124,19 @@ public sealed class LinuxParityTests
     }
 
     [Fact]
+    public void EmptyProjectRemovalCannotOrphanConversations()
+    {
+        var occupied=new Kombos.Models.KombosProject{Name="Occupied"};
+        var empty=new Kombos.Models.KombosProject{Name="Empty"};
+        var projects=new List<Kombos.Models.KombosProject>{occupied,empty};
+        var rows=new List<Kombos.Models.Conversation>{new(){ProjectId=occupied.Id}};
+        Assert.Throws<InvalidOperationException>(()=>LinuxConversationAdmission.RemoveEmptyProject(projects,rows,occupied.Id));
+        Assert.Same(occupied,Assert.Single(LinuxConversationAdmission.RemoveEmptyProject(projects,rows,empty.Id)));
+        Assert.Equal(2,projects.Count);
+        Assert.Throws<ArgumentException>(()=>LinuxConversationAdmission.RemoveEmptyProject(projects,rows,"missing"));
+    }
+
+    [Fact]
     public void ProjectCatalogRoundTripsAndCorruptionIsNotOverwritten()
     {
         var root=Path.Combine(Path.GetTempPath(),"kombos-project-test-"+Guid.NewGuid().ToString("N"));

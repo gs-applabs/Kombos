@@ -334,12 +334,14 @@ internal sealed class MainWindow : Window
         var status=Text("",12,true);
         var editList=_projects.OrderBy(p=>p.Name,StringComparer.CurrentCultureIgnoreCase).ToList();
         var labels=new List<string>{T("Νέο έργο","New project","Nouveau projet","Neues Projekt")};
+        var confirmDelete=new CheckBox{Content=T("Επιβεβαιώνω τη διαγραφή του κενού έργου","Confirm deleting the empty project","Confirmer la suppression du projet vide","Löschen des leeren Projekts bestätigen")};
         labels.AddRange(editList.Select(p=>p.Name));
         existing.ItemsSource=labels;
         existing.SelectionChanged+=(_,_)=>{
             var i=existing.SelectedIndex-1;
             name.Text=i>=0&&i<editList.Count?editList[i].Name:"";
             instructions.Text=i>=0&&i<editList.Count?editList[i].Instructions:"";
+            confirmDelete.IsChecked=false;
         };
         existing.SelectedIndex=0;
         panel.Children.Add(existing);
@@ -364,6 +366,39 @@ internal sealed class MainWindow : Window
             }
             catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or JsonException)
             {status.Text=T("Αποτυχία αποθήκευσης έργου","Project save failed","Échec de l’enregistrement","Projekt konnte nicht gespeichert werden");}
+        }));
+        panel.Children.Add(confirmDelete);
+        panel.Children.Add(ActionButton(T("Διαγραφή κενού έργου","Delete empty project","Supprimer le projet vide","Leeres Projekt löschen"),()=>{
+            int index=existing.SelectedIndex-1;
+            if(index<0||index>=editList.Count||confirmDelete.IsChecked!=true)return;
+            var target=editList[index];
+            try
+            {
+                if(_historyReadOnly||LinuxConversationAdmission.Load(HistoryPath).ReadOnly)
+                {status.Text=HistoryRecoveryMessage();return;}
+                // Refuse to delete a project referenced in either the current
+                // session or the latest admitted on-disk conversation catalog.
+                var disk=LinuxConversationAdmission.Load(HistoryPath);
+                if(disk.ReadOnly||_conversations.Concat(disk.Conversations).Any(c=>c.ProjectId==target.Id)||
+                    _current.ProjectId==target.Id&&!string.IsNullOrWhiteSpace(_input.Text))
+                {
+                    status.Text=T("Μετακινήστε τις συνομιλίες και διατηρήστε το πρόχειρο πριν τη διαγραφή.",
+                        "Move conversations and preserve the draft before deletion.",
+                        "Déplacez les conversations et conservez le brouillon avant suppression.",
+                        "Unterhaltungen verschieben und Entwurf vor dem Löschen sichern.");
+                    return;
+                }
+                var next=LinuxConversationAdmission.RemoveEmptyProject(_projects,_conversations,target.Id);
+                ProjectsListStore.SaveStrict(next);
+                _projects=next;
+                if(_current.ProjectId==target.Id)_current.ProjectId=null;
+                if(_selectedProjectId==target.Id)_selectedProjectId=null;
+                RenderProjectNav();RenderHistory();RenderChat();
+                _status.Text=T("Διαγράφηκε το κενό έργο","Empty project deleted","Projet vide supprimé","Leeres Projekt gelöscht");
+                w.Close();
+            }
+            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or ArgumentException)
+            {status.Text=T("Η διαγραφή δεν ολοκληρώθηκε","Deletion not completed","Suppression non terminée","Löschen nicht abgeschlossen");}
         }));
         panel.Children.Add(status);
         w.Content=new ScrollViewer {Content=panel};
