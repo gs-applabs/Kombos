@@ -69,6 +69,26 @@ public sealed class LinuxParityTests
     }
 
     [Fact]
+    public async Task LocalEvaluationBatchUsesSamePromptsAndBoundedCalls()
+    {
+        var calls=new List<string>();
+        Task<(string Reply,long In,long Out)> Call(string model,string prompt,CancellationToken ct)
+        {
+            calls.Add(model+":"+prompt);return Task.FromResult(("reply",1L,2L));
+        }
+        var prompts=new[]{"first","second"};var models=new[]{"model-a","model-b"};
+        Assert.Empty(await LinuxEvaluationSession.RunBatchAsync(prompts,models,false,default,fixture:Call));
+        Assert.Empty(calls);
+        var results=await LinuxEvaluationSession.RunBatchAsync(prompts,models,true,default,fixture:Call);
+        Assert.Equal(new[]{"model-a:first","model-b:first","model-a:second","model-b:second"},calls);
+        Assert.Equal(new[]{1,1,2,2},results.Select(r=>r.Prompt));
+        Assert.Single(results.Select(r=>r.Workload).Distinct());
+        Assert.All(Evaluation.Summarize(results),row=>Assert.Equal(2,row.Runs));
+        Assert.Throws<ArgumentException>(()=>LinuxEvaluationSession.RunBatchAsync(Enumerable.Repeat("x",11).ToArray(),models,true,default,fixture:Call));
+        Assert.Equal(4,calls.Count);
+    }
+
+    [Fact]
     public void MoveConversationPreservesOriginalUntilSaveAndRetainsOtherRows()
     {
         var first=new Kombos.Models.Conversation{Title="First",ProjectId="old"};
