@@ -1067,6 +1067,7 @@ namespace Kombos
             _guideDontShow = settings.GuideDontShow;
             _suiteOffered = settings.SuiteOffered;
             _notifyNewVersions = settings.NotifyNewVersions;
+            _useWindowsReleaseBalloon = settings.UseWindowsReleaseBalloon;
             Topmost = _alwaysOnTop;
 
             // \u03a0\u03b1\u03bb\u03b9\u03ac \u03b1\u03c0\u03bf\u03b8\u03b7\u03ba\u03b5\u03c5\u03bc\u03ad\u03bd\u03b5\u03c2 \u03c1\u03c5\u03b8\u03bc\u03af\u03c3\u03b5\u03b9\u03c2 \u03b4\u03b5\u03bd \u03ad\u03c7\u03bf\u03c5\u03bd AppThemeMode - \u03bc\u03b5\u03c4\u03b1\u03bd\u03b1\u03c3\u03c4\u03b5\u03cd\u03b5\u03b9 \u03b1\u03c0\u03cc \u03c4\u03bf IsDark \u03c3\u03b5 \u03c7\u03b5\u03b9\u03c1\u03bf\u03ba\u03af\u03bd\u03b7\u03c4\u03bf
@@ -1116,6 +1117,7 @@ namespace Kombos
                 GuideSeenVersion = _guideSeenVersion,
                 GuideDontShow = _guideDontShow,
                 SuiteOffered = _suiteOffered,
+                UseWindowsReleaseBalloon = _useWindowsReleaseBalloon,
                 NotifyNewVersions = _notifyNewVersions
             });
         }

@@ -33,6 +33,8 @@ namespace Kombos
         private bool _guideDontShow;
         private bool _suiteOffered;
         internal bool _notifyNewVersions = true;
+        internal bool _useWindowsReleaseBalloon = true;
+        private bool _updateCheckInFlight;
         private bool _flyInProgress;
 
         /// <summary>"major.minor" της τρέχουσας έκδοσης - ο οδηγός ξαναεμφανίζεται σε κάθε νέα μείζονα/ελάσσονα.</summary>
@@ -559,13 +561,31 @@ namespace Kombos
             _updateTimer.Tick += async (s, e) =>
             {
                 _updateTimer!.Interval = TimeSpan.FromHours(24);
-                if (!_notifyNewVersions) return;
-                var info = await _updateNotifier!.CheckAsync();
-                if (info == null) return;
-                _updateNotifier.MarkNotified(info.Version);
-                ShowUpdateToast(info);
-                if (!IsActive || !IsVisible)
-                    _trayIcon?.ShowNotification("Κόμβος", SuiteStrings.BalloonText(info.Version), () => Dispatcher.Invoke(() => OpenExternalUrl(info.HtmlUrl)));
+                if (!_notifyNewVersions || _reallyExiting || _updateCheckInFlight) return;
+                _updateCheckInFlight = true;
+                var notifier = _updateNotifier!;
+                try
+                {
+                    var info = await notifier.CheckAsync();
+                    if (info == null || _reallyExiting || !_notifyNewVersions ||
+                        !ReferenceEquals(_updateNotifier, notifier)) return;
+                    _updateTimer.Interval = TimeSpan.FromMinutes(30);
+                    var title = "Κόμβος";
+                    var body = SuiteStrings.BalloonText(info.Version);
+                    if (notifier.TryPresent(info, _useWindowsReleaseBalloon, title, body,
+                        () =>
+                        {
+                            if (!IsActive || !IsVisible || WindowState == WindowState.Minimized || _updateInstalling ||
+                                UpdateToast.Visibility == Visibility.Visible) return false;
+                            ShowUpdateToast(info);
+                            return UpdateToast.Visibility == Visibility.Visible;
+                        },
+                        () => _trayIcon?.TryShowNotification(title, body,
+                            () => Dispatcher.Invoke(() => { if (!_reallyExiting) OpenExternalUrl(info.HtmlUrl); })) == true))
+                        _updateTimer.Interval = TimeSpan.FromHours(24);
+                }
+                catch { /* optional release presentation must not terminate the UI dispatcher */ }
+                finally { _updateCheckInFlight = false; }
             };
             _updateTimer.Start();
         }

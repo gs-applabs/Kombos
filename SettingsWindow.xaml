@@ -347,6 +347,9 @@
                                 <CheckBox x:Name="NotifyNewVersionsCheckBox" FontSize="12" FontWeight="Normal" Margin="0,0,0,8"
                                           Foreground="{DynamicResource InkBrush}" Checked="NotifyNewVersionsCheckBox_Changed"
                                           Unchecked="NotifyNewVersionsCheckBox_Changed"/>
+                                <CheckBox x:Name="WindowsReleaseBalloonCheckBox" FontSize="12" FontWeight="Normal" Margin="0,0,0,8"
+                                          Foreground="{DynamicResource InkBrush}" Checked="WindowsReleaseBalloonCheckBox_Changed"
+                                          Unchecked="WindowsReleaseBalloonCheckBox_Changed"/>
                                 <TextBlock x:Name="UpdatesHintText" TextWrapping="Wrap" FontSize="10" FontWeight="Normal" Margin="0,0,0,6"
                                            Foreground="{DynamicResource InkSoftBrush}"/>
                                 <TextBox x:Name="UpdateRepoBox" Padding="5" FontSize="10.5" Margin="0,0,0,6"

@@ -64,6 +64,30 @@ namespace Kombos.Tests
             return r;
         }
 
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void ReleasePresentationIsExclusiveAndRetriesRefusal(bool native)
+        {
+            var store = new UpdateNoticeStore(Path.Combine(_dir, "admit.json"));
+            using var http = new HttpClient();
+            var notifier = new UpdateNotifier(http, store, "o/r", "4.8.2");
+            var info = new ReleaseInfo("v9.1.2", "9.1.2", "https://github.com/o/r/releases/tag/v9.1.2");
+            int custom = 0, windows = 0;
+            bool Custom() { custom++; return custom > 1; }
+            bool Native() { windows++; return windows > 1; }
+            Assert.False(notifier.TryPresent(info, native, "Release", "Body", Custom, Native));
+            Assert.Equal("", store.Load().NotifiedVersion);
+            Assert.True(notifier.TryPresent(info, native, "Release", "Body", Custom, Native));
+            Assert.Equal(native ? 0 : 2, custom);
+            Assert.Equal(native ? 2 : 0, windows);
+            Assert.Equal("9.1.2", store.Load().NotifiedVersion);
+            Assert.False(notifier.TryPresent(info with { Version = "9.1.2.0" }, !native, "Release", "Body",
+                () => throw new Exception("Duplicate"), () => throw new Exception("Duplicate")));
+            notifier.MarkNotified("9.0.0");
+            Assert.Equal("9.1.2", store.Load().NotifiedVersion);
+        }
+
         [Fact]
         public async Task NotifiesOncePerVersion_ThenRemembers()
         {

@@ -19,6 +19,10 @@
     <ApplicationIcon>kombos.ico</ApplicationIcon>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(OpsisWpfCertification)' == 'true'">
+    <DefineConstants>$(DefineConstants);OPSIS_WPF_CANDIDATE</DefineConstants>
+  </PropertyGroup>
+
   <ItemGroup>
     <Resource Include="kombos.ico" />
   </ItemGroup>

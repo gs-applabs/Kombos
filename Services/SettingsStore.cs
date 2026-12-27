@@ -50,6 +50,7 @@ namespace Kombos.Services
         public bool SuiteOffered { get; set; } = false;
         /// <summary>Αυτόματη ειδοποίηση για νέες εκδόσεις (1 έλεγχος GitHub / 24ωρο).</summary>
         public bool NotifyNewVersions { get; set; } = true;
+        public bool UseWindowsReleaseBalloon { get; set; } = true;
         public string CustomInstructions { get; set; } = "";
         /// <summary>Απομακρυσμένοι MCP servers, μία γραμμή ανά server με μορφή "όνομα|https://url" - μόνο για
         /// τον Claude (mcp_servers param του Messages API). Απλή μορφή αντί για πλήρες UI λίστας, σκόπιμα.</summary>

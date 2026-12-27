@@ -19,6 +19,7 @@ namespace Kombos.Services
         private ToolStripMenuItem? _guideItem;
         private ToolStripMenuItem? _suiteItem;
         private Action? _balloonAction;
+        private bool _disposed;
 
         public event Action? OpenRequested;
         public event Action? NewChatRequested;
@@ -59,6 +60,7 @@ namespace Kombos.Services
                 ContextMenuStrip = menu
             };
             _icon.DoubleClick += (s, e) => OpenRequested?.Invoke();
+            _icon.BalloonTipClosed += (s, e) => _balloonAction = null;
             _icon.BalloonTipClicked += (s, e) =>
             {
                 var action = _balloonAction; _balloonAction = null;
@@ -69,15 +71,25 @@ namespace Kombos.Services
         /// <summary>Ειδοποίηση (balloon) όταν φτάνει απάντηση ενώ το παράθυρο δεν είναι στο προσκήνιο - κλικ
         /// πάνω της φέρνει το Kombos μπροστά, ίδια λογική με διπλό κλικ στο εικονίδιο.</summary>
         public void ShowNotification(string title, string text, Action? onClick = null)
+            => TryShowNotification(title, text, onClick);
+
+        // Accepted means submitted to Windows, not observed on screen.
+        public bool TryShowNotification(string title, string text, Action? onClick = null)
         {
+            if (_disposed || !_icon.Visible || _icon.Icon == null ||
+                string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(text)) return false;
+            var previous = _balloonAction;
             try
             {
                 _balloonAction = onClick;
-                _icon.BalloonTipTitle = title;
-                _icon.BalloonTipText = Truncate(text, 240);
-                _icon.ShowBalloonTip(4000);
+                _icon.ShowBalloonTip(4000, Truncate(title), Truncate(text, 240), ToolTipIcon.Info);
+                return true;
             }
-            catch { /* όχι κρίσιμο αν αποτύχει (π.χ. Focus Assist/Do Not Disturb) */ }
+            catch
+            {
+                _balloonAction = previous;
+                return false;
+            }
         }
 
         /// <summary>Προσθέτει στο μενού του tray τα "Οδηγός καλωσορίσματος" και "Η οικογένεια Opsis" (πριν το Έξοδος).</summary>
@@ -124,10 +136,19 @@ namespace Kombos.Services
         }
 
         // Το NotifyIcon.Text έχει ιστορικό όριο 63 χαρακτήρων σε παλιότερα Windows - κόβουμε προληπτικά.
-        private static string Truncate(string s, int max = 63) => s.Length > max ? s[..(max - 1)] + "…" : s;
+        private static string Truncate(string s, int max = 63)
+        {
+            if (s.Length <= max) return s;
+            int length = max - 1;
+            if (length > 0 && char.IsHighSurrogate(s[length - 1])) length--;
+            return s[..length] + "…";
+        }
 
         public void Dispose()
         {
+            if (_disposed) return;
+            _disposed = true;
+            _balloonAction = null;
             _icon.Visible = false;
             _icon.Dispose();
         }

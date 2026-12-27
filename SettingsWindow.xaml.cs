@@ -165,6 +165,12 @@ namespace Kombos
             NotifyNewVersionsCheckBox.IsChecked = _owner._notifyNewVersions;
             NotifyNewVersionsCheckBox.Checked += NotifyNewVersionsCheckBox_Changed;
             NotifyNewVersionsCheckBox.Unchecked += NotifyNewVersionsCheckBox_Changed;
+            WindowsReleaseBalloonCheckBox.Content = new System.Windows.Controls.TextBlock { Text = SuiteStrings.WindowsReleaseBalloon, TextWrapping = System.Windows.TextWrapping.Wrap };
+            WindowsReleaseBalloonCheckBox.Checked -= WindowsReleaseBalloonCheckBox_Changed;
+            WindowsReleaseBalloonCheckBox.Unchecked -= WindowsReleaseBalloonCheckBox_Changed;
+            WindowsReleaseBalloonCheckBox.IsChecked = _owner._useWindowsReleaseBalloon;
+            WindowsReleaseBalloonCheckBox.Checked += WindowsReleaseBalloonCheckBox_Changed;
+            WindowsReleaseBalloonCheckBox.Unchecked += WindowsReleaseBalloonCheckBox_Changed;
             UpdatesExpander.Header = L.UpdatesHeader;
             UpdatesHintText.Text = L.UpdatesHint;
             UpdateRepoBox.Text = UpdateInstaller.OfficialRepository;
@@ -601,6 +607,12 @@ namespace Kombos
         {
             _owner.ShowSuite();
             Close();
+        }
+
+        private void WindowsReleaseBalloonCheckBox_Changed(object sender, RoutedEventArgs e)
+        {
+            _owner._useWindowsReleaseBalloon = WindowsReleaseBalloonCheckBox.IsChecked == true;
+            _owner.SaveSettings();
         }
 
         private void NotifyNewVersionsCheckBox_Changed(object sender, RoutedEventArgs e)

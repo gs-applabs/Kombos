@@ -99,7 +99,7 @@ namespace Kombos.Services
 
                 if (!VersionComparer.IsNewer(state.LatestTag, _current)) return null;
                 var version = state.LatestTag.TrimStart('v', 'V');
-                if (string.Equals(state.NotifiedVersion, version, StringComparison.OrdinalIgnoreCase)) return null;
+                if (!VersionComparer.IsNewer(version, string.IsNullOrWhiteSpace(state.NotifiedVersion) ? "0" : state.NotifiedVersion)) return null;
                 if (!IsAllowedReleaseUrl(state.LatestUrl)) return null;
                 if (string.Equals(_repo, UpdateInstaller.OfficialRepository, StringComparison.OrdinalIgnoreCase) &&
                     !UpdateInstaller.IsOfficialReleaseUrl(state.LatestUrl, state.LatestTag)) return null;
@@ -112,8 +112,30 @@ namespace Kombos.Services
         public void MarkNotified(string version)
         {
             var s = _store.Load();
+            if (!VersionComparer.IsNewer(version, string.IsNullOrWhiteSpace(s.NotifiedVersion) ? "0" : s.NotifiedVersion)) return;
             s.NotifiedVersion = version;
             _store.Save(s);
+        }
+
+#if OPSIS_WPF_CANDIDATE
+        private readonly Opsis.UI.Wpf.NotificationRouter _notifications = new();
+#endif
+        public bool TryPresent(ReleaseInfo info, bool native, string title, string body, Func<bool> custom, Func<bool> windows)
+        {
+            var seen = _store.Load().NotifiedVersion;
+            if (!VersionComparer.IsNewer(info.Version, string.IsNullOrWhiteSpace(seen) ? "0" : seen)) return false;
+#if OPSIS_WPF_CANDIDATE
+            if (!VersionComparer.TryParse(info.Version, out var parts, out _)) return false;
+            var result = _notifications.Present(new Opsis.UI.Wpf.NotificationMessage(
+                "kombos.release:" + string.Join(".", parts), title, body),
+                native ? Opsis.UI.Wpf.NotificationChannel.WindowsBalloon : Opsis.UI.Wpf.NotificationChannel.Custom,
+                _ => custom(), _ => windows());
+            bool accepted = result is Opsis.UI.Wpf.NotificationResult.Accepted or Opsis.UI.Wpf.NotificationResult.Duplicate;
+#else
+            bool accepted = native ? windows() : custom();
+#endif
+            if (accepted) MarkNotified(info.Version);
+            return accepted;
         }
 
         public static bool IsAllowedReleaseUrl(string url) =>

@@ -95,6 +95,11 @@ namespace Kombos.Localization
             $"Kombos {version} is available - click to see what's new.",
             $"Kombos {version} est disponible - cliquez pour voir les nouveautés.",
             $"Kombos {version} ist verfügbar - klicken, um Neuigkeiten zu sehen.");
+        public static string WindowsReleaseBalloon => T(
+            "Ειδοποίηση νέας έκδοσης μέσω Windows (αλλιώς μέσα στον Κόμβο)",
+            "New version notification via Windows (otherwise inside Kombos)",
+            "Notification de nouvelle version via Windows (sinon dans Kombos)",
+            "Versionsbenachrichtigung über Windows (sonst in Kombos)");
         public static string NotifyNewVersions => T("Ειδοποίηση για νέες εκδόσεις (ένας έλεγχος GitHub το 24ωρο, χωρίς τηλεμετρία)",
             "Notify about new versions (one GitHub check per day, no telemetry)",
             "Notifier des nouvelles versions (une vérification GitHub par jour, sans télémétrie)",
