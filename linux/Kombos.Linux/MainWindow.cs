@@ -162,6 +162,7 @@ internal sealed class MainWindow : Window
         side.Children.Add(ActionButton(T("Εργαστήριο","Lab","Atelier","Werkstatt"), () => _ = ShowLabAsync(),true));
         side.Children.Add(ActionButton(T("Έρευνα","Research","Recherche","Recherche"), () => _ = ShowResearchAsync(),true));
         side.Children.Add(ActionButton("Gateway", () => _ = ShowGatewayAsync(),true));
+        side.Children.Add(ActionButton(T("Σύγκριση AI","Compare AI","Comparer IA","KI-Vergleich"),()=>_ = ShowEvaluationAsync(),true));
         side.Children.Add(new TextBlock { Text=L.ProjectsSectionLabel, Foreground=Brushes.White, Margin=new Thickness(0,10,0,2), TextWrapping=TextWrapping.Wrap });
         side.Children.Add(ActionButton(L.ProjectsNewButton,()=>_ = EditProjectsAsync(),true));
         _projectNav=new StackPanel {Spacing=2}; side.Children.Add(_projectNav);
@@ -444,6 +445,12 @@ internal sealed class MainWindow : Window
             }));
         w.Content=new ScrollViewer{Content=panel};
         await w.ShowDialog(this);
+    }
+
+    private async Task ShowEvaluationAsync()
+    {
+        if(_busy||_closing)return;
+        await new LinuxEvaluationWindow(_dark,_localModels,_model.SelectedItem as string).ShowDialog(this);
     }
 
     private async Task ShowGatewayAsync()

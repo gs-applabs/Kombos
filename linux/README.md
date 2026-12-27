@@ -25,3 +25,5 @@ Gateway session controls now reflect the active port and actual hourly limit whe
 Local chat continuity: model discovery retains the selected model by exact name; if it disappears the user must select another. New draft text typed while an answer is pending is not cleared by the completed request. Cancelled or closing requests cannot append a late answer.
 
 Conversation recovery: an unreadable primary opens any healthy backup read-only and blocks new sends, preserving both original files. A missing primary can be restored by normal saving when the backup is valid. Repair remains explicit; no automatic deletion or overwrite of corrupt history.
+
+Local model comparison: select one to five discovered Ollama models, enter a common prompt and explicitly approve the calls. Uses the shared evaluation engine with per-call deadlines, cancellation, real latency and token counts reported by the provider, redacted response text and no automatic rating or disk persistence. Actual Ollama and native window acceptance remain pending.

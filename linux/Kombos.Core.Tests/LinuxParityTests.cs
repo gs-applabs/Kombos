@@ -20,6 +20,25 @@ public sealed class LinuxParityTests
     }
 
     [Fact]
+    public async Task LocalEvaluationUsesSamePromptAndRequiresApproval()
+    {
+        var calls=new List<string>();
+        Task<(string Reply,long In,long Out)> Call(string model,string prompt,CancellationToken ct)
+        {
+            calls.Add(model+":"+prompt);
+            return Task.FromResult(("synthetic response",2L,3L));
+        }
+        var models=new[]{"model-a","model-b"};
+        Assert.Empty(await LinuxEvaluationSession.RunAsync("fixture",models,false,default,fixture:Call));
+        Assert.Empty(calls);
+        var results=await LinuxEvaluationSession.RunAsync("fixture",models,true,default,fixture:Call);
+        Assert.Equal(new[]{"model-a:fixture","model-b:fixture"},calls);
+        Assert.Equal(2,results.Count);
+        Assert.All(results,result=>{Assert.True(result.Success);Assert.Equal(0,result.Rating);Assert.Equal(3L,result.OutputTokens);});
+        Assert.Throws<ArgumentException>(()=>LinuxEvaluationSession.RunAsync("fixture",new[]{"model-a","model-a"},true,default,fixture:Call));
+    }
+
+    [Fact]
     public void CorruptConversationPrimaryCannotReplaceHealthyBackup()
     {
         var root=Path.Combine(Path.GetTempPath(),"kombos-history-"+Guid.NewGuid().ToString("N"));
