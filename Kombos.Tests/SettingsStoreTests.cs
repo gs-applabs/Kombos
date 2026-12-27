@@ -26,6 +26,33 @@ namespace Kombos.Tests
             else if (File.Exists(_filePath)) File.Delete(_filePath);
         }
 
+        [Theory]
+        [InlineData("never",false,false,false)]
+        [InlineData("once",false,false,true)]
+        [InlineData("once",true,false,false)]
+        [InlineData("always",true,false,true)]
+        [InlineData("always",false,true,false)]
+        [InlineData("invalid",false,false,false)]
+        public void IntroPolicy(string mode,bool attempted,bool minimized,bool expected)
+        {
+            Assert.Equal(expected,AppSettings.ShouldShowIntro(mode,attempted,minimized));
+        }
+        [Fact]
+        public void IntroPolicyDefaultsAndPersistence()
+        {
+            Assert.Equal("never",new AppSettings().IntroMode);
+            Assert.Equal("never",AppSettings.NormalizeIntroMode("invalid"));
+            var dir=Path.Combine(Path.GetTempPath(),"kombos-intro-"+Guid.NewGuid().ToString("N"));
+            try
+            {
+                var path=Path.Combine(dir,"settings.json");
+                SettingsStore.SaveTo(path,new AppSettings{IntroMode="once",IntroAttempted=true});
+                var saved=System.Text.Json.JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path))!;
+                Assert.Equal("once",saved.IntroMode);Assert.True(saved.IntroAttempted);
+                Assert.False(AppSettings.ShouldShowIntro(saved.IntroMode,saved.IntroAttempted,false));
+            }
+            finally{if(Directory.Exists(dir))Directory.Delete(dir,true);}
+        }
         [Fact]
         public void Save_ThenLoad_RoundTripsPlainFields()
         {

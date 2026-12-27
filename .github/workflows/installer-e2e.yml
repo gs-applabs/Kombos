@@ -55,6 +55,7 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         os: [windows-2022]
         scenario: [fresh, from-per-user, from-latest]
@@ -86,7 +87,7 @@ jobs:
           $exeHash = (Get-Content -LiteralPath "$PWD/setup/candidate-exe.sha256" -Raw).Trim()
           if ($exeHash -notmatch '^[0-9a-fA-F]{64}$') { throw 'Invalid candidate executable checksum' }
           $lateStartup = '${{ matrix.os }}' -eq 'windows-2025' -and '${{ matrix.scenario }}' -eq 'fresh'
-          ./tools/e2e-installer.ps1 -Scenario '${{ matrix.scenario }}' -NewSetup $setup -Repository '${{ github.repository }}' -Out "$env:RUNNER_TEMP/e2e" -ExpectedExeSha256 $exeHash -AllowSameVersionRepair:($env:ALLOW_SAME_VERSION_REPAIR -eq 'true') -LateStartup:$lateStartup
+          ./tools/e2e-installer.ps1 -Scenario '${{ matrix.scenario }}' -NewSetup $setup -Repository '${{ github.repository }}' -Out "$env:RUNNER_TEMP/e2e" -ExpectedExeSha256 $exeHash -ExpectedIntroVideoSha256 'b3d2f94a1b55b5abb8368f569e470a150dc93c571fa971c6d468e315904f24d4' -ExpectedIntroPosterSha256 '36843cd7bd5f52a2965865195b4f3875674cd4912cda80d42c98d10723747bfc' -VerifyRepair:('${{ matrix.scenario }}' -eq 'fresh') -AllowSameVersionRepair:($env:ALLOW_SAME_VERSION_REPAIR -eq 'true') -LateStartup:$lateStartup
       - uses: actions/upload-artifact@v4
         if: always()
         with:

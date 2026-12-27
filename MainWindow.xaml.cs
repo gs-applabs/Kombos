@@ -100,6 +100,39 @@ namespace Kombos
         internal bool _alwaysOnTop = false;
         internal bool _startWithWindows = false;
         internal bool _startMinimized = false;
+        internal string _introMode = "never";
+        private bool _introAttempted, _introStartupHandled;
+        internal bool TrySetIntroMode(string mode)
+        {
+            mode=AppSettings.NormalizeIntroMode(mode);
+            if(mode==_introMode)return true;
+            var oldMode=_introMode;var oldAttempt=_introAttempted;
+            _introMode=mode;if(mode=="once")_introAttempted=false;
+            if(TrySaveSettings())return true;
+            _introMode=oldMode;_introAttempted=oldAttempt;return false;
+        }
+        internal void ShowIntroPreview(Window owner)
+        {
+            if(!owner.IsVisible)return;
+            var language=L.Current switch{Lang.EL=>"greek",Lang.FR=>"french",Lang.DE=>"german",_=>"english"};
+            try
+            {
+                var intro=new IntroWindow(language,reportProcessExit:false){Owner=owner,Topmost=false,WindowStartupLocation=WindowStartupLocation.CenterOwner};
+                intro.ShowDialog();
+            }
+            catch(Exception){/* intro must never prevent access to the application */}
+        }
+        private void OfferStartupIntro()
+        {
+            if(_introStartupHandled)return;_introStartupHandled=true;
+            if(!IsVisible||!AppSettings.ShouldShowIntro(_introMode,_introAttempted,_startMinimized))return;
+            if(_introMode=="once")
+            {
+                _introAttempted=true;
+                if(!TrySaveSettings()){_introAttempted=false;return;}
+            }
+            ShowIntroPreview(this);
+        }
         internal bool _soundOnReply = false;
         internal bool _onboardingSeen = false;
         internal string _customInstructions = "";
@@ -656,6 +689,8 @@ namespace Kombos
                 return;
             }
 
+            if(!SystemParameters.ClientAreaAnimation||SystemParameters.HighContrast)
+            {SplashOverlay.Visibility=Visibility.Collapsed;OfferStartupIntro();return;}
             RunSplashAnimation();
         }
 
@@ -679,7 +714,7 @@ namespace Kombos
             // Φόντο και κείμενα σβήνουν όσο το εικονίδιο πετάει, ώστε να αποκαλύπτεται η εφαρμογή από κάτω.
             var bgFade = new DoubleAnimation(1, 0, shrink) { BeginTime = hold };
             var textFade = new DoubleAnimation(1, 0, TimeSpan.FromSeconds(0.35)) { BeginTime = hold };
-            scaleY.Completed += (s, ev) => SplashOverlay.Visibility = Visibility.Collapsed;
+            scaleY.Completed += (s, ev) => { SplashOverlay.Visibility = Visibility.Collapsed; OfferStartupIntro(); };
 
             // Το BeginAnimation() απευθείας πάνω στο κάθε Freezable είναι αξιόπιστο (το Storyboard.SetTarget σε
             // εμφωλευμένα Transform μέσα σε TransformGroup αγνοούνταν σιωπηλά).
@@ -1008,6 +1043,7 @@ namespace Kombos
                 if (replay) return;
                 SplashOverlay.Visibility = Visibility.Collapsed;
                 if (_startMinimized) { Hide(); return; }
+                OfferStartupIntro();
                 OfferSuiteOnce();
             }, replay ? null : SplashOverlay);
         }
@@ -1061,6 +1097,7 @@ namespace Kombos
             _alwaysOnTop = settings.AlwaysOnTop;
             _startWithWindows = settings.StartWithWindows;
             _startMinimized = settings.StartMinimized;
+            _introMode=AppSettings.NormalizeIntroMode(settings.IntroMode);_introAttempted=settings.IntroAttempted;
             _soundOnReply = settings.SoundOnReply;
             _onboardingSeen = settings.OnboardingSeen;
             _guideSeenVersion = settings.GuideSeenVersion ?? "";
@@ -1078,9 +1115,10 @@ namespace Kombos
             ApplyThemeMode();
         }
 
-        internal void SaveSettings()
+        internal void SaveSettings() => TrySaveSettings();
+        private bool TrySaveSettings()
         {
-            SettingsStore.Save(new Services.AppSettings
+            return SettingsStore.TrySave(new Services.AppSettings
             {
                 Language = L.Current.ToString(),
                 IsDark = _isDark,
@@ -1112,6 +1150,7 @@ namespace Kombos
                 AlwaysOnTop = _alwaysOnTop,
                 StartWithWindows = _startWithWindows,
                 StartMinimized = _startMinimized,
+                IntroMode = _introMode, IntroAttempted = _introAttempted,
                 SoundOnReply = _soundOnReply,
                 OnboardingSeen = _onboardingSeen,
                 GuideSeenVersion = _guideSeenVersion,

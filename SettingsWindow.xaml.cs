@@ -21,6 +21,29 @@ namespace Kombos
     public partial class SettingsWindow : Window
     {
         private readonly MainWindow _owner;
+        private bool _syncIntro;
+        private void ApplyIntroTexts()
+        {
+            _syncIntro=true;
+            try
+            {
+                IntroLabel.Text=L.PickToolText("Εισαγωγή εφαρμογής","Application introduction","Introduction de l’application","Anwendungseinführung");
+                System.Windows.Automation.AutomationProperties.SetName(IntroModePicker,IntroLabel.Text);
+                IntroModePicker.ItemsSource=new[]{L.PickToolText("Ποτέ","Never","Jamais","Nie"),L.PickToolText("Μία φορά","Once","Une fois","Einmal"),L.PickToolText("Πάντα","Always","Toujours","Immer")};
+                IntroModePicker.SelectedIndex=_owner._introMode switch{"once"=>1,"always"=>2,_=>0};
+                IntroPreviewButton.Content=L.PickToolText("Προεπισκόπηση εισαγωγής","Preview introduction","Aperçu de l’introduction","Einführung ansehen");
+            }
+            finally{_syncIntro=false;}
+        }
+        private void IntroModeChanged(object sender,SelectionChangedEventArgs e)
+        {
+            if(_syncIntro||_owner is null||IntroModePicker.SelectedIndex<0)return;
+            var mode=IntroModePicker.SelectedIndex switch{1=>"once",2=>"always",_=>"never"};
+            if(_owner.TrySetIntroMode(mode)){IntroStatus.Text="";return;}
+            ApplyIntroTexts();
+            IntroStatus.Text=L.PickToolText("Η επιλογή δεν αποθηκεύτηκε.","Preference was not saved.","Préférence non enregistrée.","Einstellung nicht gespeichert.");
+        }
+        private void IntroPreviewClicked(object sender,RoutedEventArgs e)=>_owner.ShowIntroPreview(this);
 
         public SettingsWindow(MainWindow owner, string initialTab = "project")
         {
@@ -140,6 +163,7 @@ namespace Kombos
             StartMinimizedCheckBox.Content = L.StartMinimizedLabel;
             StartMinimizedHintText.Text = L.StartMinimizedHint;
             SoundOnReplyCheckBox.Content = L.SoundOnReplyLabel;
+            ApplyIntroTexts();
             HotkeyInfoText.Text = L.HotkeyInfo;
             AutoContinueCheckBox.Content = L.AutoContinueLabel;
             AutoContinueHintText.Text = L.AutoContinueHint;

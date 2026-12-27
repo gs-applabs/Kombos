@@ -218,6 +218,10 @@
                                   Unchecked="StartMinimizedCheckBox_Changed"/>
                         <TextBlock x:Name="StartMinimizedHintText" TextWrapping="Wrap" FontSize="10" Margin="0,0,0,14"
                                    Foreground="{DynamicResource InkSoftBrush}"/>
+                        <TextBlock x:Name="IntroLabel" Foreground="{DynamicResource InkBrush}" Margin="0,6,0,4" TextWrapping="Wrap"/>
+                        <ComboBox x:Name="IntroModePicker" AutomationProperties.AutomationId="settings.intro-mode" SelectionChanged="IntroModeChanged" Margin="0,0,0,6"/>
+                        <Button x:Name="IntroPreviewButton" AutomationProperties.AutomationId="settings.intro-preview" Click="IntroPreviewClicked" HorizontalAlignment="Left" Padding="8,4"/>
+                        <TextBlock x:Name="IntroStatus" AutomationProperties.LiveSetting="Polite" Foreground="{DynamicResource InkSoftBrush}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                         <CheckBox x:Name="SoundOnReplyCheckBox" FontSize="12" Margin="0,0,0,10"
                                   Foreground="{DynamicResource InkBrush}" Checked="SoundOnReplyCheckBox_Changed"
                                   Unchecked="SoundOnReplyCheckBox_Changed"/>

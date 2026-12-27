@@ -29,6 +29,11 @@ $identity = [System.Reflection.AssemblyName]::GetAssemblyName($wpf)
 if ($identity.Name -ne $pin.assemblyName -or $identity.Version.ToString() -ne $pin.assemblyVersion) { throw 'Published WPF assembly identity differs from pin' }
 "Verified published WPF payload: $($pin.sha256)"
 
+# Fail closed: both exact media files must travel in the offline setup payload.
+foreach ($asset in @(@{path='Assets/intro/intro.mp4';sha='b3d2f94a1b55b5abb8368f569e470a150dc93c571fa971c6d468e315904f24d4'},@{path='Assets/intro/poster-clean.png';sha='36843cd7bd5f52a2965865195b4f3875674cd4912cda80d42c98d10723747bfc'})) {
+    $file = Join-Path $publish $asset.path
+    if (!(Test-Path -LiteralPath $file -PathType Leaf) -or (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $asset.sha) { throw "Published R7 asset missing or corrupt: $($asset.path)" }
+}
 $out = Join-Path $root 'installer\output'
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 & $Iscc (Join-Path $root 'installer\Kombos.iss')

@@ -15,7 +15,7 @@
 
 #define MyAppName "Κόμβος"
 #define MyAppNameAscii "Kombos"
-#define MyAppVersion "4.9.10"
+#define MyAppVersion "5.0.0"
 #define MyAppPublisher "gs-applabs"
 #define MyAppURL "https://github.com/gs-applabs/Kombos"
 #define MyAppExeName "Kombos.exe"
@@ -84,6 +84,10 @@ Name: "french"; MessagesFile: "compiler:Languages\French.isl"
 Name: "german"; MessagesFile: "compiler:Languages\German.isl"
 
 [CustomMessages]
+greek.PlayIntro=Προβολή εισαγωγής Κόμβου (15 δευτ.)
+english.PlayIntro=Watch the Kombos introduction (15 s)
+french.PlayIntro=Voir l’introduction Kombos (15 s)
+german.PlayIntro=Kombos-Einführung ansehen (15 s)
 greek.RepairTitle=Επιδιόρθωση εγκατάστασης Κόμβου
 english.RepairTitle=Repair Kombos installation
 french.RepairTitle=Réparer l’installation de Kombos
@@ -130,6 +134,7 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "{#MyAppNameAscii}"; Flags: dontcreatekey uninsdeletevalue; Check: IsNormalInstall
 
 [Run]
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--installer-intro {language}"; Description: "{cm:PlayIntro}"; Flags: unchecked waituntilterminated postinstall skipifsilent runasoriginaluser; Check: IsNormalInstall
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent; Check: IsNormalInstall
 
 [Code]

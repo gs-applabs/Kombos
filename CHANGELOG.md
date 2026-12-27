@@ -4,7 +4,9 @@ All notable changes to Kombos, summarized here for GitHub. The full changelog - 
 languages (Greek, English, French, German) - is always available inside the app itself, via the Help panel's
 "Version history" tab.
 
-## v4.9.10 — Unpublished development candidate
+## v5.0.0 — Unpublished development candidate
+
+- Restore the existing canonical R7 installer and application intro: optional setup playback, localized Never/Once/Always preferences, preview, skip, reduced motion and hash-verified fallback. The build obtains the exact video from its immutable central source; the installer must carry both verified assets offline. Exact current Windows/installer and native playback acceptance pending.
 
 - New “Lab” window (Ctrl+K or `/lab`):
   - Workflows: 15 templates with typed inputs, dry run, checkpoint resume, provider call cap, approval before every write and no overwriting; templates can be edited as JSON and are saved as new versions.

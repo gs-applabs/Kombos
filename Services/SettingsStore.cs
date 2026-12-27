@@ -41,6 +41,11 @@ namespace Kombos.Services
         public bool AlwaysOnTop { get; set; } = false;
         public bool StartWithWindows { get; set; } = false;
         public bool StartMinimized { get; set; } = false;
+        public string IntroMode { get; set; } = "never";
+        public bool IntroAttempted { get; set; }
+        internal static string NormalizeIntroMode(string? mode) => mode is "once" or "always" ? mode : "never";
+        internal static bool ShouldShowIntro(string? mode, bool attempted, bool minimized) =>
+            !minimized && (mode == "always" || mode == "once" && !attempted);
         public bool SoundOnReply { get; set; } = false;
         public bool OnboardingSeen { get; set; } = false;
         /// <summary>Οδηγός καλωσορίσματος (v4.9.0): η τελευταία "major.minor" έκδοση για την οποία εμφανίστηκε.</summary>
@@ -107,6 +112,7 @@ namespace Kombos.Services
                         foreach (var kv in settings.AgentPasswords)
                             decryptedPasswords[kv.Key] = DpapiProtector.TryUnprotect(kv.Value) ?? kv.Value;
                         settings.AgentPasswords = decryptedPasswords;
+                        settings.IntroMode = AppSettings.NormalizeIntroMode(settings.IntroMode);
                         return settings;
                     }
                 }
@@ -119,8 +125,13 @@ namespace Kombos.Services
 
         public static void Save(AppSettings settings)
         {
-            try { SaveTo(FilePath, settings); }
-            catch { /* preserve previous complete settings on write failure */ }
+            TrySave(settings);
+        }
+
+        internal static bool TrySave(AppSettings settings)
+        {
+            try { SaveTo(FilePath, settings); return true; }
+            catch { return false; /* preserve previous complete settings on write failure */ }
         }
 
         // Serialize an independent copy. Never replace the caller's live keys,
