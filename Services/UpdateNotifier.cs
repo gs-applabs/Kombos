@@ -195,24 +195,18 @@ namespace Kombos.Services
         /// <summary>Ο χρήστης ενημερώθηκε (ή απέρριψε) για αυτή την έκδοση - δεν ξαναεμφανίζεται.</summary>
         public void MarkNotified(string version) => _store.MarkNotified(version);
 
-#if OPSIS_WPF_CANDIDATE
         private readonly Opsis.UI.Wpf.NotificationRouter _notifications = new();
-#endif
         public bool TryPresent(ReleaseInfo info, bool native, string title, string body, Func<bool> custom, Func<bool> windows)
         {
             if (!VersionComparer.IsNewer(info.Version, _current)) return false;
             return _store.TryPresentOnce(info.Version, () =>
             {
-#if OPSIS_WPF_CANDIDATE
                 if (!VersionComparer.TryParse(info.Version, out var parts, out _)) return false;
                 var result = _notifications.Present(new Opsis.UI.Wpf.NotificationMessage(
                     "kombos.release:" + string.Join(".", parts), title, body),
                     native ? Opsis.UI.Wpf.NotificationChannel.WindowsBalloon : Opsis.UI.Wpf.NotificationChannel.Custom,
                     _ => custom(), _ => windows());
                 return result is Opsis.UI.Wpf.NotificationResult.Accepted or Opsis.UI.Wpf.NotificationResult.Duplicate;
-#else
-                return native ? windows() : custom();
-#endif
             });
         }
 
