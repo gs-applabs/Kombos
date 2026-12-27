@@ -40,6 +40,7 @@ internal sealed class MainWindow : Window
     private WrapPanel _tools = null!;
     private TextBlock _status = null!, _usage = null!;
     private ComboBox _model = null!;
+    private readonly LinuxGatewaySession _gateway=new();
     private Button _send = null!, _cancel = null!;
 
     public MainWindow()
@@ -57,7 +58,7 @@ internal sealed class MainWindow : Window
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         { _projectCatalogUnavailable = true; Console.Error.WriteLine("Project catalog unavailable: " + ex.GetType().Name); }
         _current = _conversations.FirstOrDefault() ?? new Conversation();
-        Closing += (_, _) => _request?.Cancel();
+        Closing += (_, _) => { _request?.Cancel(); _gateway.Dispose(); };
         Rebuild();
     }
 
@@ -156,6 +157,7 @@ internal sealed class MainWindow : Window
         side.Children.Add(ActionButton(L.PromptLibraryTitle, () => _ = ShowPromptsAsync(),true));
         side.Children.Add(ActionButton(T("Εργαστήριο","Lab","Atelier","Werkstatt"), () => _ = ShowLabAsync(),true));
         side.Children.Add(ActionButton(T("Έρευνα","Research","Recherche","Recherche"), () => _ = ShowResearchAsync(),true));
+        side.Children.Add(ActionButton("Gateway", () => _ = ShowGatewayAsync(),true));
         side.Children.Add(new TextBlock { Text=L.ProjectsSectionLabel, Foreground=Brushes.White, Margin=new Thickness(0,10,0,2), TextWrapping=TextWrapping.Wrap });
         side.Children.Add(ActionButton(L.ProjectsNewButton,()=>_ = EditProjectsAsync(),true));
         _projectNav=new StackPanel {Spacing=2}; side.Children.Add(_projectNav);
@@ -424,6 +426,12 @@ internal sealed class MainWindow : Window
             }));
         w.Content=new ScrollViewer{Content=panel};
         await w.ShowDialog(this);
+    }
+
+    private async Task ShowGatewayAsync()
+    {
+        if(_busy)return;
+        await new LinuxGatewayWindow(_gateway,_model.SelectedItem as string,_dark).ShowDialog(this);
     }
 
     private async Task ShowResearchAsync()
