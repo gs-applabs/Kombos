@@ -6,6 +6,8 @@ languages (Greek, English, French, German) - is always available inside the app 
 
 ## v5.0.0 — Unpublished development candidate
 
+- Workflow execution now stops on checkpoint storage failure; late cancelled provider results cannot advance dependent steps.
+
 - Browse previous evaluation workloads and compare measured latency as well as successful calls.
 
 <!-- R5-CONTINUITY {"id":"R5-KOM-WINDOWS-HISTORICAL-EVAL-DASHBOARD-20261227","baseline":"34ea561892dc174d8078d5cd328e6cfa422e179a","requirements":["KOM-03"],"existing":"Dashboard shows latest workload success bars only, despite stored previous workloads and measured latency.","delta":"Add workload selection, comparable measured median latency bars for successful calls, automatic selection of new workload on completed result, and disable ratings for failures.","design":"Reuse existing native controls and shared Evaluation.Summarize; no invented metrics or additional calls.","tests":"Source reviewed; not compiled or visually accepted.","paths":["LabWindow.cs"],"preserve":["Stable OPSIS.UI","Linux branch unchanged","No extra queue"],"limitations":"Native rendering and actual provider acceptance pending; result list remains all stored calls."} -->

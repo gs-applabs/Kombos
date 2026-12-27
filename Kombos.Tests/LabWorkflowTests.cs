@@ -136,6 +136,38 @@ namespace Kombos.Tests
             Assert.EndsWith("merged-2.txt", second.Last().Output);
         }
 
+        [Theory]
+        [InlineData(true,0)]
+        [InlineData(false,1)]
+        public async Task CheckpointFailureStopsIndependentProviderSteps(bool beforeCall,int expectedCalls)
+        {
+            var template=new WorkflowTemplate("fixture",1,"Fixture","Synthetic","general",
+                Array.Empty<WorkflowInput>(),new[]{
+                    new WorkflowStep("one",StepKind.Ask,Array.Empty<string>(),new(){{"prompt","first"}}),
+                    new WorkflowStep("two",StepKind.Ask,Array.Empty<string>(),new(){{"prompt","second"}})});
+            var run=new WorkflowRun();
+            int calls=0;
+            var context=new WorkflowContext{ProjectRoot=_root,ProjectFiles=_files,MaxProviderCalls=2,
+                Ask=(_,_,_)=>{calls++;return Task.FromResult("reply");},
+                Checkpoint=_=>{if(beforeCall||calls>0)throw new IOException("fixture storage failure");}};
+            await Assert.ThrowsAsync<WorkflowCheckpointException>(()=>WorkflowEngine.RunAsync(template,run,context,false));
+            Assert.Equal(expectedCalls,calls);
+            Assert.Equal(1,run.ProviderCalls);
+        }
+
+        [Fact]
+        public async Task CancelledProviderReplyCannotAdvanceWorkflow()
+        {
+            var template=Template("summarize-note");
+            using var cancel=new System.Threading.CancellationTokenSource();
+            var run=Example(template);
+            var context=new WorkflowContext{ProjectRoot=_root,ProjectFiles=_files,
+                Ask=(_,_,_)=>{cancel.Cancel();return Task.FromResult("late reply");}};
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>WorkflowEngine.RunAsync(template,run,context,false,cancel.Token));
+            Assert.Equal(1,run.ProviderCalls);
+            Assert.DoesNotContain(run.Done.Values,v=>v.Output=="late reply");
+        }
+
         [Fact]
         public async Task ResumeReusesCheckpointsWithoutPayingAgain()
         {

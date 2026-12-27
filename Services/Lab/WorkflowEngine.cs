@@ -43,6 +43,11 @@ namespace Kombos.Services.Lab
 
     public sealed record StepReport(string Id, StepKind Kind, string Status, string Output);
 
+    public sealed class WorkflowCheckpointException : IOException
+    {
+        public WorkflowCheckpointException(Exception cause):base("Workflow checkpoint could not be saved. Further execution stopped.",cause){}
+    }
+
     public sealed class WorkflowContext
     {
         public string ProjectRoot { get; init; } = "";
@@ -126,6 +131,12 @@ namespace Kombos.Services.Lab
             var blocked = new HashSet<string>();
             var reports = new List<StepReport>();
             var plannedCalls = dryRun ? 0 : run.ProviderCalls;
+            void Persist()
+            {
+                try { context.Checkpoint?.Invoke(run); }
+                catch(OperationCanceledException){throw;}
+                catch(Exception ex){throw new WorkflowCheckpointException(ex);}
+            }
 
             foreach (var step in ordered)
             {
@@ -167,8 +178,10 @@ namespace Kombos.Services.Lab
                         {
                             if (context.Ask == null) throw new InvalidOperationException("No provider is configured.");
                             run.ProviderCalls++;          // μετρά και η αποτυχημένη προσπάθεια
-                            context.Checkpoint?.Invoke(run);
+                            Persist();
+                            ct.ThrowIfCancellationRequested();
                             output = await context.Ask(template.Task, prompt, ct);
+                            ct.ThrowIfCancellationRequested();
                             if (string.IsNullOrWhiteSpace(output)) throw new InvalidDataException("Empty provider reply.");
                         }
                     }
@@ -192,11 +205,12 @@ namespace Kombos.Services.Lab
                     if (!dryRun)
                     {
                         run.Done[step.Id] = new StepRecord { Signature = signature, Output = output };
-                        context.Checkpoint?.Invoke(run);
+                        Persist();
                     }
                     Report(dryRun && step.Kind is StepKind.Ask or StepKind.Write or StepKind.Backup ? "planned" : "ok", output);
                 }
                 catch (OperationCanceledException) { throw; }
+                catch (WorkflowCheckpointException) { throw; }
                 catch (Exception ex)
                 {
                     blocked.Add(step.Id);
