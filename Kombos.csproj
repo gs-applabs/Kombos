@@ -104,7 +104,11 @@
     <Exec EnvironmentVariables="OPSIS_WPF_CANDIDATE=$(OpsisWpfDll)"
           Command="powershell.exe -NoProfile -NonInteractive -Command &quot;if ([Diagnostics.FileVersionInfo]::GetVersionInfo($env:OPSIS_WPF_CANDIDATE).FileVersion -ne '0.7.0.0') { throw 'Expected OPSIS.UI.Wpf product file version 0.7.0.0' }&quot;" />
   </Target>
+  <PropertyGroup>
+    <R7PowerShell Condition="'$(R7PowerShell)' == '' And '$(GITHUB_ACTIONS)' == 'true'">pwsh.exe</R7PowerShell>
+    <R7PowerShell Condition="'$(R7PowerShell)' == ''">powershell.exe</R7PowerShell>
+  </PropertyGroup>
   <Target Name="PrepareExactR7Intro" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
-    <Exec Command="powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)/tools/prepare-r7-intro.ps1&quot;" />
+    <Exec Command="&quot;$(R7PowerShell)&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)/tools/prepare-r7-intro.ps1&quot;" />
   </Target>
 </Project>

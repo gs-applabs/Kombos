@@ -87,7 +87,8 @@ foreach ($case in $scenarios) {
     if ((Get-FileHash $setup -Algorithm SHA256).Hash -ne $sha) { throw 'Setup changed before acceptance' }
     $caseOut = Join-Path $out $case.name
     $caseArgs = @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',(Join-Path $PSScriptRoot 'e2e-installer.ps1'),'-Scenario',$case.scenario,'-NewSetup',$setup,'-Out',$caseOut,'-ExpectedExeSha256',$exeHash,'-ExpectedIntroVideoSha256',$videoHash,'-ExpectedIntroPosterSha256',$posterHash) + $case.flags
-    & powershell.exe @caseArgs
+    # Use the same PowerShell 7 host as the CI job, avoiding legacy module-path inheritance.
+    & (Join-Path $PSHOME 'pwsh.exe') @caseArgs
     if ($LASTEXITCODE -ne 0) { throw "Installer scenario failed: $($case.name)" }
     # Preceding test proved uninstall; discard only synthetic settings on this hosted runner.
     $fixtureProfile = Join-Path $env:APPDATA 'Kombos'
