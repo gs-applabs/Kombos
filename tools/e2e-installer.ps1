@@ -189,22 +189,60 @@ if ($ExpectedIntroVideoSha256) {
     }
 }
 if ($VerifyIntroPlayback -and $failures -eq 0) {
-    $introStart = Get-Date
-    $intro = Start-Process -FilePath (Join-Path $MachineDir 'Kombos.exe') -WorkingDirectory $MachineDir -ArgumentList '--installer-intro','english' -PassThru
-    if (!$intro.WaitForExit(35000)) {
-        try { $intro.Kill() } catch { }
-        Check $false 'native intro playback process timed out'
-    } else {
-        Check ($intro.ExitCode -eq 0) "native video position advanced; intro exit $($intro.ExitCode) (3=poster fallback, 4=rejected)"
-        if ($intro.ExitCode -ne 0) {
-            # Collect only this disposable test's application crash evidence, not the general event log.
-            try {
-                Get-WinEvent -FilterHashtable @{LogName='Application';StartTime=$introStart;Id=1000,1026} -ErrorAction Stop |
-                    Where-Object { $_.Message -match 'Kombos' } |
-                    Select-Object -First 6 TimeCreated,Id,ProviderName,Message |
-                    ConvertTo-Json -Depth 3 | Set-Content (Join-Path $Out 'intro-crash.json')
-            } catch { Write-Host "Intro event evidence unavailable: $($_.Exception.GetType().Name)" }
+    # Two distinct real outcomes: motion-enabled playback, then reduced-motion poster.
+    # This changes the accessibility setting only on a disposable hosted runner and restores it.
+    $hosted = $env:GITHUB_ACTIONS -eq 'true' -and $env:RUNNER_ENVIRONMENT -eq 'github-hosted'
+    function Test-InstalledIntro([string]$name,[int]$expectedExit) {
+        $introStart = Get-Date
+        $stderr = Join-Path $Out "$name.stderr.txt"
+        $intro = Start-Process -FilePath (Join-Path $MachineDir 'Kombos.exe') -WorkingDirectory $MachineDir -ArgumentList '--installer-intro','english' -RedirectStandardError $stderr -PassThru
+        if (!$intro.WaitForExit(35000)) {
+            try { $intro.Kill() } catch { }
+            Check $false "$name timed out"
+        } else {
+            if (Test-Path $stderr) { Get-Content $stderr | ForEach-Object { Write-Host $_ } }
+            Check ($intro.ExitCode -eq $expectedExit) "$name exit $($intro.ExitCode), expected $expectedExit"
+            if ($intro.ExitCode -ne $expectedExit) {
+                try {
+                    Get-WinEvent -FilterHashtable @{LogName='Application';StartTime=$introStart;Id=1000,1026} -ErrorAction Stop |
+                        Where-Object { $_.Message -match 'Kombos' } | Select-Object -First 6 TimeCreated,Id,ProviderName,Message |
+                        ConvertTo-Json -Depth 3 | Set-Content (Join-Path $Out "$name-crash.json")
+                } catch { Write-Host "Intro event evidence unavailable: $($_.Exception.GetType().Name)" }
+            }
         }
+    }
+    if ($hosted) {
+        Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class KombosMotionFixture {
+    [DllImport("user32.dll", EntryPoint="SystemParametersInfoW", SetLastError=true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool Read(uint action,uint param,out int value,uint flags);
+    [DllImport("user32.dll", EntryPoint="SystemParametersInfoW", SetLastError=true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool Write(uint action,uint param,IntPtr value,uint flags);
+    public static bool Get() {
+        if(!Read(0x1042,0,out int v,0)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        return v!=0;
+    }
+    public static void Set(bool enabled) {
+        if(!Write(0x1043,0,new IntPtr(enabled?1:0),2)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        if(Get()!=enabled) throw new InvalidOperationException("Motion setting readback mismatch.");
+    }
+}
+'@
+        $original = [KombosMotionFixture]::Get()
+        Write-Host "Original disposable runner client-area animation: $original"
+        try {
+            [KombosMotionFixture]::Set($true)
+            Test-InstalledIntro 'native-intro-playback' 0
+            [KombosMotionFixture]::Set($false)
+            Test-InstalledIntro 'native-intro-reduced-motion' 3
+        } finally { [KombosMotionFixture]::Set($original) }
+    } else {
+        Test-InstalledIntro 'native-intro-playback' 0
+        Note 'Reduced-motion test requires hosted disposable runner; existing user setting was not modified.'
     }
 }
 if ($ExpectedExeSha256) { Check ((Get-FileHash (Join-Path $MachineDir 'Kombos.exe') -Algorithm SHA256).Hash -eq $ExpectedExeSha256) 'installed executable matches exact candidate bytes' }
