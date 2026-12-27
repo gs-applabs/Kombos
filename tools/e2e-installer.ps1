@@ -189,12 +189,22 @@ if ($ExpectedIntroVideoSha256) {
     }
 }
 if ($VerifyIntroPlayback -and $failures -eq 0) {
-    $intro = Start-Process -FilePath (Join-Path $MachineDir 'Kombos.exe') -ArgumentList '--installer-intro','english' -PassThru
+    $introStart = Get-Date
+    $intro = Start-Process -FilePath (Join-Path $MachineDir 'Kombos.exe') -WorkingDirectory $MachineDir -ArgumentList '--installer-intro','english' -PassThru
     if (!$intro.WaitForExit(35000)) {
         try { $intro.Kill() } catch { }
         Check $false 'native intro playback process timed out'
     } else {
         Check ($intro.ExitCode -eq 0) "native video position advanced; intro exit $($intro.ExitCode) (3=poster fallback, 4=rejected)"
+        if ($intro.ExitCode -ne 0) {
+            # Collect only this disposable test's application crash evidence, not the general event log.
+            try {
+                Get-WinEvent -FilterHashtable @{LogName='Application';StartTime=$introStart;Id=1000,1026} -ErrorAction Stop |
+                    Where-Object { $_.Message -match 'Kombos' } |
+                    Select-Object -First 6 TimeCreated,Id,ProviderName,Message |
+                    ConvertTo-Json -Depth 3 | Set-Content (Join-Path $Out 'intro-crash.json')
+            } catch { Write-Host "Intro event evidence unavailable: $($_.Exception.GetType().Name)" }
+        }
     }
 }
 if ($ExpectedExeSha256) { Check ((Get-FileHash (Join-Path $MachineDir 'Kombos.exe') -Algorithm SHA256).Hash -eq $ExpectedExeSha256) 'installed executable matches exact candidate bytes' }

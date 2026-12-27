@@ -12,13 +12,15 @@ namespace Kombos
             if (e.Args.Length > 0 && e.Args[0] == "--installer-intro")
             {
                 _installerIntro = true;
-                StartupUri = null;
                 ShutdownMode = ShutdownMode.OnMainWindowClose;
                 base.OnStartup(e);
                 try { _introProcess = new IntroWindow(e.Args.Length > 1 ? e.Args[1] : null); MainWindow = _introProcess; _introProcess.Show(); }
                 catch { Environment.ExitCode = IntroWindow.Rejected; Shutdown(IntroWindow.Rejected); }
                 return;
             }
+            // WPF's StartupUri setter rejects null. Leave the default unset for intro-only startup,
+            // and set the original BAML URI only on the ordinary startup path.
+            StartupUri = new Uri("MainWindow.xaml", UriKind.Relative);
             base.OnStartup(e);
         }
 
