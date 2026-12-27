@@ -436,61 +436,6 @@ internal sealed class MainWindow : Window
     private async Task ShowLabAsync()
     {
         if(_busy)return;
-        var w=new Window {Title=L.LabTitle,Width=760,Height=660,WindowStartupLocation=WindowStartupLocation.CenterOwner};
-        var panel=new StackPanel {Spacing=8,Margin=new Thickness(16)};
-        string? root=null;
-        var path=Text(T("Επίλεξε φάκελο project","Select a project folder","Choisir un dossier","Projektordner auswählen"),13,true);
-        var choose=new Button {Content=T("Φάκελος","Folder","Dossier","Ordner")};
-        var templates=WorkflowTemplates.All;
-        var combo=new ComboBox {ItemsSource=templates.Select(t=>t.Title).ToList(),SelectedIndex=0,HorizontalAlignment=HorizontalAlignment.Stretch};
-        var inputs=new StackPanel {Spacing=6};
-        var values=new Dictionary<string,TextBox>();
-        var report=new TextBlock {TextWrapping=TextWrapping.Wrap};
-        void BuildInputs()
-        {
-            inputs.Children.Clear();values.Clear();
-            if(combo.SelectedIndex<0)return;
-            foreach(var input in templates[combo.SelectedIndex].Inputs)
-            {
-                inputs.Children.Add(Text(input.Label,13));
-                var field=new TextBox {Text=input.Example};values[input.Key]=field;inputs.Children.Add(field);
-            }
-        }
-        combo.SelectionChanged+=(_,_)=>BuildInputs();
-        BuildInputs();
-        choose.Click+=async (_,_)=>{
-            try
-            {
-                var folders=await w.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions{AllowMultiple=false});
-                root=folders.FirstOrDefault()?.TryGetLocalPath();
-                path.Text=root??"No folder selected";
-            }
-            catch(Exception){path.Text="Folder selection unavailable";}
-        };
-        var run=new Button {Content=T("Δοκιμή χωρίς εγγραφή ή κλήση","Dry run · no writes or calls","Simulation sans écriture ni appel","Probelauf ohne Schreiben oder Aufrufe")};
-        run.Click+=async (_,_)=>{
-            if(root==null||combo.SelectedIndex<0)return;
-            var selected=templates[combo.SelectedIndex];
-            var arguments=values.ToDictionary(x=>x.Key,x=>x.Value.Text??"");
-            var selectedRoot=root;
-            run.IsEnabled=false;choose.IsEnabled=false;
-            try
-            {
-                var result=await Task.Run(async ()=>{
-                    // Enumerate only the explicitly selected project; do not follow directory links.
-                    var files=Directory.EnumerateFiles(selectedRoot,"*",new EnumerationOptions{RecurseSubdirectories=true,
-                        AttributesToSkip=FileAttributes.ReparsePoint,IgnoreInaccessible=true,MaxRecursionDepth=8})
-                        .Take(2001).Select(p=>Path.GetRelativePath(selectedRoot,p)).ToList();
-                    if(files.Count>2000)throw new InvalidOperationException("Project file limit exceeded.");
-                    var context=new WorkflowContext{ProjectRoot=selectedRoot,ProjectFiles=files};
-                    return await WorkflowEngine.RunAsync(selected,new WorkflowRun{Inputs=arguments},context,dryRun:true);
-                });
-                report.Text=string.Join("\n\n",result.Select(r=>r.Id+" · "+r.Status+"\n"+r.Output));
-            }
-            catch(Exception){report.Text="Dry run failed; no write or provider call was permitted.";}
-            finally{run.IsEnabled=true;choose.IsEnabled=true;}
-        };
-        panel.Children.Add(path);panel.Children.Add(choose);panel.Children.Add(combo);panel.Children.Add(inputs);
-        panel.Children.Add(run);panel.Children.Add(report);w.Content=new ScrollViewer{Content=panel};await w.ShowDialog(this);
+        await new LinuxWorkflowWindow(_dark,_model.SelectedItem as string).ShowDialog(this);
     }
 }

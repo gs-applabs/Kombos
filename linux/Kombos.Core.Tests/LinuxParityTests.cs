@@ -68,6 +68,33 @@ public sealed class LinuxParityTests
     }
 
     [Fact]
+    public async Task NativeWorkflowDryRunApprovalAndResumeUseTheSameEngine()
+    {
+        var root=Path.Combine(Path.GetTempPath(),"kombos-run-"+Guid.NewGuid().ToString("N"));
+        var data=root+"-state";Directory.CreateDirectory(root);Directory.CreateDirectory(data);
+        try
+        {
+            File.WriteAllText(Path.Combine(root,"notes.txt"),"synthetic needle");
+            var template=WorkflowTemplates.All.Single(t=>t.Id=="document-search");
+            var args=new Dictionary<string,string>{{"query","needle"}};
+            var dry=await LinuxWorkflowSession.ExecuteAsync(template,root,args,"",0,true,false,null,_=>throw new Exception("Dry run requested write"),null,default,data);
+            Assert.Contains(dry,r=>r.Status=="planned");
+            Assert.False(Directory.Exists(Path.Combine(root,ProjectPaths.OutputFolder)));
+            Assert.False(Directory.Exists(Path.Combine(data,"workflow-runs")));
+            var refused=await LinuxWorkflowSession.ExecuteAsync(template,root,args,"",0,false,false,null,_=>false,null,default,data);
+            Assert.Contains(refused,r=>r.Status=="not approved");
+            Assert.False(Directory.Exists(Path.Combine(root,ProjectPaths.OutputFolder)));
+            var done=await LinuxWorkflowSession.ExecuteAsync(template,root,args,"",0,false,false,null,_=>true,null,default,data);
+            Assert.All(done,r=>Assert.Equal("ok",r.Status));
+            Assert.Single(Directory.GetFiles(Path.Combine(root,ProjectPaths.OutputFolder)));
+            var resumed=await LinuxWorkflowSession.ExecuteAsync(template,root,args,"",0,false,false,null,_=>throw new Exception("Repeated approved write"),null,default,data);
+            Assert.Contains(resumed,r=>r.Status=="checkpoint");
+            Assert.Single(Directory.GetFiles(Path.Combine(root,ProjectPaths.OutputFolder)));
+        }
+        finally{Directory.Delete(root,true);Directory.Delete(data,true);}
+    }
+
+    [Fact]
     public void LinuxPathsRejectSymlinksAndBothTraversalSeparators()
     {
         if(!OperatingSystem.IsLinux())return;

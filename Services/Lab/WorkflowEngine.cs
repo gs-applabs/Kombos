@@ -249,6 +249,7 @@ namespace Kombos.Services.Lab
             {
                 ct.ThrowIfCancellationRequested();
                 var source = ProjectPaths.Resolve(context.ProjectRoot, relative);
+                if (!LinuxFileType.IsRegular(source)) throw new UnauthorizedAccessException("Only regular files are permitted.");
                 var destination = ProjectPaths.Resolve(target, relative);
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                 File.Copy(source, destination, overwrite: false);
@@ -262,6 +263,7 @@ namespace Kombos.Services.Lab
         private static string ReadProject(WorkflowContext context, string relative)
         {
             var path = ProjectPaths.Resolve(context.ProjectRoot, relative);
+            if (!LinuxFileType.IsRegular(path)) throw new UnauthorizedAccessException("Only regular files are permitted.");
             if (new FileInfo(path).Length > Retrieval.MaxFileBytes) throw new InvalidOperationException("File too large: " + relative);
             return File.ReadAllText(path);
         }
