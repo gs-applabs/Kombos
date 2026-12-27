@@ -735,6 +735,8 @@ namespace Kombos
                 () => activeEvaluation?.Cancel());
             cancelEvaluation.IsEnabled = false;
 
+            string ModelLabel(string provider,string? model)=>provider+" · "+(string.IsNullOrEmpty(model)?
+                T("άγνωστο μοντέλο","unknown model","modèle inconnu","unbekanntes Modell"):model);
             void Show()
             {
                 refreshing = true;
@@ -751,16 +753,16 @@ namespace Kombos
                 var summaries = Evaluation.Summarize(visibleResults);
                 long maxLatency=Math.Max(1L,summaries.Where(s=>s.Succeeded>0).Select(s=>s.MedianMilliseconds).DefaultIfEmpty(0L).Max());
                 summary.Text = latest == null ? "" : latest + "\n" + string.Join("\n", summaries.Select(s =>
-                    $"{s.Provider}: {s.Succeeded}/{s.Runs} · {(s.Succeeded>0?s.MedianMilliseconds+" ms":"—")} · {s.Tokens} tokens · " +
+                    $"{ModelLabel(s.Provider,s.RequestedModel)}: {s.Succeeded}/{s.Runs} · {(s.Succeeded>0?s.MedianMilliseconds+" ms":"—")} · {s.Tokens} tokens · " +
                     (s.AverageRating is { } r ? $"★ {r:0.0}" : T("χωρίς βαθμό", "not rated", "non noté", "nicht bewertet"))));
                 metrics.Children.Clear();
                 foreach (var item in summaries)
                 {
-                    metrics.Children.Add(Label($"{item.Provider} — {item.Succeeded}/{item.Runs} " +
+                    metrics.Children.Add(Label($"{ModelLabel(item.Provider,item.RequestedModel)} — {item.Succeeded}/{item.Runs} " +
                         T("επιτυχείς κλήσεις", "successful calls", "appels réussis", "erfolgreiche Aufrufe"), true));
                     var bar = new ProgressBar { Height = 6, Minimum = 0, Maximum = Math.Max(1, item.Runs), Value = item.Succeeded };
                     bar.SetResourceReference(Control.ForegroundProperty, "InkBrush");
-                    AutomationProperties.SetName(bar, $"{item.Provider}: {item.Succeeded}/{item.Runs}");
+                    AutomationProperties.SetName(bar, $"{ModelLabel(item.Provider,item.RequestedModel)}: {item.Succeeded}/{item.Runs}");
                     metrics.Children.Add(bar);
                     if(item.Succeeded>0)
                     {
@@ -768,11 +770,11 @@ namespace Kombos
                             $" · {item.MedianMilliseconds} ms"));
                         var latency=new ProgressBar{Height=6,Minimum=0,Maximum=maxLatency,Value=item.MedianMilliseconds};
                         latency.SetResourceReference(Control.ForegroundProperty,"InkBrush");
-                        AutomationProperties.SetName(latency,$"{item.Provider}: {item.MedianMilliseconds} ms");
+                        AutomationProperties.SetName(latency,$"{ModelLabel(item.Provider,item.RequestedModel)}: {item.MedianMilliseconds} ms");
                         metrics.Children.Add(latency);
                     }
                 }
-                list.ItemsSource = visibleResults.Select(r => $"#{r.Prompt} · {r.Provider} · {(r.Success ? "ok" : "fail")} · {r.Milliseconds} ms" + (r.Rating > 0&&r.Success ? $" · ★ {r.Rating}" : "")).ToList();
+                list.ItemsSource = visibleResults.Select(r => $"#{r.Prompt} · {ModelLabel(r.Provider,r.RequestedModel)} · {(r.Success ? "ok" : "fail")} · {r.Milliseconds} ms" + (r.Rating > 0&&r.Success ? $" · ★ {r.Rating}" : "")).ToList();
                 list.SelectedIndex = selected is null ? -1 : visibleResults.IndexOf(selected);
                 reply.Text = list.SelectedIndex >= 0 ? visibleResults[list.SelectedIndex].Reply : "";
                 rating.SelectedIndex = list.SelectedIndex >= 0 && visibleResults[list.SelectedIndex].Success ? Math.Clamp(visibleResults[list.SelectedIndex].Rating,0,5) : 0;
@@ -831,6 +833,7 @@ namespace Kombos
                         cancellation.Token.ThrowIfCancellationRequested();
                         if (localModel == null) throw new InvalidOperationException(T("Δεν υπάρχει τοπικό μοντέλο.", "No local model is available.", "Aucun modèle local disponible.", "Kein lokales Modell verfügbar."));
                     }
+                    var models=chosen.ToDictionary(provider=>provider,provider=>_owner.LabRequestedModel(provider,localModel),StringComparer.Ordinal);
                     var workload = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " · " + Guid.NewGuid().ToString("N")[..8];
                     results = store.Load();
                     Show();
@@ -838,9 +841,10 @@ namespace Kombos
                     int total = checked(lines.Count * chosen.Count);
                     evaluationProgress.Maximum = Math.Max(1, total);
                     await Evaluation.RunAsync(workload, lines, chosen,
-                        (provider, prompt, ct) => _owner.CallProviderAsync(provider, localModel, prompt, ct),
+                        (provider, prompt, ct) => _owner.CallProviderAsync(provider, localModel, prompt, ct,models[provider]),
                         count => Confirm(T($"Θα γίνουν {count} πραγματικές κλήσεις παρόχων (πιθανή χρέωση). Συνέχεια;", $"{count} real provider calls will be made (they may cost money). Continue?",
-                            $"{count} appels réels seront effectués (éventuellement payants). Continuer ?", $"Es erfolgen {count} echte Anbieteraufrufe (möglicherweise kostenpflichtig). Fortfahren?")),
+                            $"{count} appels réels seront effectués (éventuellement payants). Continuer ?", $"Es erfolgen {count} echte Anbieteraufrufe (möglicherweise kostenpflichtig). Fortfahren?")+
+                            "\n\n"+string.Join("\n",models.Select(p=>ModelLabel(p.Key,p.Value)))),
                         cancellation.Token, onResult: result =>
                         {
                             results.Add(result);
@@ -854,7 +858,7 @@ namespace Kombos
                                 evaluationStatus.Text = $"{completed} / {total}";
                                 Show();
                             }
-                        });
+                        },requestedModels:models);
                 }
                 catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
                 {

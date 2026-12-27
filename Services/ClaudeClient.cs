@@ -39,7 +39,7 @@ namespace Kombos.Services
 
         private const string Endpoint = "https://api.anthropic.com/v1/messages";
         private const string AnthropicVersion = "2023-06-01";
-        private const string Model = "claude-sonnet-4-5";
+        internal const string Model = "claude-sonnet-4-5";
         private const int MaxTokens = 1024;
         private const int ThinkingBudgetTokens = 6000;
 

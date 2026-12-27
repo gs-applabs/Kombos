@@ -134,6 +134,34 @@ namespace Kombos.Tests
         }
 
         [Fact]
+        public async Task EvaluationRecordsRequestedModelAndSeparatesHistoricalModels()
+        {
+            var models=new Dictionary<string,string>{{"local","fixture-a"}};
+            var results=await Evaluation.RunAsync("w",new[]{"p"},new[]{"local"},
+                (_,_,_)=>Task.FromResult(("reply",1L,2L)),_=>true,requestedModels:models);
+            var first=Assert.Single(results);
+            Assert.Equal("fixture-a",first.RequestedModel);
+            var second=new EvalResult{Provider="local",RequestedModel="fixture-b",Success=true};
+            var legacy=new EvalResult{Provider="local",Success=true};
+            Assert.Equal(3,Evaluation.Summarize(new[]{first,second,legacy}).Count);
+            Assert.Contains("requested_model",Evaluation.ToCsv(results));
+            Assert.Contains("fixture-a",Evaluation.ToCsv(results));
+            int calls=0;
+            await Assert.ThrowsAsync<ArgumentException>(()=>Evaluation.RunAsync("w",new[]{"p"},new[]{"local"},
+                (_,_,_)=>{calls++;return Task.FromResult(("reply",1L,2L));},_=>true,
+                requestedModels:new Dictionary<string,string>()));
+            Assert.Equal(0,calls);
+        }
+
+        [Fact]
+        public void EvaluationRefusesChangedModelBeforeSending()
+        {
+            MainWindow.RequireSameLabModel("fixture-a","fixture-a");
+            MainWindow.RequireSameLabModel(null,"fixture-b");
+            Assert.Throws<InvalidOperationException>(()=>MainWindow.RequireSameLabModel("fixture-a","fixture-b"));
+        }
+
+        [Fact]
         public void MemoryImportMergesWithoutDuplicatesOrOversizedEntries()
         {
             var json = "[\"b\",\"A\",null,\"  \",\"" + new string('x', HiveMemoryStore.MaxFactChars + 1) + "\",\"c\"]";

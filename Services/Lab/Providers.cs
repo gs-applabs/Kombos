@@ -78,6 +78,7 @@ namespace Kombos.Services.Lab
         public string Workload { get; set; } = "";
         public int Prompt { get; set; }
         public string Provider { get; set; } = "";
+        public string RequestedModel { get; set; } = "";
         public DateTime AtUtc { get; set; }
         public bool Success { get; set; }
         public long Milliseconds { get; set; }
@@ -88,7 +89,7 @@ namespace Kombos.Services.Lab
         public int Rating { get; set; }
     }
 
-    public sealed record EvalSummary(string Provider, int Runs, int Succeeded, long MedianMilliseconds, long Tokens, double? AverageRating);
+    public sealed record EvalSummary(string Provider, int Runs, int Succeeded, long MedianMilliseconds, long Tokens, double? AverageRating, string RequestedModel = "");
 
     /// <summary>KOM-03 / R45-KOM-03: ίδιες ερωτήσεις του χρήστη σε επιλεγμένους παρόχους, μόνο με πραγματικές κλήσεις.</summary>
     internal static class Evaluation
@@ -97,7 +98,8 @@ namespace Kombos.Services.Lab
 
         public static async Task<List<EvalResult>> RunAsync(string workload, IReadOnlyList<string> prompts, IReadOnlyList<string> providers,
             Func<string, string, CancellationToken, Task<(string Reply, long In, long Out)>> call,
-            Func<int, bool> approve, CancellationToken ct = default, Action<EvalResult>? onResult = null)
+            Func<int, bool> approve, CancellationToken ct = default, Action<EvalResult>? onResult = null,
+            IReadOnlyDictionary<string,string>? requestedModels=null)
         {
             ct.ThrowIfCancellationRequested();
             if (prompts.Any(p => string.IsNullOrWhiteSpace(p) || p.Length > MaxPromptChars))
@@ -105,6 +107,10 @@ namespace Kombos.Services.Lab
             int calls = checked(prompts.Count * providers.Count);
             if (calls == 0) throw new ArgumentException("Add at least one prompt and one provider.");
             if (calls > MaxCalls) throw new ArgumentException($"At most {MaxCalls} calls per evaluation ({calls} requested).");
+            var models=requestedModels==null?new Dictionary<string,string>():
+                requestedModels.ToDictionary(p=>p.Key,p=>p.Value,StringComparer.Ordinal);
+            if(requestedModels!=null&&providers.Any(p=>!models.TryGetValue(p,out var model)||string.IsNullOrWhiteSpace(model)))
+                throw new ArgumentException("Every selected provider needs a requested model.");
             var results = new List<EvalResult>();
             if (!approve(calls)) return results;
             ct.ThrowIfCancellationRequested();
@@ -112,7 +118,9 @@ namespace Kombos.Services.Lab
                 foreach (var provider in providers)
                 {
                     ct.ThrowIfCancellationRequested();
-                    var result = new EvalResult { Workload = workload, Prompt = i + 1, Provider = provider, AtUtc = DateTime.UtcNow };
+                    var model=Redactor.Clean(models.GetValueOrDefault(provider)??"");
+                    var result = new EvalResult { Workload = workload, Prompt = i + 1, Provider = provider,
+                        RequestedModel=model.Length>256?model[..256]:model,AtUtc = DateTime.UtcNow };
                     var watch = Stopwatch.StartNew();
                     try
                     {
@@ -137,14 +145,14 @@ namespace Kombos.Services.Lab
         }
 
         public static List<EvalSummary> Summarize(IEnumerable<EvalResult> results) =>
-            results.GroupBy(r => r.Provider).Select(group =>
+            results.GroupBy(r => (r.Provider,Model:r.RequestedModel??"")).Select(group =>
             {
                 var times = group.Where(r => r.Success).Select(r => r.Milliseconds).OrderBy(t => t).ToList();
                 var median = times.Count == 0 ? 0 : (times[(times.Count - 1) / 2] + times[times.Count / 2]) / 2;
                 var rated = group.Where(r => r.Success && r.Rating is >= 1 and <= 5).Select(r => r.Rating).ToList();
-                return new EvalSummary(group.Key, group.Count(), times.Count, median,
-                    group.Sum(r => r.InputTokens + r.OutputTokens), rated.Count == 0 ? null : rated.Average());
-            }).OrderBy(s => s.Provider, StringComparer.OrdinalIgnoreCase).ToList();
+                return new EvalSummary(group.Key.Provider, group.Count(), times.Count, median,
+                    group.Sum(r => r.InputTokens + r.OutputTokens), rated.Count == 0 ? null : rated.Average(),group.Key.Model);
+            }).OrderBy(s => s.Provider, StringComparer.OrdinalIgnoreCase).ThenBy(s=>s.RequestedModel,StringComparer.Ordinal).ToList();
 
         public static string ToCsv(IEnumerable<EvalResult> results)
         {
@@ -158,9 +166,9 @@ namespace Kombos.Services.Lab
                     first.Length > 0 && "=+-@".Contains(first[0]))) value = "'" + value;
                 return "\"" + value.Replace("\"", "\"\"") + "\"";
             }
-            var sb = new StringBuilder("workload,prompt,provider,at_utc,success,milliseconds,input_tokens,output_tokens,rating,reply\n");
+            var sb = new StringBuilder("workload,prompt,provider,requested_model,at_utc,success,milliseconds,input_tokens,output_tokens,rating,reply\n");
             foreach (var r in results)
-                sb.Append(string.Join(",", Cell(r.Workload), r.Prompt.ToString(CultureInfo.InvariantCulture), Cell(r.Provider),
+                sb.Append(string.Join(",", Cell(r.Workload), r.Prompt.ToString(CultureInfo.InvariantCulture), Cell(r.Provider),Cell(r.RequestedModel??""),
                     r.AtUtc.ToString("O", CultureInfo.InvariantCulture), r.Success ? "true" : "false", r.Milliseconds.ToString(CultureInfo.InvariantCulture),
                     r.InputTokens.ToString(CultureInfo.InvariantCulture), r.OutputTokens.ToString(CultureInfo.InvariantCulture),
                     r.Rating.ToString(CultureInfo.InvariantCulture), Cell(r.Reply))).Append('\n');
