@@ -81,7 +81,7 @@ internal sealed class LinuxEvaluationWindow:Window
             _status.Text=T("Επιλέξτε 1–5 μοντέλα, 1–10 ερωτήσεις και εγκρίνετε τις κλήσεις.","Select 1–5 models, 1–10 prompts and approve the calls.","Choisissez 1–5 modèles, 1–10 questions et approuvez les appels.","1–5 Modelle, 1–10 Fragen und Aufrufgenehmigung erforderlich.");return;
         }
         using var cts=new CancellationTokenSource();_active=cts;
-        _results.Clear();_report.Text="";_ratings.Children.Clear();_summary.Children.Clear();_status.Text="0 / "+models.Length;
+        _results.Clear();_report.Text="";_ratings.Children.Clear();_summary.Children.Clear();_status.Text="0 / "+total;
         _progress.Maximum=total;_progress.Value=0;_export.IsEnabled=false;
         _run.IsEnabled=_models.IsEnabled=_prompt.IsEnabled=_consent.IsEnabled=false;_cancel.IsEnabled=true;
         try
