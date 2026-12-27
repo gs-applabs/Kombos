@@ -11,3 +11,5 @@ Planned matrix: Ubuntu 24.04 and 26.04, Debian 12/13, Linux Mint; Fedora, openSU
 First actual Ubuntu X11 acceptance: run 52082243420, 22/22 portable tests; build succeeded with three warnings, actual screenshot artifact 17965575022. First visual review identified clipped labels; follow-up corrects layout and persists language/theme. No physical or other-distro acceptance.
 
 Next increment: native project navigation, create/edit, project-filtered history, new conversations in the selected project, project instructions on explicit local Send, and strict atomic project catalog persistence. No silent replacement of corrupt project data. Delete/reassign, full project workspace and migration remain separate tasks; GUI interaction acceptance pending.
+
+Native research workspace: explicitly selected local text scope, BM25 citations, fresh verification, evidence retention, selected deletion, confirmed purge and Markdown export. Hidden/link/special files and generated output excluded; corpus limits retained. No network or provider invocation. Exact new Linux certification pending.

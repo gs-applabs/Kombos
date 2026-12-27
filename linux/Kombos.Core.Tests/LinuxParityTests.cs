@@ -42,6 +42,32 @@ public sealed class LinuxParityTests
     }
 
     [Fact]
+    public void ResearchScopeUsesOnlyLocalTextAndRetainsVerifiableEvidence()
+    {
+        var root=Path.Combine(Path.GetTempPath(),"kombos-research-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            File.WriteAllText(Path.Combine(root,"notes.txt"),"synthetic needle");
+            File.WriteAllText(Path.Combine(root,".hidden.txt"),"needle");
+            File.WriteAllText(Path.Combine(root,"binary.exe"),"needle");
+            Directory.CreateDirectory(Path.Combine(root,"kombos-output"));
+            File.WriteAllText(Path.Combine(root,"kombos-output","generated.txt"),"needle");
+            if(OperatingSystem.IsLinux())File.CreateSymbolicLink(Path.Combine(root,"link.txt"),Path.Combine(root,"notes.txt"));
+            Assert.Equal(new[]{"notes.txt"},ResearchScope.Files(root,CancellationToken.None));
+            var hit=Assert.Single(Retrieval.Search(root,ResearchScope.Files(root,CancellationToken.None),"needle"));
+            Assert.Equal(CitationState.Verified,Retrieval.Verify(root,hit.Citation));
+            var notebook=new EvidenceNotebook(Path.Combine(root,"evidence.json"));
+            notebook.Add(root,"needle",hit.Citation,"local note");
+            Assert.Single(notebook.Load());Assert.Contains("Verified",notebook.ExportMarkdown());
+            File.WriteAllText(Path.Combine(root,"notes.txt"),"changed");
+            Assert.Equal(CitationState.Changed,Retrieval.Verify(root,hit.Citation));
+            notebook.Purge();Assert.Empty(notebook.Load());Assert.True(File.Exists(Path.Combine(root,"notes.txt")));
+        }
+        finally{Directory.Delete(root,true);}
+    }
+
+    [Fact]
     public void LinuxPathsRejectSymlinksAndBothTraversalSeparators()
     {
         if(!OperatingSystem.IsLinux())return;

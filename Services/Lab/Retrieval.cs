@@ -53,6 +53,7 @@ namespace Kombos.Services.Lab
         {
             try
             {
+                if (!LinuxFileType.IsRegular(path)) return null;
                 using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
                 if (stream.Length > MaxFileBytes) return null;
                 using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);

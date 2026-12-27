@@ -155,6 +155,7 @@ internal sealed class MainWindow : Window
         side.Children.Add(ActionButton(T("Γλώσσα","Language","Langue","Sprache")+" · "+L.Current, () => { if (_busy) return; L.Current = L.Next; SavePreferences(); Rebuild(); },true));
         side.Children.Add(ActionButton(L.PromptLibraryTitle, () => _ = ShowPromptsAsync(),true));
         side.Children.Add(ActionButton(T("Εργαστήριο","Lab","Atelier","Werkstatt"), () => _ = ShowLabAsync(),true));
+        side.Children.Add(ActionButton(T("Έρευνα","Research","Recherche","Recherche"), () => _ = ShowResearchAsync(),true));
         side.Children.Add(new TextBlock { Text=L.ProjectsSectionLabel, Foreground=Brushes.White, Margin=new Thickness(0,10,0,2), TextWrapping=TextWrapping.Wrap });
         side.Children.Add(ActionButton(L.ProjectsNewButton,()=>_ = EditProjectsAsync(),true));
         _projectNav=new StackPanel {Spacing=2}; side.Children.Add(_projectNav);
@@ -423,6 +424,13 @@ internal sealed class MainWindow : Window
             }));
         w.Content=new ScrollViewer{Content=panel};
         await w.ShowDialog(this);
+    }
+
+    private async Task ShowResearchAsync()
+    {
+        if(_busy)return;
+        var dialog=new ResearchWindow(_dark);
+        await dialog.ShowDialog(this);
     }
 
     private async Task ShowLabAsync()
