@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using Kombos.Localization;
 using Kombos.Services;
@@ -17,7 +18,10 @@ internal sealed class LinuxEvaluationWindow:Window
     private readonly CheckBox _consent=new(){IsChecked=false};
     private readonly TextBlock _status=new(){TextWrapping=TextWrapping.Wrap};
     private readonly TextBox _report=new(){AcceptsReturn=true,IsReadOnly=true,TextWrapping=TextWrapping.Wrap,MinHeight=180,MaxHeight=360};
-    private readonly Button _run=new(),_cancel=new();
+    private readonly Button _run=new(),_cancel=new(),_export=new();
+    private readonly ProgressBar _progress=new(){Minimum=0,Height=8};
+    private readonly StackPanel _ratings=new(){Spacing=6};
+    private bool _exporting;
     private readonly List<(string Model,CheckBox Box)> _choices=new();
     private readonly List<EvalResult> _results=new();
     private CancellationTokenSource? _active;
@@ -42,14 +46,18 @@ internal sealed class LinuxEvaluationWindow:Window
         _run.Content=T("Σύγκριση","Compare","Comparer","Vergleichen");_run.IsEnabled=_choices.Count>0;
         _cancel.Content=T("Ακύρωση","Cancel","Annuler","Abbrechen");_cancel.IsEnabled=false;
         _run.Click+=async (_,_)=>await RunAsync();_cancel.Click+=(_,_)=>_active?.Cancel();
-        var actions=new WrapPanel{Children={_run,_cancel}};body.Children.Add(actions);
-        body.Children.Add(_status);body.Children.Add(_report);
+        _export.Content=T("Εξαγωγή CSV","Export CSV","Exporter CSV","CSV exportieren");_export.IsEnabled=false;
+        _export.Click+=async (_,_)=>await ExportAsync();
+        var actions=new WrapPanel{Children={_run,_cancel,_export}};body.Children.Add(actions);
+        body.Children.Add(_progress);body.Children.Add(_status);body.Children.Add(_report);
+        Label(T("Χειροκίνητη αξιολόγηση: 0 = χωρίς βαθμό, 1–5 = δική σας βαθμολογία.","Manual rating: 0 = unrated, 1–5 = your rating.","Note manuelle : 0 = sans note, 1–5 = votre note.","Manuelle Bewertung: 0 = unbewertet, 1–5 = Ihre Bewertung."));
+        body.Children.Add(_ratings);
         Content=new ScrollViewer{Content=body};
-        Closing+=(_,e)=>{if(_active!=null){_active.Cancel();e.Cancel=true;}};
+        Closing+=(_,e)=>{if(_active!=null){_active.Cancel();e.Cancel=true;}else if(_exporting)e.Cancel=true;};
     }
     private async Task RunAsync()
     {
-        if(_active!=null)return;
+        if(_active!=null||_exporting)return;
         var models=_choices.Where(c=>c.Box.IsChecked==true).Select(c=>c.Model).ToArray();
         var prompt=(_prompt.Text??"").Trim();
         if(models.Length is <1 or >LinuxEvaluationSession.MaxModels||prompt.Length==0||_consent.IsChecked!=true)
@@ -57,13 +65,17 @@ internal sealed class LinuxEvaluationWindow:Window
             _status.Text=T("Επιλέξτε 1–5 μοντέλα, γράψτε ερώτηση και εγκρίνετε τις κλήσεις.","Select 1–5 models, enter a prompt and approve the calls.","Choisissez 1–5 modèles, une question et approuvez les appels.","1–5 Modelle auswählen, Frage eingeben und Aufrufe genehmigen.");return;
         }
         using var cts=new CancellationTokenSource();_active=cts;
-        _results.Clear();_report.Text="";_status.Text="0 / "+models.Length;
+        _results.Clear();_report.Text="";_ratings.Children.Clear();_status.Text="0 / "+models.Length;
+        _progress.Maximum=models.Length;_progress.Value=0;_export.IsEnabled=false;
         _run.IsEnabled=_models.IsEnabled=_prompt.IsEnabled=_consent.IsEnabled=false;_cancel.IsEnabled=true;
         try
         {
             await LinuxEvaluationSession.RunAsync(prompt,models,true,cts.Token,result=>
             {
                 _results.Add(result);
+                _progress.Value=_results.Count;
+                _status.Text=_results.Count+" / "+models.Length;
+                RenderResults();
             });
             _status.Text=T("Ολοκληρώθηκε","Completed","Terminé","Abgeschlossen")+" · "+_results.Count+" / "+models.Length;
         }
@@ -71,12 +83,53 @@ internal sealed class LinuxEvaluationWindow:Window
         catch(Exception ex){_status.Text=T("Αποτυχία","Failed","Échec","Fehler")+" · "+ex.GetType().Name;}
         finally
         {
-            _report.Text=string.Join("\n\n",_results.Select(result=>
+            RenderResults();
+            BuildRatings();
+            _active=null;_run.IsEnabled=_models.IsEnabled=_prompt.IsEnabled=_consent.IsEnabled=true;
+            _cancel.IsEnabled=false;_consent.IsChecked=false;_export.IsEnabled=_results.Count>0;
+        }
+    }
+
+    private void RenderResults()
+    {
+        _report.Text=string.Join("\n\n",_results.Select(result=>
                 result.Provider+" · "+result.AtUtc.ToString("yyyy-MM-dd HH:mm:ss 'UTC'")+" · "+
                 (result.Success?T("Επιτυχία","Success","Succès","Erfolg"):T("Αποτυχία","Failure","Échec","Fehler"))+
                 " · "+result.Milliseconds+" ms · "+(result.InputTokens+result.OutputTokens)+" tokens\n"+result.Reply));
-            _active=null;_run.IsEnabled=_models.IsEnabled=_prompt.IsEnabled=_consent.IsEnabled=true;
-            _cancel.IsEnabled=false;_consent.IsChecked=false;
+    }
+    private void BuildRatings()
+    {
+        _ratings.Children.Clear();
+        foreach(var result in _results.Where(r=>r.Success))
+        {
+            var row=new StackPanel{Spacing=3};
+            row.Children.Add(new TextBlock{Text=result.Provider,TextWrapping=TextWrapping.Wrap});
+            var rating=new NumericUpDown{Minimum=0,Maximum=5,Increment=1,Value=result.Rating};
+            rating.ValueChanged+=(_,_)=>result.Rating=Math.Clamp((int)(rating.Value??0),0,5);
+            row.Children.Add(rating);_ratings.Children.Add(row);
         }
+    }
+    private async Task ExportAsync()
+    {
+        if(_active!=null||_exporting||_results.Count==0)return;
+        _exporting=true;_run.IsEnabled=_export.IsEnabled=_ratings.IsEnabled=false;
+        try
+        {
+            var file=await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+                {SuggestedFileName="kombos-local-comparison.csv",DefaultExtension="csv"});
+            if(file==null)return;
+            var path=file.TryGetLocalPath();
+            if(path==null)throw new IOException("Local export path required.");
+            var bytes=System.Text.Encoding.UTF8.GetBytes(Evaluation.ToCsv(_results));
+            // No existing document is replaced, even if the file chooser permits it.
+            using var stream=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None);
+            await stream.WriteAsync(bytes);
+            _status.Text=T("Εξήχθη τοπικό CSV","Local CSV exported","CSV local exporté","Lokale CSV exportiert");
+        }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException)
+        {
+            _status.Text=T("Η εξαγωγή απέτυχε. Επιλέξτε νέο όνομα αρχείου.","Export failed. Choose a new file name.","Échec de l’export. Choisissez un nouveau nom.","Export fehlgeschlagen. Neuen Dateinamen wählen.");
+        }
+        finally{_exporting=false;_run.IsEnabled=_export.IsEnabled=_ratings.IsEnabled=true;}
     }
 }

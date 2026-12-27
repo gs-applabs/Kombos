@@ -27,3 +27,5 @@ Local chat continuity: model discovery retains the selected model by exact name;
 Conversation recovery: an unreadable primary opens any healthy backup read-only and blocks new sends, preserving both original files. A missing primary can be restored by normal saving when the backup is valid. Repair remains explicit; no automatic deletion or overwrite of corrupt history.
 
 Local model comparison: select one to five discovered Ollama models, enter a common prompt and explicitly approve the calls. Uses the shared evaluation engine with per-call deadlines, cancellation, real latency and token counts reported by the provider, redacted response text and no automatic rating or disk persistence. Actual Ollama and native window acceptance remain pending.
+
+Local comparison now displays completed calls during execution, progress, optional user-only ratings and explicit CSV export through the existing redacted CSV encoder. Export creates a new file and refuses overwrite. No automatic storage or quality score.

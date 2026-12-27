@@ -35,6 +35,11 @@ public sealed class LinuxParityTests
         Assert.Equal(new[]{"model-a:fixture","model-b:fixture"},calls);
         Assert.Equal(2,results.Count);
         Assert.All(results,result=>{Assert.True(result.Success);Assert.Equal(0,result.Rating);Assert.Equal(3L,result.OutputTokens);});
+        results[0].Rating=4;
+        var summary=Evaluation.Summarize(results);
+        Assert.Equal(4d,summary.Single(x=>x.Provider=="model-a").AverageRating);
+        Assert.Null(summary.Single(x=>x.Provider=="model-b").AverageRating);
+        Assert.Contains(",4,\"synthetic response\"",Evaluation.ToCsv(results));
         Assert.Throws<ArgumentException>(()=>LinuxEvaluationSession.RunAsync("fixture",new[]{"model-a","model-a"},true,default,fixture:Call));
     }
 
