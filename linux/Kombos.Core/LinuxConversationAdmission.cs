@@ -43,6 +43,11 @@ internal static class LinuxConversationAdmission
             catch(Exception backupError) when(Recoverable(backupError)){return new(new(),true);}
         }
     }
+    internal static bool TrySave(string path,List<Conversation> rows)
+    {
+        try{Save(path,rows);return true;}
+        catch(Exception ex) when(Recoverable(ex)){return false;}
+    }
     internal static void Save(string path,List<Conversation> rows)
     {
         // Check the existing data again immediately before the normal atomic write.

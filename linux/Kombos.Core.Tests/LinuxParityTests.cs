@@ -85,6 +85,7 @@ public sealed class LinuxParityTests
             Assert.True(recovered.ReadOnly);
             Assert.Equal("Recovered",Assert.Single(recovered.Conversations).Title);
             Assert.Throws<InvalidDataException>(()=>LinuxConversationAdmission.Save(path,new()));
+            Assert.False(LinuxConversationAdmission.TrySave(path,new()));
             Assert.Equal("{broken",File.ReadAllText(path));
             Assert.Equal(backup,File.ReadAllText(path+".bak"));
             File.Delete(path);

@@ -430,11 +430,19 @@ internal sealed class MainWindow : Window
             _tokens+=result.InputTokens+result.OutputTokens;
             _input.Text=LinuxChatContinuity.AfterSend(_input.Text??"",sentDraft);
             RenderChat(); RenderHistory(); UpdateUsage();
-            LinuxConversationAdmission.Save(HistoryPath,_conversations);
-            _status.Text=T("Ελήφθη τοπική απάντηση","Local response received","Réponse locale reçue","Lokale Antwort erhalten");
+            if(!LinuxConversationAdmission.TrySave(HistoryPath,_conversations))
+            {
+                _historyReadOnly=true;
+                _status.Text=T("Η απάντηση εμφανίζεται μόνο στη μνήμη. Η αποθήκευση απέτυχε· αντιγράψτε την πριν κλείσετε. Νέες αποστολές αποκλείστηκαν.",
+                    "Reply is in memory only. Save failed; copy it before closing. New sends are blocked.",
+                    "Réponse en mémoire uniquement. Échec de sauvegarde ; copiez-la avant de fermer. Nouveaux envois bloqués.",
+                    "Antwort nur im Speicher. Speichern fehlgeschlagen; vor dem Schließen kopieren. Neue Anfragen gesperrt.");
+                return;
+            }
+            _status.Text=T("Ελήφθη και αποθηκεύτηκε τοπική απάντηση","Local response received and saved","Réponse locale reçue et enregistrée","Lokale Antwort erhalten und gespeichert");
         }
         catch(OperationCanceledException){if(!_closing)_status.Text=T("Ακυρώθηκε","Cancelled","Annulé","Abgebrochen");}
-        catch(Exception){if(!_closing)_status.Text=T("Αποτυχία τοπικής κλήσης ή αποθήκευσης","Local request or local save failed","Échec de la requête ou de l’enregistrement","Lokaler Aufruf oder Speicherung fehlgeschlagen");}
+        catch(Exception){if(!_closing)_status.Text=T("Αποτυχία τοπικής κλήσης","Local request failed","Échec de la requête locale","Lokaler Aufruf fehlgeschlagen");}
         finally{_request=null;if(!_closing)Busy(false);}
     }
 
