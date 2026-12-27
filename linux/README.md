@@ -31,3 +31,5 @@ Local model comparison: select one to five discovered Ollama models, enter a com
 Local comparison now displays completed calls during execution, progress, optional user-only ratings and explicit CSV export through the existing redacted CSV encoder. Export creates a new file and refuses overwrite. No automatic storage or quality score.
 
 Comparison dashboard shows recorded successful calls, elapsed time bars, reported tokens and user ratings. Failed calls have no latency bar or quality rating. A late result after cancellation is discarded.
+
+Local discovery distinguishes a valid empty Ollama catalog from transport or malformed-response failures, deduplicates model IDs and preserves the previous list explicitly as not newly verified on failure. No remote fallback.

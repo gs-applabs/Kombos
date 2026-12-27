@@ -56,6 +56,28 @@ namespace Kombos.Services.Lab
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException && !ct.IsCancellationRequested) { return new(); }
         }
 
+        // The native Linux host distinguishes an unavailable provider from a
+        // successful empty catalog. Existing Windows callers retain their old API.
+        internal static async Task<List<string>> DiscoverStrictAsync(CancellationToken ct=default)
+        {
+            var json=await Http.GetStringAsync(LocalGatewayClient.Endpoint+"/models",ct);
+            ct.ThrowIfCancellationRequested();
+            return ParseStrictModels(json);
+        }
+
+        internal static List<string> ParseStrictModels(string json)
+        {
+            using var doc=JsonDocument.Parse(json);
+            if(doc.RootElement.ValueKind!=JsonValueKind.Object||
+                !doc.RootElement.TryGetProperty("data",out var data)||data.ValueKind!=JsonValueKind.Array)
+                throw new JsonException("Invalid local model catalog.");
+            if(data.GetArrayLength()>10000)throw new InvalidDataException("Local model catalog exceeds limit.");
+            var models=ParseModels(json).Distinct(StringComparer.Ordinal).ToList();
+            if(data.GetArrayLength()>0&&models.Count==0)
+                throw new JsonException("No valid local model identifiers.");
+            return models;
+        }
+
         internal static List<string> ParseModels(string json)
         {
             using var doc = JsonDocument.Parse(json);

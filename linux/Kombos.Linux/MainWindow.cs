@@ -375,17 +375,21 @@ internal sealed class MainWindow : Window
         using var cts=new CancellationTokenSource(TimeSpan.FromSeconds(8)); _request=cts;
         try
         {
-            var models=await LocalCapabilities.ModelsAsync(cts.Token);
+            var models=await LocalCapabilities.DiscoverStrictAsync(cts.Token);
             cts.Token.ThrowIfCancellationRequested();
             if(_closing)return;
             var preferred=_model.SelectedItem as string??_chosenModel;
             _localModels=models;
             _model.ItemsSource=_localModels;
             _model.SelectedItem=LinuxChatContinuity.SelectModel(_localModels,preferred);
-            _status.Text=_localModels.Count>0 ? _localModels.Count+" local model(s)" : T("Δεν βρέθηκε τοπικό μοντέλο","No local model found","Aucun modèle local","Kein lokales Modell");
+            _status.Text=_localModels.Count>0 ? _localModels.Count+" · "+T("τοπικά μοντέλα","local models","modèles locaux","lokale Modelle") :
+                T("Δεν βρέθηκε τοπικό μοντέλο","No local model found","Aucun modèle local","Kein lokales Modell");
         }
         catch(OperationCanceledException){if(!_closing)_status.Text=T("Ακυρώθηκε","Cancelled","Annulé","Abgebrochen");}
-        catch(Exception){if(!_closing)_status.Text=T("Αποτυχία εντοπισμού","Local discovery failed","Échec de détection","Erkennung fehlgeschlagen");}
+        catch(Exception){if(!_closing)_status.Text=T("Αποτυχία εντοπισμού. Η προηγούμενη λίστα διατηρήθηκε, χωρίς νέα επαλήθευση.",
+            "Local discovery failed. Previous list retained, not newly verified.",
+            "Échec de détection. Liste précédente conservée, non revérifiée.",
+            "Erkennung fehlgeschlagen. Vorherige Liste behalten, nicht erneut geprüft.");}
         finally{_request=null;if(!_closing)Busy(false);}
     }
     private async Task SendAsync()

@@ -20,6 +20,16 @@ public sealed class LinuxParityTests
     }
 
     [Fact]
+    public void StrictLocalDiscoveryDistinguishesEmptyMalformedAndDuplicateModels()
+    {
+        Assert.Empty(LocalCapabilities.ParseStrictModels("""{"data":[]}"""));
+        Assert.Equal(new[]{"model-a","model-b"},LocalCapabilities.ParseStrictModels(
+            """{"data":[{"id":"model-a"},{"id":"model-a"},{"id":"model-b"}]}"""));
+        Assert.Throws<System.Text.Json.JsonException>(()=>LocalCapabilities.ParseStrictModels("""{"error":"unavailable"}"""));
+        Assert.Throws<System.Text.Json.JsonException>(()=>LocalCapabilities.ParseStrictModels("""{"data":[{"id":"invalid model"}]}"""));
+    }
+
+    [Fact]
     public async Task CancelledLocalEvaluationDoesNotPublishLateReply()
     {
         using var cts=new CancellationTokenSource();
