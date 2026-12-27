@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   build-test:
-    runs-on: windows-latest
+    runs-on: windows-2022
     timeout-minutes: 100
     env:
       RELEASE_CHECK: ${{ github.ref == 'refs/heads/chatgpt/r41-source-closure-51' && (inputs.release_check == true || (github.event_name == 'push' && contains(github.event.head_commit.message, '[kombos-release-check]'))) }}

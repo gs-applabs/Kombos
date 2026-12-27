@@ -63,13 +63,34 @@ $receipt | ConvertTo-Json | Set-Content (Join-Path $out 'release-receipt.json')
 
 # Defender must actually scan the setup; do not mark unavailable scanner as success.
 Start-Service WinDefend -ErrorAction Stop
-Update-MpSignature -ErrorAction Stop
-if (!(Get-MpComputerStatus).AntivirusEnabled) { throw 'Microsoft Defender unavailable' }
-$mp = Join-Path $env:ProgramFiles 'Windows Defender/MpCmdRun.exe'
-if (!(Test-Path $mp -PathType Leaf)) {
-    $mp = (Get-ChildItem "$env:ProgramData/Microsoft/Windows Defender/Platform" -Recurse -File -Filter MpCmdRun.exe | Sort-Object FullName -Descending | Select-Object -First 1).FullName
+# Prefer the active antimalware platform binary, not a possibly older inbox copy.
+$mp = (Get-ChildItem "$env:ProgramData/Microsoft/Windows Defender/Platform" -Recurse -File -Filter MpCmdRun.exe -ErrorAction SilentlyContinue | Sort-Object { try { [version]($_.Directory.Name.Split('-')[0]) } catch { [version]'0.0' } } -Descending | Select-Object -First 1).FullName
+if (!$mp) { $mp = Join-Path $env:ProgramFiles 'Windows Defender/MpCmdRun.exe' }
+if (!(Test-Path -LiteralPath $mp -PathType Leaf)) { throw 'Defender command unavailable' }
+$sig = Get-AuthenticodeSignature -LiteralPath $mp
+if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Microsoft') { throw 'Defender executable authenticity not verified' }
+$updated = $false
+$updateLog = Join-Path $out 'defender-update.txt'
+try {
+    Update-MpSignature -ErrorAction Stop
+    'Update-MpSignature completed' | Set-Content $updateLog
+    $updated = $true
+} catch {
+    ('Update-MpSignature failed: ' + $_.Exception.Message) | Set-Content $updateLog
 }
-if (!$mp -or !(Test-Path $mp -PathType Leaf)) { throw 'Defender command unavailable' }
+if (!$updated) {
+    # Official command-line signature update is an alternative to the failed CIM/RPC path.
+    $nativeUpdate = @(& $mp -SignatureUpdate 2>&1)
+    $nativeCode = $LASTEXITCODE
+    $nativeUpdate | Add-Content $updateLog
+    "MpCmdRun signature update exit: $nativeCode" | Add-Content $updateLog
+    if ($nativeCode -ne 0) { throw 'Defender intelligence update unavailable via both supported methods' }
+}
+$status = Get-MpComputerStatus -ErrorAction Stop
+$status | Select-Object AntivirusEnabled,AMServiceEnabled,AntivirusSignatureVersion,AntivirusSignatureLastUpdated,AMProductVersion | ConvertTo-Json | Set-Content (Join-Path $out 'defender-status.json')
+if (!$status.AntivirusEnabled -or !$status.AMServiceEnabled -or !$status.AntivirusSignatureVersion -or !$status.AntivirusSignatureLastUpdated -or ((Get-Date) - $status.AntivirusSignatureLastUpdated).TotalHours -gt 48 -or $status.AntivirusSignatureLastUpdated -gt (Get-Date).AddMinutes(5)) {
+    throw 'Defender engine or current intelligence not verified'
+}
 $scan = @(& $mp -Scan -ScanType 3 -File $setup -DisableRemediation 2>&1)
 $scanExit = $LASTEXITCODE
 $scan | Set-Content (Join-Path $out 'defender.txt')
