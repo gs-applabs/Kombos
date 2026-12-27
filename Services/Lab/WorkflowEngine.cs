@@ -257,13 +257,19 @@ namespace Kombos.Services.Lab
 
                 // Συνέχιση μόνο για ό,τι κοστίζει ή γράφει. Οι τοπικές αναγνώσεις ξανατρέχουν, ώστε ένα αλλαγμένο
                 // αρχείο να αλλάζει και την υπογραφή των επόμενων βημάτων αντί να δοθεί παλιό αποτέλεσμα.
-                if (!dryRun && (step.Kind is StepKind.Ask or StepKind.Write) &&
+                if (!dryRun && (step.Kind is StepKind.Ask or StepKind.Write or StepKind.Backup) &&
                     run.Done.TryGetValue(step.Id, out var saved) && saved.Signature == signature)
                 {
                     if(step.Kind==StepKind.Write&&!WrittenOutputMatches(context,args,saved.Output))
                     {
                         blocked.Add(step.Id);
                         Report("failed","Saved output is missing or changed. Review it before explicitly starting over.");
+                        continue;
+                    }
+                    if(step.Kind==StepKind.Backup&&!BackupOutputMatches(context,args,saved.Output,ct))
+                    {
+                        blocked.Add(step.Id);
+                        Report("failed","Saved backup, source or manifest is missing or changed. Review before explicitly starting over.");
                         continue;
                     }
                     if(saved.Output.Length>MaxOutputChars)
@@ -282,7 +288,8 @@ namespace Kombos.Services.Lab
                     if (step.Kind == StepKind.Ask)
                     {
                         var prompt = Redactor.Clean(args["prompt"]);
-                        if (prompt.Length > MaxPromptChars) prompt = prompt[..MaxPromptChars];
+                        if (prompt.Length > MaxPromptChars)
+                            throw new InvalidDataException("Provider prompt exceeds the supported size; no partial prompt was sent.");
                         if (++plannedCalls > context.MaxProviderCalls) throw new InvalidOperationException("Provider call limit reached.");
                         if (dryRun) output = $"[dry-run] provider call, {prompt.Length} characters";
                         else
@@ -420,23 +427,100 @@ namespace Kombos.Services.Lab
             return files;
         }
 
-        private static string Backup(WorkflowContext context, Dictionary<string, string> args, CancellationToken ct)
+        private static string BackupHash(string path,CancellationToken ct)
         {
-            var files = BackupFiles(context,args["files"],ct);
-            var target = ProjectPaths.Resolve(context.ProjectRoot, Path.Combine(ProjectPaths.OutputFolder, $"backup-{DateTime.UtcNow:yyyyMMdd-HHmmss-fff}"));
-            var manifest = new StringBuilder();
-            foreach (var relative in files)
+            using var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
+            using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            var buffer=new byte[65536];
+            int read;
+            while((read=stream.Read(buffer,0,buffer.Length))>0)
             {
                 ct.ThrowIfCancellationRequested();
-                var source = ResolveIndexedFile(context, relative);
-                var destination = ProjectPaths.Resolve(target, relative);
-                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                File.Copy(source, destination, overwrite: false);
-                using var copy = File.OpenRead(destination);
-                manifest.Append(Convert.ToHexString(SHA256.HashData(copy)).ToLowerInvariant()).Append("  ").Append(relative).Append('\n');
+                hash.AppendData(buffer,0,read);
             }
-            File.WriteAllText(Path.Combine(target, "SHA256SUMS.txt"), manifest.ToString());
-            return $"{files.Count} files -> {Path.GetRelativePath(context.ProjectRoot, target)}";
+            ct.ThrowIfCancellationRequested();
+            return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
+        }
+
+        // A saved receipt is not evidence that the copied files still match
+        // their sources. Never replay a changed/missing backup or redo it silently.
+        private static bool BackupOutputMatches(WorkflowContext context,Dictionary<string,string> args,string receipt,CancellationToken ct)
+        {
+            try
+            {
+                var files=BackupFiles(context,args["files"],ct);
+                var prefix=$"{files.Count} files -> ";
+                if(!receipt.StartsWith(prefix,StringComparison.Ordinal))return false;
+                var relative=receipt[prefix.Length..];
+                if(Path.GetDirectoryName(relative)!=ProjectPaths.OutputFolder||
+                    !Regex.IsMatch(Path.GetFileName(relative),@"\Abackup-\d{8}-\d{6}-\d{3}(?:-[a-f0-9]{32})?\z"))return false;
+                var target=ProjectPaths.Resolve(context.ProjectRoot,relative);
+                if(!Directory.Exists(target))return false;
+                var expected=new StringBuilder();
+                foreach(var file in files)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var source=ResolveIndexedFile(context,file);
+                    var destination=ProjectPaths.Resolve(target,file);
+                    if((File.GetAttributes(destination)&(FileAttributes.Directory|FileAttributes.ReparsePoint))!=0)return false;
+                    var hash=BackupHash(source,ct);
+                    if(hash!=BackupHash(destination,ct))return false;
+                    expected.Append(hash).Append("  ").Append(file).Append('\n');
+                }
+                var manifest=ProjectPaths.Resolve(target,"SHA256SUMS.txt");
+                var bytes=Encoding.UTF8.GetBytes(expected.ToString());
+                using var stream=new FileStream(manifest,FileMode.Open,FileAccess.Read,FileShare.Read);
+                if(stream.Length!=bytes.Length)return false;
+                var actual=new byte[bytes.Length];stream.ReadExactly(actual);
+                return stream.ReadByte()==-1&&actual.AsSpan().SequenceEqual(bytes);
+            }
+            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException)
+            {return false;}
+        }
+
+        private static string Backup(WorkflowContext context, Dictionary<string, string> args, CancellationToken ct)
+        {
+            var files=BackupFiles(context,args["files"],ct);
+            var suffix=Guid.NewGuid().ToString("N");
+            var target=ProjectPaths.Resolve(context.ProjectRoot,Path.Combine(ProjectPaths.OutputFolder,$"backup-{DateTime.UtcNow:yyyyMMdd-HHmmss-fff}-{suffix}"));
+            // An interrupted copy is never presented as a completed backup.
+            // Retain a distinctly named staging directory on interruption for
+            // inspection; do not recursively delete user-accessible paths.
+            var stage=ProjectPaths.Resolve(context.ProjectRoot,Path.Combine(ProjectPaths.OutputFolder,$".backup-incomplete-{suffix}"));
+            Directory.CreateDirectory(stage);
+            var manifest=new StringBuilder();
+            foreach(var relative in files)
+            {
+                ct.ThrowIfCancellationRequested();
+                var source=ResolveIndexedFile(context,relative);
+                var destination=ProjectPaths.Resolve(stage,relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                using(var input=new FileStream(source,FileMode.Open,FileAccess.Read,FileShare.Read))
+                using(var output=new FileStream(destination,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+                using(var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
+                {
+                    var buffer=new byte[65536];
+                    int read;
+                    while((read=input.Read(buffer,0,buffer.Length))>0)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        output.Write(buffer,0,read);
+                        hash.AppendData(buffer,0,read);
+                    }
+                    output.Flush(flushToDisk:true);
+                    manifest.Append(Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant()).Append("  ").Append(relative).Append('\n');
+                }
+            }
+            ct.ThrowIfCancellationRequested();
+            using(var output=new FileStream(ProjectPaths.Resolve(stage,"SHA256SUMS.txt"),FileMode.CreateNew,FileAccess.Write,FileShare.None))
+            {
+                var bytes=new UTF8Encoding(false).GetBytes(manifest.ToString());
+                output.Write(bytes,0,bytes.Length);
+                output.Flush(flushToDisk:true);
+            }
+            ct.ThrowIfCancellationRequested();
+            Directory.Move(stage,target);
+            return $"{files.Count} files -> {Path.GetRelativePath(context.ProjectRoot,target)}";
         }
 
         private static string ReadProject(WorkflowContext context, string relative)

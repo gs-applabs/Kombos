@@ -281,6 +281,45 @@ namespace Kombos.Tests
             if(delete)Assert.False(File.Exists(path));else Assert.Equal("user change",File.ReadAllText(path));
         }
 
+        [Theory]
+        [InlineData("none")]
+        [InlineData("copy")]
+        [InlineData("source")]
+        [InlineData("manifest")]
+        [InlineData("missing")]
+        public async Task BackupResumeReusesOnlyVerifiedCompleteBackup(string change)
+        {
+            var template=Template("safe-backup");
+            var run=Example(template);
+            var first=await WorkflowEngine.RunAsync(template,run,Context(),false);
+            var receipt=first.Last().Output;
+            Assert.Equal("ok",first.Last().Status);
+            var target=Assert.Single(Directory.GetDirectories(Path.Combine(_root,ProjectPaths.OutputFolder),"backup-*"));
+            Assert.Contains("notes.md",File.ReadAllText(Path.Combine(target,"SHA256SUMS.txt")));
+            if(change=="copy")File.WriteAllText(Path.Combine(target,"notes.md"),"changed copy");
+            if(change=="source")File.WriteAllText(Path.Combine(_root,"notes.md"),"changed source");
+            if(change=="manifest")File.WriteAllText(Path.Combine(target,"SHA256SUMS.txt"),"changed manifest");
+            if(change=="missing")File.Delete(Path.Combine(target,"notes.md"));
+            var approvals=new List<string>();
+            var resumed=await WorkflowEngine.RunAsync(template,run,Context(writes:approvals),false);
+            Assert.Equal(change=="none"?"checkpoint":"failed",resumed.Last().Status);
+            if(change=="none")Assert.Equal(receipt,resumed.Last().Output);
+            Assert.Empty(approvals);
+            Assert.Single(Directory.GetDirectories(Path.Combine(_root,ProjectPaths.OutputFolder),"backup-*"));
+        }
+
+        [Fact]
+        public async Task LongProviderPromptIsNotSilentlyTruncatedOrCharged()
+        {
+            File.WriteAllText(Path.Combine(_root,"notes.md"),new string('x',WorkflowEngine.MaxPromptChars+1));
+            var template=Template("summarize-note");
+            var prompts=new List<string>();
+            var run=Example(template);
+            var reports=await WorkflowEngine.RunAsync(template,run,Context(prompts:prompts),false);
+            Assert.Equal(new[]{"ok","failed","blocked"},reports.Select(r=>r.Status));
+            Assert.Empty(prompts);Assert.Equal(0,run.ProviderCalls);
+        }
+
         [Fact]
         public void ResumeRequiresExactDefinitionProjectInputsAndProviderScope()
         {

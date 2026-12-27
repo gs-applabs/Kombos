@@ -300,6 +300,7 @@ namespace Kombos
 
                 string? provider = null;
                 string? selectedLocalModel = null;
+                string? selectedRequestedModel = null;
                 if (template.Steps.Any(s => s.Kind == StepKind.Ask) && !dryRun)
                 {
                     var (order, localModel) = await _owner.ResolveLabProvidersAsync(template.Task, cancellation.Token);
@@ -310,13 +311,14 @@ namespace Kombos
                             $"Cette étape enverra du texte de vos fichiers au fournisseur « {provider} ». Continuer ?",
                             $"Dieser Schritt sendet Text aus Ihren Dateien an den Anbieter „{provider}“. Fortfahren?"))) return;
                     selectedLocalModel = localModel;
+                    if(provider!=null)selectedRequestedModel=_owner.LabRequestedModel(provider,selectedLocalModel);
                 }
 
                 cancellation.Token.ThrowIfCancellationRequested();
                 WorkflowRun run;
                 try
                 {
-                    run=WorkflowResume.Admit(saved,template,WorkflowResume.Scope(template,values,root,provider,provider==RoutingRules.Local?selectedLocalModel:null));
+                    run=WorkflowResume.Admit(saved,template,WorkflowResume.Scope(template,values,root,provider,selectedRequestedModel));
                 }
                 catch(InvalidDataException)
                 {
@@ -348,7 +350,7 @@ namespace Kombos
                 {
                     ProjectRoot = root, ProjectFiles = files, MaxProviderCalls = cap,
                     Ask = provider == null ? null : async (_, prompt, ct) =>
-                        (await Dispatcher.InvokeAsync(() => _owner.CallProviderAsync(provider, selectedLocalModel, prompt, ct)).Task.Unwrap()).Reply,
+                        (await Dispatcher.InvokeAsync(() => _owner.CallProviderAsync(provider, selectedLocalModel, prompt, ct,selectedRequestedModel)).Task.Unwrap()).Reply,
                     ApproveWrite = plan => Dispatcher.Invoke(() => !cancellation.IsCancellationRequested &&
                         Confirm(T("Να γραφτεί;", "Write this?", "Écrire ceci ?", "Dies schreiben?") + "\n\n" + plan)),
                     Checkpoint = r => { if (!dryRun) JsonFile.Save(checkpoint, r); },
