@@ -43,6 +43,34 @@ namespace Kombos.Services.Lab
 
     public sealed record StepReport(string Id, StepKind Kind, string Status, string Output);
 
+    /// <summary>A saved Windows execution is tied to its exact template,
+    /// inputs, project and selected provider/model. Never silently replace a
+    /// checkpoint when its scope changes.</summary>
+    internal static class WorkflowResume
+    {
+        internal static Dictionary<string,string> Scope(WorkflowTemplate template,
+            IReadOnlyDictionary<string,string> inputs,string root,string? provider,string? model)
+        {
+            var scope=inputs.ToDictionary(p=>p.Key,p=>p.Value,StringComparer.Ordinal);
+            scope.Add("$project",Path.GetFullPath(root));
+            scope.Add("$definition",Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(WorkflowStore.ToJson(template)))));
+            scope.Add("$provider",provider??"");
+            scope.Add("$model",model??"");
+            return scope;
+        }
+        internal static WorkflowRun Admit(WorkflowRun? saved,WorkflowTemplate template,Dictionary<string,string> scope)
+        {
+            if(saved is null)return new WorkflowRun{Inputs=scope};
+            if(saved.TemplateId!=template.Id||saved.Version!=template.Version||saved.ProviderCalls<0||
+                saved.Inputs is null||saved.Done is null||saved.Inputs.Count!=scope.Count||
+                !scope.All(p=>saved.Inputs.TryGetValue(p.Key,out var value)&&value==p.Value)||
+                saved.Done.Any(p=>p.Value is null||p.Value.Signature is null||p.Value.Output is null||
+                    !template.Steps.Any(step=>step.Id==p.Key)))
+                throw new InvalidDataException("Saved workflow scope differs or is invalid. Explicitly start over.");
+            return saved;
+        }
+    }
+
     public sealed class WorkflowCheckpointException : IOException
     {
         public WorkflowCheckpointException(Exception cause):base("Workflow checkpoint could not be saved. Further execution stopped.",cause){}

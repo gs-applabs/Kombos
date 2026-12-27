@@ -272,10 +272,8 @@ namespace Kombos
                 var checkpoint = Path.Combine(RunsRoot, $"{template.Id}.v{template.Version}.json");
                 // Preview is always fresh; never reads or mutates a persisted execution checkpoint.
                 WorkflowRun? saved = dryRun ? null : JsonFile.Load<WorkflowRun>(checkpoint);
-                // Συνέχιση μόνο αν ίδια έκδοση, ίδιες είσοδοι και ίδιο project.
-                var same = saved != null && saved.Version == template.Version && saved.Inputs.Count == values.Count + 1 &&
-                           values.All(v => saved.Inputs.GetValueOrDefault(v.Key) == v.Value) && saved.Inputs.GetValueOrDefault("$project") == root;
-                var run = same ? saved! : new WorkflowRun { Inputs = new Dictionary<string, string>(values) { ["$project"] = root } };
+                if(!dryRun&&File.Exists(checkpoint)&&saved is null)
+                    throw new InvalidDataException("Existing checkpoint is unreadable. Explicitly start over.");
 
                 string? provider = null;
                 string? selectedLocalModel = null;
@@ -292,6 +290,19 @@ namespace Kombos
                 }
 
                 cancellation.Token.ThrowIfCancellationRequested();
+                WorkflowRun run;
+                try
+                {
+                    run=WorkflowResume.Admit(saved,template,WorkflowResume.Scope(template,values,root,provider,provider==RoutingRules.Local?selectedLocalModel:null));
+                }
+                catch(InvalidDataException)
+                {
+                    progressText.Text=T("Το σημείο συνέχισης αφορά διαφορετικό έργο, είσοδο, έκδοση ή πάροχο. Επιλέξτε ρητά Νέα εκτέλεση.",
+                        "Checkpoint belongs to another project, input, version or provider. Explicitly choose Start over.",
+                        "Le point de reprise concerne un autre projet, une autre entrée, version ou fournisseur. Choisissez Recommencer.",
+                        "Prüfpunkt gehört zu einem anderen Projekt, Eingang, Version oder Anbieter. Neu beginnen ausdrücklich wählen.");
+                    return;
+                }
                 DrawGraph(template);
                 var reported = new HashSet<string>();
                 void ShowReport(StepReport report)
@@ -330,6 +341,14 @@ namespace Kombos
                         progressText.Text = T("Ακυρώθηκε. Τα ολοκληρωμένα βήματα διατηρούνται.",
                             "Cancelled. Completed steps are retained.", "Annulé. Les étapes terminées sont conservées.",
                             "Abgebrochen. Abgeschlossene Schritte bleiben erhalten.");
+                }
+                catch(WorkflowCheckpointException)
+                {
+                    if(!_closing.IsCancellationRequested)
+                        progressText.Text=T("Η αποθήκευση σημείου συνέχισης απέτυχε. Η ροή σταμάτησε. Ελέγξτε υπάρχουσες εγγραφές πριν από νέα εκτέλεση.",
+                            "Checkpoint save failed. Workflow stopped. Check existing outputs before running again.",
+                            "Échec de sauvegarde du point de reprise. Flux arrêté. Vérifiez les sorties avant de relancer.",
+                            "Prüfpunkt konnte nicht gespeichert werden. Ablauf gestoppt. Vor erneutem Start Ausgaben prüfen.");
                 }
                 finally
                 {

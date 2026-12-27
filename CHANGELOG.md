@@ -6,6 +6,10 @@ languages (Greek, English, French, German) - is always available inside the app 
 
 ## v5.0.0 — Unpublished development candidate
 
+- Workflow resume now requires the same definition, project, inputs and selected route/model; explicit reset on mismatch.
+
+<!-- R5-CONTINUITY {"id":"R5-KOM-01-EXACT-RESUME-ADMISSION-20261227","baseline":"fc508f69f678dfa46e0aa27d57edb80c423addcb","requirements":["KOM-01","R45-KOM-01","R45-KOM-04"],"existing":"15 executable templates and dry-run tests already exist. Windows resume accepted different provider/model and silently replaced checkpoints with different scope.","delta":"Bind checkpoint to exact definition hash, template/version, inputs, project, provider/model, refuse scope mismatches without overwriting, show bilingual/multilingual checkpoint failure recovery; add regression for scope mismatches and preservation of attempt count.","tests":"New regression authored not executed. Existing all-15 template fixture retained.","limitations":"Legacy checkpoints without scope must be explicitly reset; exact Windows acceptance still pending; provider identity is selected route/model, not a remote account fingerprint."} -->
+
 - Workflow execution now stops on checkpoint storage failure; late cancelled provider results cannot advance dependent steps.
 
 - Browse previous evaluation workloads and compare measured latency as well as successful calls.

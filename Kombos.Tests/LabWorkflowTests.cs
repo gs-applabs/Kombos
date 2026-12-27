@@ -190,6 +190,24 @@ namespace Kombos.Tests
         }
 
         [Fact]
+        public void ResumeRequiresExactDefinitionProjectInputsAndProviderScope()
+        {
+            var template=Template("summarize-note");
+            var values=Example(template).Inputs;
+            var scope=WorkflowResume.Scope(template,values,_root,"local","fixture-a");
+            var saved=new WorkflowRun{TemplateId=template.Id,Version=template.Version,Inputs=scope,ProviderCalls=2};
+            Assert.Same(saved,WorkflowResume.Admit(saved,template,WorkflowResume.Scope(template,values,_root,"local","fixture-a")));
+            Assert.Throws<InvalidDataException>(()=>WorkflowResume.Admit(saved,template,WorkflowResume.Scope(template,values,_root,"local","fixture-b")));
+            Assert.Throws<InvalidDataException>(()=>WorkflowResume.Admit(saved,template,WorkflowResume.Scope(template,values,_root,"remote",null)));
+            Assert.Throws<InvalidDataException>(()=>WorkflowResume.Admit(saved,template,WorkflowResume.Scope(template,values,_root+"-other","local","fixture-a")));
+            var edited=template with {Title="Changed"};
+            Assert.Throws<InvalidDataException>(()=>WorkflowResume.Admit(saved,edited,WorkflowResume.Scope(edited,values,_root,"local","fixture-a")));
+            var changed=values.ToDictionary(p=>p.Key,p=>p.Value+" changed");
+            Assert.Throws<InvalidDataException>(()=>WorkflowResume.Admit(saved,template,WorkflowResume.Scope(template,changed,_root,"local","fixture-a")));
+            Assert.Equal(2,saved.ProviderCalls);
+        }
+
+        [Fact]
         public void EditedTemplatesAreValidatedAndKeptAsVersions()
         {
             var store = new WorkflowStore(Path.Combine(_root, "templates"));
