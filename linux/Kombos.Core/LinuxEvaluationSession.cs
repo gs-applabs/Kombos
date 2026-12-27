@@ -14,8 +14,13 @@ internal static class LinuxEvaluationSession
         if(models.Count is <1 or >MaxModels||models.Any(m=>!LocalGatewayClient.ValidModel(m))||
             models.Distinct(StringComparer.Ordinal).Count()!=models.Count)
             throw new ArgumentException("Select one to five distinct local models.");
-        return Evaluation.RunAsync("linux-local",new[]{prompt},models,fixture??CallAsync,
-            count=>approved&&count<=MaxModels,ct,onResult);
+        var call=fixture??CallAsync;
+        return Evaluation.RunAsync("linux-local",new[]{prompt},models,async (model,text,token)=>
+            {
+                var response=await call(model,text,token);
+                token.ThrowIfCancellationRequested();
+                return response;
+            },count=>approved&&count<=MaxModels,ct,onResult);
     }
     private static async Task<(string Reply,long In,long Out)> CallAsync(string model,string prompt,CancellationToken ct)
     {

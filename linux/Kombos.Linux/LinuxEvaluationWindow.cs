@@ -21,6 +21,7 @@ internal sealed class LinuxEvaluationWindow:Window
     private readonly Button _run=new(),_cancel=new(),_export=new();
     private readonly ProgressBar _progress=new(){Minimum=0,Height=8};
     private readonly StackPanel _ratings=new(){Spacing=6};
+    private readonly StackPanel _summary=new(){Spacing=6};
     private bool _exporting;
     private readonly List<(string Model,CheckBox Box)> _choices=new();
     private readonly List<EvalResult> _results=new();
@@ -49,7 +50,9 @@ internal sealed class LinuxEvaluationWindow:Window
         _export.Content=T("Εξαγωγή CSV","Export CSV","Exporter CSV","CSV exportieren");_export.IsEnabled=false;
         _export.Click+=async (_,_)=>await ExportAsync();
         var actions=new WrapPanel{Children={_run,_cancel,_export}};body.Children.Add(actions);
-        body.Children.Add(_progress);body.Children.Add(_status);body.Children.Add(_report);
+        body.Children.Add(_progress);body.Children.Add(_status);
+        Label(T("Συγκριτικά στοιχεία","Comparison metrics","Mesures comparatives","Vergleichsmetriken"));
+        body.Children.Add(_summary);body.Children.Add(_report);
         Label(T("Χειροκίνητη αξιολόγηση: 0 = χωρίς βαθμό, 1–5 = δική σας βαθμολογία.","Manual rating: 0 = unrated, 1–5 = your rating.","Note manuelle : 0 = sans note, 1–5 = votre note.","Manuelle Bewertung: 0 = unbewertet, 1–5 = Ihre Bewertung."));
         body.Children.Add(_ratings);
         Content=new ScrollViewer{Content=body};
@@ -65,7 +68,7 @@ internal sealed class LinuxEvaluationWindow:Window
             _status.Text=T("Επιλέξτε 1–5 μοντέλα, γράψτε ερώτηση και εγκρίνετε τις κλήσεις.","Select 1–5 models, enter a prompt and approve the calls.","Choisissez 1–5 modèles, une question et approuvez les appels.","1–5 Modelle auswählen, Frage eingeben und Aufrufe genehmigen.");return;
         }
         using var cts=new CancellationTokenSource();_active=cts;
-        _results.Clear();_report.Text="";_ratings.Children.Clear();_status.Text="0 / "+models.Length;
+        _results.Clear();_report.Text="";_ratings.Children.Clear();_summary.Children.Clear();_status.Text="0 / "+models.Length;
         _progress.Maximum=models.Length;_progress.Value=0;_export.IsEnabled=false;
         _run.IsEnabled=_models.IsEnabled=_prompt.IsEnabled=_consent.IsEnabled=false;_cancel.IsEnabled=true;
         try
@@ -75,7 +78,7 @@ internal sealed class LinuxEvaluationWindow:Window
                 _results.Add(result);
                 _progress.Value=_results.Count;
                 _status.Text=_results.Count+" / "+models.Length;
-                RenderResults();
+                RenderResults();RenderSummary();
             });
             _status.Text=T("Ολοκληρώθηκε","Completed","Terminé","Abgeschlossen")+" · "+_results.Count+" / "+models.Length;
         }
@@ -83,7 +86,7 @@ internal sealed class LinuxEvaluationWindow:Window
         catch(Exception ex){_status.Text=T("Αποτυχία","Failed","Échec","Fehler")+" · "+ex.GetType().Name;}
         finally
         {
-            RenderResults();
+            RenderResults();RenderSummary();
             BuildRatings();
             _active=null;_run.IsEnabled=_models.IsEnabled=_prompt.IsEnabled=_consent.IsEnabled=true;
             _cancel.IsEnabled=false;_consent.IsChecked=false;_export.IsEnabled=_results.Count>0;
@@ -97,6 +100,20 @@ internal sealed class LinuxEvaluationWindow:Window
                 (result.Success?T("Επιτυχία","Success","Succès","Erfolg"):T("Αποτυχία","Failure","Échec","Fehler"))+
                 " · "+result.Milliseconds+" ms · "+(result.InputTokens+result.OutputTokens)+" tokens\n"+result.Reply));
     }
+    private void RenderSummary()
+    {
+        _summary.Children.Clear();
+        var rows=Evaluation.Summarize(_results);
+        var maxTime=Math.Max(1L,rows.Where(r=>r.Succeeded>0).Select(r=>r.MedianMilliseconds).DefaultIfEmpty(0).Max());
+        foreach(var row in rows)
+        {
+            var time=row.Succeeded==0?"—":row.MedianMilliseconds+" ms";
+            var score=row.AverageRating is {} rating?rating.ToString("0.0")+"/5":"—";
+            _summary.Children.Add(new TextBlock{Text=row.Provider+" · "+row.Succeeded+"/"+row.Runs+" · "+time+
+                " · "+row.Tokens+" tokens · "+T("Βαθμός","Rating","Note","Bewertung")+": "+score,TextWrapping=TextWrapping.Wrap});
+            if(row.Succeeded>0)_summary.Children.Add(new ProgressBar{Minimum=0,Maximum=maxTime,Value=row.MedianMilliseconds,Height=7});
+        }
+    }
     private void BuildRatings()
     {
         _ratings.Children.Clear();
@@ -105,7 +122,7 @@ internal sealed class LinuxEvaluationWindow:Window
             var row=new StackPanel{Spacing=3};
             row.Children.Add(new TextBlock{Text=result.Provider,TextWrapping=TextWrapping.Wrap});
             var rating=new NumericUpDown{Minimum=0,Maximum=5,Increment=1,Value=result.Rating};
-            rating.ValueChanged+=(_,_)=>result.Rating=Math.Clamp((int)(rating.Value??0),0,5);
+            rating.ValueChanged+=(_,_)=>{result.Rating=Math.Clamp((int)(rating.Value??0),0,5);RenderSummary();};
             row.Children.Add(rating);_ratings.Children.Add(row);
         }
     }

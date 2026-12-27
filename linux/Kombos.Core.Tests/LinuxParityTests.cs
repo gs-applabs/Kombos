@@ -20,6 +20,21 @@ public sealed class LinuxParityTests
     }
 
     [Fact]
+    public async Task CancelledLocalEvaluationDoesNotPublishLateReply()
+    {
+        using var cts=new CancellationTokenSource();
+        var published=new List<EvalResult>();
+        Task<(string Reply,long In,long Out)> Late(string model,string prompt,CancellationToken ct)
+        {
+            cts.Cancel();
+            return Task.FromResult(("late response",1L,1L));
+        }
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>LinuxEvaluationSession.RunAsync(
+            "fixture",new[]{"model-a"},true,cts.Token,published.Add,Late));
+        Assert.Empty(published);
+    }
+
+    [Fact]
     public async Task LocalEvaluationUsesSamePromptAndRequiresApproval()
     {
         var calls=new List<string>();
