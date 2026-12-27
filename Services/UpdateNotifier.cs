@@ -84,7 +84,9 @@ namespace Kombos.Services
             }
         }
 
-        public void Save(UpdateNoticeState state)
+        public void Save(UpdateNoticeState state) => MergeAndSave(state);
+
+        internal UpdateNoticeState MergeAndSave(UpdateNoticeState state)
         {
             lock (Gate)
             {
@@ -95,6 +97,7 @@ namespace Kombos.Services
                 var next = state.LastCheckUtc >= current.LastCheckUtc ? state : current;
                 next.NotifiedVersion = _acceptedVersion;
                 WriteCore(next);
+                return next;
             }
         }
 
@@ -176,8 +179,7 @@ namespace Kombos.Services
                 else return null;
 
                 state.LastCheckUtc = DateTime.UtcNow;
-                _store.Save(state);
-                state = _store.Load();
+                state = _store.MergeAndSave(state);
 
                 if (!VersionComparer.IsNewer(state.LatestTag, _current)) return null;
                 var version = state.LatestTag.TrimStart('v', 'V');

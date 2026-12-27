@@ -144,6 +144,19 @@ namespace Kombos.Tests
         }
 
         [Fact]
+        public async Task FailedOptionalCacheWriteDoesNotHideNewRelease()
+        {
+            var path = Path.Combine(_dir, "blocked-check.json");
+            Directory.CreateDirectory(path);
+            var store = new UpdateNoticeStore(path);
+            using var http = new HttpClient(new FakeHandler { Respond = _ => Release("v9.1.2") });
+            var notifier = new UpdateNotifier(http, store, "o/r", "4.8.2");
+            var release = await notifier.CheckAsync();
+            Assert.NotNull(release);
+            Assert.Equal("9.1.2", release!.Version);
+        }
+
+        [Fact]
         public void FailedCacheWriteRetainsInProcessDeduplication()
         {
             // A directory occupying the target file makes the final atomic move fail.
