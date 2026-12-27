@@ -15,6 +15,7 @@ internal sealed class LinuxGatewaySession:IDisposable
     private string? _token;
     public bool Running=>_server?.IsRunning==true;
     public int Port=>_server?.Port??0;
+    public int HourlyLimit{get;private set;}
     public string? Model{get;private set;}
     public string? Token=>Running?_token:null;
     public (long Success,long Failure) Counts=>_state is {} s?(Interlocked.Read(ref s.Success),Interlocked.Read(ref s.Failure)):(0,0);
@@ -37,12 +38,12 @@ internal sealed class LinuxGatewaySession:IDisposable
             Clients=new[]{new GatewayClientGrant("Linux session",GatewayServer.HashAccessToken(token),false,true)}
         };
         if(!candidate.TryStart(port,out error)){candidate.Dispose();return false;}
-        _server=candidate;_state=state;_token=token;Model=model;return true;
+        _server=candidate;_state=state;_token=token;Model=model;HourlyLimit=hourlyLimit;return true;
     }
     public void Stop()
     {
         var old=_server;
-        _server=null;_token=null;_state=null;Model=null;
+        _server=null;_token=null;_state=null;Model=null;HourlyLimit=0;
         old?.Dispose();
     }
     public void Dispose()=>Stop();

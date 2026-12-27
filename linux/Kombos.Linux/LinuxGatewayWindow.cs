@@ -50,8 +50,9 @@ internal sealed class LinuxGatewayWindow:Window
         body.Children.Add(_reveal);body.Children.Add(_token);
         Label(T("Το token δεν αποθηκεύεται. Νέα εκκίνηση δημιουργεί νέο token. Το κλείσιμο του παραθύρου δεν διακόπτει την πύλη.","The token is not saved. Restart creates a new token. Closing this dialog does not stop the gateway.","Le jeton n’est pas enregistré. Un nouveau démarrage crée un nouveau jeton. Fermer cette fenêtre ne coupe pas la passerelle.","Token wird nicht gespeichert. Neustart erzeugt ein neues Token. Schließen dieses Fensters stoppt das Gateway nicht."));
         Content=new ScrollViewer{Content=body};
-        if(session.Running)_port.Value=session.Port;
+        if(session.Running){_port.Value=session.Port;_limit.Value=session.HourlyLimit;}
         _timer.Tick+=(_,_)=>Refresh();
+        Deactivated+=(_,_)=>HideToken();
         Closed+=(_,_)=>{_timer.Stop();HideToken();};
         Refresh();_timer.Start();
     }
@@ -62,6 +63,7 @@ internal sealed class LinuxGatewayWindow:Window
         _start.IsEnabled=!running&&LocalGatewayClient.ValidModel(_model);
         _stop.IsEnabled=_reveal.IsEnabled=running;
         _port.IsEnabled=_limit.IsEnabled=!running;
+        if(running){_port.Value=_session.Port;_limit.Value=_session.HourlyLimit;}
         _endpoint.Text=running?$"http://127.0.0.1:{_session.Port}/v1":"";
         _status.Text=(running?T("Ενεργή","Running","Active","Aktiv"):T("Ανενεργή","Stopped","Arrêtée","Gestoppt"))+" · "+(_session.Model??_model??"—");
         var c=_session.Counts;

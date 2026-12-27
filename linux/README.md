@@ -19,3 +19,5 @@ Native workflow window now supports real local execution, dry run, explicit writ
 Native graph editor: existing validated graph draft, true dependency edges, editable steps, typed inputs and versioned custom templates. CI opens the actual editor in a separate X11 smoke session and captures its window. No workflow executes from the editor. Exact new CI pending.
 
 Native Gateway: shared HTTP server, opt-in session-only token, mandatory scoped local route, 127.0.0.1, browser rejection, request bounds and attempt limit. UI displays endpoint and explicitly reveals token; stop revokes it, close app stops listener. No persisted secrets or remote fallback. Real loopback regression uses injected synthetic local reply; installed Ollama and third-party client acceptance still pending.
+
+Gateway session controls now reflect the active port and actual hourly limit when reopened; the revealed session token is cleared from the dialog when it loses activation. Restart remains an explicit stop/start action and creates a new token. This is display privacy, not clipboard revocation.

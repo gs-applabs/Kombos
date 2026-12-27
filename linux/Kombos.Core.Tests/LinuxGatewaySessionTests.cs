@@ -23,6 +23,9 @@ public sealed class LinuxGatewaySessionTests
             Interlocked.Increment(ref calls);return Task.FromResult(new ClaudeResult{ReplyText="synthetic result"});
         }),error);
         var token=session.Token;Assert.NotNull(token);
+        Assert.Equal(port,session.Port);Assert.Equal(1,session.HourlyLimit);
+        Assert.False(session.Start(port,"other-model",20,out _));
+        Assert.Equal(1,session.HourlyLimit);Assert.Equal("fixture-model",session.Model);
         using var client=new HttpClient(new HttpClientHandler{UseProxy=false}){BaseAddress=new Uri($"http://127.0.0.1:{port}"),Timeout=TimeSpan.FromSeconds(10)};
         using var denied=await client.GetAsync("/v1/models");Assert.Equal(HttpStatusCode.Unauthorized,denied.StatusCode);
         client.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",token);
@@ -39,7 +42,9 @@ public sealed class LinuxGatewaySessionTests
         using var limit=await Ask("kombos-local");Assert.Equal(HttpStatusCode.TooManyRequests,limit.StatusCode);Assert.Equal(1,calls);
         Assert.Equal((1L,0L),session.Counts);
         session.Stop();Assert.False(session.Running);Assert.Null(session.Token);
-        Assert.True(session.Start(port,"fixture-model",1,out error),error);Assert.NotEqual(token,session.Token);
+        Assert.Equal(0,session.HourlyLimit);Assert.Equal(0,session.Port);
+        Assert.True(session.Start(port,"fixture-model",7,out error),error);Assert.NotEqual(token,session.Token);
+        Assert.Equal(7,session.HourlyLimit);
         using var revoked=await client.GetAsync("/v1/models");Assert.Equal(HttpStatusCode.Unauthorized,revoked.StatusCode);
     }
 }
