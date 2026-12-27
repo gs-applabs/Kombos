@@ -719,6 +719,18 @@ namespace Kombos
             var reply = Box(T("Απάντηση", "Reply", "Réponse", "Antwort"), 6, readOnly: true);
             var rating = new ComboBox { ItemsSource = new[] { "—", "1", "2", "3", "4", "5" }, Width = 70, Margin = new Thickness(0, 6, 8, 2) };
             AutomationProperties.SetName(rating, T("Ο βαθμός σου", "Your rating", "Votre note", "Ihre Note"));
+            var billingAmount=Box(T("Χρεωθέν ποσό","Billed amount","Montant facturé","Abgerechneter Betrag"));
+            billingAmount.Width=125;
+            var billingCurrency=Box(T("Κωδικός νομίσματος","Currency code","Code devise","Währungscode"));
+            billingCurrency.Width=85;
+            var billingSource=new ComboBox{ItemsSource=new[]{
+                T("Παραστατικό","Invoice","Facture","Rechnung"),
+                T("Ιστορικό χρεώσεων παρόχου","Provider billing history","Historique de facturation","Abrechnungsverlauf des Anbieters")},
+                MinWidth=160,Margin=new Thickness(0,4,0,4)};
+            AutomationProperties.SetName(billingSource,T("Προέλευση ποσού","Billing source","Source du montant","Abrechnungsquelle"));
+            var billingStatus=Label("");
+            AutomationProperties.SetLiveSetting(billingStatus,AutomationLiveSetting.Polite);
+            Button? saveBilling=null,clearBilling=null;
             var refreshing = false;
             CancellationTokenSource? activeEvaluation = null;
             var metrics = new StackPanel();
@@ -737,6 +749,61 @@ namespace Kombos
 
             string ModelLabel(string provider,string? model)=>provider+" · "+(string.IsNullOrEmpty(model)?
                 T("άγνωστο μοντέλο","unknown model","modèle inconnu","unbekanntes Modell"):model);
+            string BillingLabel(EvalBillingCoverage coverage)
+            {
+                var label=T($"Καταγεγραμμένες χρεώσεις από χρήστη: {coverage.RecordedCalls}/{coverage.TotalCalls}",
+                    $"User-recorded billing: {coverage.RecordedCalls}/{coverage.TotalCalls}",
+                    $"Facturation saisie : {coverage.RecordedCalls}/{coverage.TotalCalls}",
+                    $"Erfasste Abrechnung: {coverage.RecordedCalls}/{coverage.TotalCalls}");
+                if(coverage.Totals.Count>0)label+=" · "+string.Join(" · ",coverage.Totals.Select(b=>
+                    $"{b.Amount.ToString("0.##########",System.Globalization.CultureInfo.CurrentCulture)} {b.Currency} ({b.RecordedCalls})"));
+                if(coverage.RecordedCalls<coverage.TotalCalls)label+=" · "+T("υπόλοιπες άγνωστες","remaining unknown","autres inconnues","übrige unbekannt");
+                return label;
+            }
+            void ShowBilling()
+            {
+                var i=list.SelectedIndex;
+                var selected=i>=0&&i<visibleResults.Count?visibleResults[i]:null;
+                var billing=selected?.Billing is {IsValid:true} evidence?evidence:null;
+                billingAmount.Text=billing?.Amount.ToString(System.Globalization.CultureInfo.CurrentCulture)??"";
+                billingCurrency.Text=billing?.Currency??"";
+                billingSource.SelectedIndex=billing?.Source switch{"invoice"=>0,"usage_dashboard"=>1,_=>-1};
+                var enabled=selected!=null&&activeEvaluation==null;
+                billingAmount.IsEnabled=billingCurrency.IsEnabled=billingSource.IsEnabled=enabled;
+                if(saveBilling!=null)saveBilling.IsEnabled=enabled;
+                if(clearBilling!=null)clearBilling.IsEnabled=enabled&&selected?.Billing!=null;
+                billingStatus.Text=selected==null?"":billing==null?
+                    T("Άγνωστη χρέωση — δεν δόθηκε ποσό από το API.","Unknown charge — no amount supplied by the API.",
+                        "Coût inconnu — aucun montant fourni par l’API.","Unbekannte Kosten — kein Betrag von der API."):
+                    T("Καταχώριση χρήστη, όχι επαλήθευση από την εφαρμογή.","User record, not independently verified by the app.",
+                        "Saisie utilisateur, non vérifiée par l’application.","Benutzereintrag, nicht durch die App verifiziert.");
+            }
+            void UpdateBilling(bool clear)
+            {
+                if(activeEvaluation!=null||list.SelectedIndex<0||list.SelectedIndex>=visibleResults.Count||!EvaluationGate.Wait(0))return;
+                try
+                {
+                    var selected=visibleResults[list.SelectedIndex];
+                    EvalBilling? evidence=null;
+                    if(!clear)
+                    {
+                        if(billingSource.SelectedIndex is <0 or >1)throw new ArgumentException(T("Επιλέξτε προέλευση χρέωσης.","Select billing source.","Choisissez la source.","Abrechnungsquelle wählen."));
+                        evidence=Evaluation.CreateBilling(billingAmount.Text,billingCurrency.Text,
+                            billingSource.SelectedIndex==0?"invoice":"usage_dashboard",System.Globalization.CultureInfo.CurrentCulture);
+                        if(!Confirm(T("Το ποσό αφορά μόνο αυτή την κλήση και προέρχεται από πραγματική χρέωση; Δεν επαληθεύεται αυτόματα.",
+                            "Does this amount apply only to this call and come from actual billing? It is not automatically verified.",
+                            "Ce montant correspond-il uniquement à cet appel et à une facturation réelle ? Il n'est pas vérifié automatiquement.",
+                            "Gilt dieser Betrag ausschließlich für diesen Aufruf und stammt er aus einer echten Abrechnung? Keine automatische Prüfung.")))return;
+                    }
+                    else if(!Confirm(T("Διαγραφή ποσού; Η χρέωση θα εμφανίζεται ως άγνωστη.","Remove amount? Charge will be shown as unknown.",
+                        "Supprimer le montant ? Le coût sera inconnu.","Betrag entfernen? Kosten werden als unbekannt angezeigt.")))return;
+                    results=store.RecordBilling(selected,evidence);
+                    Show();
+                    list.SelectedIndex=visibleResults.FindIndex(r=>EvalStore.SameCall(r,selected));
+                    ShowBilling();
+                }
+                finally{EvaluationGate.Release();}
+            }
             void Show()
             {
                 refreshing = true;
@@ -756,6 +823,7 @@ namespace Kombos
                     $"{ModelLabel(s.Provider,s.RequestedModel)}: {s.Succeeded}/{s.Runs} · {(s.Succeeded>0?s.MedianMilliseconds+" ms":"—")} · {s.Tokens} tokens · " +
                     (s.AverageRating is { } r ? $"★ {r:0.0}" : T("χωρίς βαθμό", "not rated", "non noté", "nicht bewertet"))));
                 metrics.Children.Clear();
+                if(visibleResults.Count>0)metrics.Children.Add(Label(BillingLabel(Evaluation.BillingCoverage(visibleResults)),true));
                 foreach (var item in summaries)
                 {
                     metrics.Children.Add(Label($"{ModelLabel(item.Provider,item.RequestedModel)} — {item.Succeeded}/{item.Runs} " +
@@ -764,6 +832,8 @@ namespace Kombos
                     bar.SetResourceReference(Control.ForegroundProperty, "InkBrush");
                     AutomationProperties.SetName(bar, $"{ModelLabel(item.Provider,item.RequestedModel)}: {item.Succeeded}/{item.Runs}");
                     metrics.Children.Add(bar);
+                    metrics.Children.Add(Label(BillingLabel(Evaluation.BillingCoverage(visibleResults.Where(r=>
+                        r.Provider==item.Provider&&(r.RequestedModel??"")==item.RequestedModel)))));
                     if(item.Succeeded>0)
                     {
                         metrics.Children.Add(Label(T("Διάμεσος χρόνος","Median latency","Latence médiane","Median-Latenz")+
@@ -779,6 +849,7 @@ namespace Kombos
                 reply.Text = list.SelectedIndex >= 0 ? visibleResults[list.SelectedIndex].Reply : "";
                 rating.SelectedIndex = list.SelectedIndex >= 0 && visibleResults[list.SelectedIndex].Success ? Math.Clamp(visibleResults[list.SelectedIndex].Rating,0,5) : 0;
                 rating.IsEnabled=activeEvaluation==null&&list.SelectedIndex>=0&&visibleResults[list.SelectedIndex].Success;
+                ShowBilling();
                 refreshing = false;
             }
             list.SelectionChanged += (_, _) =>
@@ -790,6 +861,7 @@ namespace Kombos
                     refreshing=true;
                     rating.IsEnabled=activeEvaluation==null&&index>=0&&index<visibleResults.Count&&visibleResults[index].Success;
                     rating.SelectedIndex=rating.IsEnabled?Math.Clamp(visibleResults[index].Rating,0,5):0;
+                    ShowBilling();
                     refreshing=false;
                 }
             };
@@ -805,6 +877,8 @@ namespace Kombos
                 if(refreshing||workloadPicker.SelectedItem is not string workload)return;
                 chosenWorkload=workload;Show();
             };
+            saveBilling=Action(T("Καταχώριση χρέωσης","Record billed amount","Saisir le montant facturé","Abgerechneten Betrag erfassen"),()=>UpdateBilling(false));
+            clearBilling=Action(T("Διαγραφή ποσού","Clear billed amount","Effacer le montant","Betrag löschen"),()=>UpdateBilling(true));
             Show();
 
             panel.Children.Add(Row(ActionAsync(T("Εκτέλεση αξιολόγησης", "Run evaluation", "Lancer l'évaluation", "Bewertung starten"), async () =>
@@ -818,6 +892,7 @@ namespace Kombos
                 using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
                 activeEvaluation = cancellation;
                 prompts.IsEnabled = rating.IsEnabled = false;
+                ShowBilling();
                 foreach (var check in checks) check.IsEnabled = false;
                 cancelEvaluation.IsEnabled = true;
                 evaluationProgress.Value = 0;
@@ -888,6 +963,15 @@ namespace Kombos
             panel.Children.Add(summary);
             panel.Children.Add(list);
             panel.Children.Add(reply);
+            panel.Children.Add(Label(T("Συμφωνία πραγματικής χρέωσης επιλεγμένης κλήσης","Reconcile actual charge for selected call",
+                "Rapprocher le coût réel de l’appel sélectionné","Tatsächliche Kosten des gewählten Aufrufs abgleichen"),true));
+            panel.Children.Add(Label(T("Τα ποσά εισάγονται από πραγματική χρέωση ανά κλήση, όχι από εκτίμηση tokens. Μην εισάγετε στοιχεία λογαριασμού.",
+                "Enter actual per-call billed amounts, not token estimates. Do not enter account details.",
+                "Saisissez les montants réellement facturés par appel, pas des estimations. N’entrez pas de données de compte.",
+                "Tatsächlich abgerechnete Einzelbeträge eingeben, keine Token-Schätzung. Keine Kontodaten eingeben.")));
+            panel.Children.Add(Row(Label(T("Ποσό","Amount","Montant","Betrag")),billingAmount,
+                Label(T("Νόμισμα (π.χ. EUR)","Currency (e.g. EUR)","Devise (p. ex. EUR)","Währung (z. B. EUR)")),billingCurrency,billingSource));
+            panel.Children.Add(Row(saveBilling,clearBilling));panel.Children.Add(billingStatus);
             panel.Children.Add(Row(Label(T("Ο βαθμός σου  ", "Your rating  ", "Votre note  ", "Ihre Note  ")), rating,
                 Action(T("Εξαγωγή επιλεγμένης αξιολόγησης CSV…", "Export selected evaluation CSV…", "Exporter l’évaluation choisie CSV…", "Gewählte Bewertung als CSV exportieren…"), () =>
                 {

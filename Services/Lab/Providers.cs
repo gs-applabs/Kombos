@@ -73,12 +73,25 @@ namespace Kombos.Services.Lab
         }
     }
 
+    // Billing evidence is user-reconciled, not an API quote, estimate or
+    // independently verified invoice. Unknown is represented by null, never 0.
+    public sealed record EvalBilling(decimal Amount,string Currency,string Source,DateTime RecordedUtc)
+    {
+        public bool IsValid=>Amount is >=0 and <=1000000000m &&
+            Currency is {Length:3}&&Currency.All(c=>c is >= 'A' and <= 'Z')&&
+            Source is "invoice" or "usage_dashboard"&&RecordedUtc.Kind==DateTimeKind.Utc;
+    }
+
+    public sealed record EvalBillingTotal(string Currency,decimal Amount,int RecordedCalls);
+    public sealed record EvalBillingCoverage(int RecordedCalls,int TotalCalls,IReadOnlyList<EvalBillingTotal> Totals);
+
     public sealed class EvalResult
     {
         public string Workload { get; set; } = "";
         public int Prompt { get; set; }
         public string Provider { get; set; } = "";
         public string RequestedModel { get; set; } = "";
+        public EvalBilling? Billing { get; set; }
         public DateTime AtUtc { get; set; }
         public bool Success { get; set; }
         public long Milliseconds { get; set; }
@@ -154,6 +167,28 @@ namespace Kombos.Services.Lab
                     group.Sum(r => r.InputTokens + r.OutputTokens), rated.Count == 0 ? null : rated.Average(),group.Key.Model);
             }).OrderBy(s => s.Provider, StringComparer.OrdinalIgnoreCase).ThenBy(s=>s.RequestedModel,StringComparer.Ordinal).ToList();
 
+        internal static EvalBilling CreateBilling(string amount,string currency,string source,CultureInfo culture)
+        {
+            // No grouping separators: 1,000 must not be silently interpreted
+            // as either one or one thousand across locales.
+            const NumberStyles style=NumberStyles.AllowDecimalPoint;
+            if(!decimal.TryParse(amount.Trim(),style,culture,out var value)&&
+                !decimal.TryParse(amount.Trim(),style,CultureInfo.InvariantCulture,out value))
+                throw new ArgumentException("Enter a non-negative billed amount without grouping separators.");
+            var evidence=new EvalBilling(value,currency.Trim().ToUpperInvariant(),source,DateTime.UtcNow);
+            if(!evidence.IsValid)throw new ArgumentException("Invalid billing amount, currency code or evidence source.");
+            return evidence;
+        }
+
+        internal static EvalBillingCoverage BillingCoverage(IEnumerable<EvalResult> results)
+        {
+            var rows=results.ToList();
+            var known=rows.Where(r=>r.Billing is {IsValid:true}).Select(r=>r.Billing!).ToList();
+            var totals=known.GroupBy(b=>b.Currency,StringComparer.Ordinal).OrderBy(g=>g.Key,StringComparer.Ordinal)
+                .Select(g=>new EvalBillingTotal(g.Key,g.Sum(b=>b.Amount),g.Count())).ToList();
+            return new(known.Count,rows.Count,totals);
+        }
+
         public static string ToCsv(IEnumerable<EvalResult> results)
         {
             static string Cell(string value)
@@ -166,12 +201,17 @@ namespace Kombos.Services.Lab
                     first.Length > 0 && "=+-@".Contains(first[0]))) value = "'" + value;
                 return "\"" + value.Replace("\"", "\"\"") + "\"";
             }
-            var sb = new StringBuilder("workload,prompt,provider,requested_model,at_utc,success,milliseconds,input_tokens,output_tokens,rating,reply\n");
+            var sb = new StringBuilder("workload,prompt,provider,requested_model,at_utc,success,milliseconds,input_tokens,output_tokens,rating,reply,billed_amount_user_reported,billing_currency,billing_source,billing_recorded_utc\n");
             foreach (var r in results)
+            {
+                var billing=r.Billing is {IsValid:true}?r.Billing:null;
                 sb.Append(string.Join(",", Cell(r.Workload), r.Prompt.ToString(CultureInfo.InvariantCulture), Cell(r.Provider),Cell(r.RequestedModel??""),
                     r.AtUtc.ToString("O", CultureInfo.InvariantCulture), r.Success ? "true" : "false", r.Milliseconds.ToString(CultureInfo.InvariantCulture),
                     r.InputTokens.ToString(CultureInfo.InvariantCulture), r.OutputTokens.ToString(CultureInfo.InvariantCulture),
-                    r.Rating.ToString(CultureInfo.InvariantCulture), Cell(r.Reply))).Append('\n');
+                    r.Rating.ToString(CultureInfo.InvariantCulture), Cell(r.Reply),
+                    billing?.Amount.ToString(CultureInfo.InvariantCulture)??"",Cell(billing?.Currency??""),
+                    Cell(billing?.Source??""),billing?.RecordedUtc.ToString("O",CultureInfo.InvariantCulture)??"")).Append('\n');
+            }
             return sb.ToString();
         }
     }
@@ -183,6 +223,24 @@ namespace Kombos.Services.Lab
         public EvalStore(string? path = null) => _path = path ?? Path.Combine(AppPaths.Root, "eval-results.json");
         public List<EvalResult> Load() => JsonFile.Load<List<EvalResult>>(_path) ?? new();
         public void Save(List<EvalResult> results) => JsonFile.Save(_path, results.TakeLast(MaxStored).ToList());
+        // Reload the current snapshot before saving. A stale selection or
+        // ambiguous legacy identity must never update a different call.
+        internal List<EvalResult> RecordBilling(EvalResult selected,EvalBilling? billing)
+        {
+            if(billing!=null&&!billing.IsValid)throw new ArgumentException("Invalid billing evidence.");
+            var rows=Load();
+            var matches=rows.Where(r=>SameCall(r,selected)).ToList();
+            if(matches.Count!=1||matches[0].Billing!=selected.Billing)
+                throw new InvalidOperationException("The selected call or its billing evidence changed. Reload the evaluation.");
+            matches[0].Billing=billing;
+            Save(rows);
+            return rows;
+        }
+
+        internal static bool SameCall(EvalResult a,EvalResult b)=>
+            a.Workload==b.Workload&&a.Prompt==b.Prompt&&a.Provider==b.Provider&&
+            a.RequestedModel==b.RequestedModel&&a.AtUtc==b.AtUtc;
+
         public void Purge() { if (File.Exists(_path)) File.Delete(_path); }
     }
 }

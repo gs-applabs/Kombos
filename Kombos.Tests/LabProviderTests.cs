@@ -162,6 +162,47 @@ namespace Kombos.Tests
         }
 
         [Fact]
+        public void BillingSeparatesUnknownZeroAndCurrenciesWithoutEstimates()
+        {
+            var euro=Evaluation.CreateBilling("0,125","eur","invoice",System.Globalization.CultureInfo.GetCultureInfo("el-GR"));
+            var zero=Evaluation.CreateBilling("0","USD","usage_dashboard",System.Globalization.CultureInfo.InvariantCulture);
+            Assert.Equal(0.125m,euro.Amount);
+            var rows=new[]{new EvalResult{Billing=euro},new EvalResult{Billing=zero},new EvalResult{InputTokens=1000000}};
+            var coverage=Evaluation.BillingCoverage(rows);
+            Assert.Equal(2,coverage.RecordedCalls);Assert.Equal(3,coverage.TotalCalls);
+            Assert.Equal(new[]{"EUR","USD"},coverage.Totals.Select(b=>b.Currency));
+            Assert.Equal(0m,coverage.Totals.Single(b=>b.Currency=="USD").Amount);
+            var csv=Evaluation.ToCsv(rows);
+            Assert.Contains("billed_amount_user_reported",csv);
+            Assert.Contains("0.125,\"EUR\",\"invoice\"",csv);
+            Assert.Contains("0,\"USD\",\"usage_dashboard\"",csv);
+            Assert.Throws<ArgumentException>(()=>Evaluation.CreateBilling("-1","EUR","invoice",System.Globalization.CultureInfo.InvariantCulture));
+            Assert.Throws<ArgumentException>(()=>Evaluation.CreateBilling("1","EUR","estimate",System.Globalization.CultureInfo.InvariantCulture));
+            Assert.Throws<ArgumentException>(()=>Evaluation.CreateBilling("1","EU","invoice",System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        [Fact]
+        public void BillingUpdatesOnlyExactSelectedCallAndRejectsStaleEvidence()
+        {
+            var root=Path.Combine(Path.GetTempPath(),"kombos-billing-"+Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            try
+            {
+                var store=new EvalStore(Path.Combine(root,"eval.json"));
+                var first=new EvalResult{Workload="w",Provider="local",Prompt=1,RequestedModel="a",AtUtc=DateTime.UtcNow};
+                var second=new EvalResult{Workload="w",Provider="local",Prompt=2,RequestedModel="a",AtUtc=first.AtUtc};
+                store.Save(new(){first,second});
+                var bill=Evaluation.CreateBilling("0.25","EUR","invoice",System.Globalization.CultureInfo.InvariantCulture);
+                var rows=store.RecordBilling(first,bill);
+                Assert.Equal(bill,rows[0].Billing);Assert.Null(rows[1].Billing);
+                Assert.Throws<InvalidOperationException>(()=>store.RecordBilling(first,null));
+                store.RecordBilling(rows[0],null);
+                Assert.All(store.Load(),r=>Assert.Null(r.Billing));
+            }
+            finally{Directory.Delete(root,true);}
+        }
+
+        [Fact]
         public void MemoryImportMergesWithoutDuplicatesOrOversizedEntries()
         {
             var json = "[\"b\",\"A\",null,\"  \",\"" + new string('x', HiveMemoryStore.MaxFactChars + 1) + "\",\"c\"]";
