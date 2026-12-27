@@ -20,6 +20,10 @@ namespace Kombos.Services.Lab
             [StepKind.Write] = new[] { "file", "content" }, [StepKind.Backup] = new[] { "files" },
         };
 
+        // The graphical editor uses the same argument schema as JSON validation.
+        internal static string[] ArgumentKeys(StepKind kind) =>
+            kind == StepKind.Inventory ? Required[kind].Concat(new[] { "details" }).ToArray() : Required[kind].ToArray();
+
         private readonly string _folder;
         public WorkflowStore(string? folder = null) => _folder = folder ?? Path.Combine(AppPaths.Root, "workflows");
 

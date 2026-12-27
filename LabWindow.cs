@@ -167,7 +167,7 @@ namespace Kombos
             progressBar.SetResourceReference(Control.ForegroundProperty, "InkBrush");
             AutomationProperties.SetName(progressBar, T("Πρόοδος ροής", "Workflow progress", "Progression du flux", "Ablauffortschritt"));
             CancellationTokenSource? activeRun = null;
-            Button? dryButton = null, runButton = null, resetButton = null, saveButton = null;
+            Button? dryButton = null, runButton = null, resetButton = null, saveButton = null, graphButton = null;
             var cancelButton = Action(T("Ακύρωση", "Cancel", "Annuler", "Abbrechen"), () => activeRun?.Cancel());
             cancelButton.IsEnabled = false;
 
@@ -214,6 +214,7 @@ namespace Kombos
                 if (runButton != null) runButton.IsEnabled = !busy;
                 if (resetButton != null) resetButton.IsEnabled = !busy;
                 if (saveButton != null) saveButton.IsEnabled = !busy;
+                if (graphButton != null) graphButton.IsEnabled = !busy;
                 cancelButton.IsEnabled = busy;
             }
 
@@ -350,6 +351,15 @@ namespace Kombos
             };
             edit.SetResourceReference(Control.ForegroundProperty, "InkBrush");
 
+            graphButton = Action(T("Γραφικός επεξεργαστής", "Visual editor", "Éditeur visuel", "Visueller Editor"), () =>
+            {
+                var dialog = new WorkflowGraphEditor(this, WorkflowStore.Parse(editor.Text));
+                if (dialog.ShowDialog() != true || dialog.Result == null) return;
+                // Save through the existing versioned store; a graph draft never mutates a built-in template.
+                var saved = store.Save(WorkflowStore.ToJson(dialog.Result));
+                Reload(saved.Id, saved.Version);
+            });
+
             return Stack(Label(ProjectText()), picker, description, contract, inputs,
                 Row(Label(T("Μέγιστες κλήσεις παρόχου", "Maximum provider calls", "Appels fournisseur maximum", "Maximale Anbieteraufrufe") + "  "), calls),
                 Row(dryButton = ActionAsync(T("Δοκιμή χωρίς αλλαγές", "Dry run", "Essai à blanc", "Probelauf"), () => Run(true)),
@@ -372,7 +382,7 @@ namespace Kombos
                         finally { WorkflowGate.Release(); }
                     }), cancelButton),
                 progressText, progressBar, Label(T("Βήματα και εξαρτήσεις", "Steps and dependencies", "Étapes et dépendances", "Schritte und Abhängigkeiten"), true),
-                graph, output, edit);
+                graph, graphButton, output, edit);
         }
 
         // ---------- έρευνα ----------
