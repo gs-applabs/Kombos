@@ -61,6 +61,33 @@ namespace Kombos.Tests
         }
 
         [Fact]
+        public async Task EvaluationPersistsCompletedCallsBeforeCancellation()
+        {
+            using var cancel = new System.Threading.CancellationTokenSource();
+            var recorded = new List<EvalResult>();
+            int calls = 0;
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Evaluation.RunAsync("w",
+                new[] { "p1", "p2" }, new[] { "provider" },
+                (_, _, _) => { calls++; return Task.FromResult(("ok", 1L, 2L)); },
+                _ => true, cancel.Token, onResult: result => { recorded.Add(result); cancel.Cancel(); }));
+            Assert.Equal(1, calls);
+            Assert.Single(recorded);
+            Assert.True(recorded[0].Success);
+            Assert.Equal(0, recorded[0].Rating);
+        }
+
+        [Fact]
+        public async Task EvaluationStopsIfCompletedCallCannotBeRecorded()
+        {
+            int calls = 0;
+            await Assert.ThrowsAsync<IOException>(() => Evaluation.RunAsync("w",
+                new[] { "p1", "p2" }, new[] { "provider" },
+                (_, _, _) => { calls++; return Task.FromResult(("ok", 1L, 2L)); },
+                _ => true, onResult: _ => throw new IOException("storage unavailable")));
+            Assert.Equal(1, calls);
+        }
+
+        [Fact]
         public void MemoryImportMergesWithoutDuplicatesOrOversizedEntries()
         {
             var json = "[\"b\",\"A\",null,\"  \",\"" + new string('x', HiveMemoryStore.MaxFactChars + 1) + "\",\"c\"]";

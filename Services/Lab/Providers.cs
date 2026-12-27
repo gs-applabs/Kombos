@@ -86,17 +86,21 @@ namespace Kombos.Services.Lab
     /// <summary>KOM-03 / R45-KOM-03: ίδιες ερωτήσεις του χρήστη σε επιλεγμένους παρόχους, μόνο με πραγματικές κλήσεις.</summary>
     internal static class Evaluation
     {
-        public const int MaxCalls = 50;
+        public const int MaxCalls = 50, MaxPromptChars = 20_000;
 
         public static async Task<List<EvalResult>> RunAsync(string workload, IReadOnlyList<string> prompts, IReadOnlyList<string> providers,
             Func<string, string, CancellationToken, Task<(string Reply, long In, long Out)>> call,
-            Func<int, bool> approve, CancellationToken ct = default)
+            Func<int, bool> approve, CancellationToken ct = default, Action<EvalResult>? onResult = null)
         {
+            ct.ThrowIfCancellationRequested();
+            if (prompts.Any(p => string.IsNullOrWhiteSpace(p) || p.Length > MaxPromptChars))
+                throw new ArgumentException("Each evaluation prompt must contain 1-20000 characters.");
             int calls = checked(prompts.Count * providers.Count);
             if (calls == 0) throw new ArgumentException("Add at least one prompt and one provider.");
             if (calls > MaxCalls) throw new ArgumentException($"At most {MaxCalls} calls per evaluation ({calls} requested).");
             var results = new List<EvalResult>();
             if (!approve(calls)) return results;
+            ct.ThrowIfCancellationRequested();
             for (int i = 0; i < prompts.Count; i++)
                 foreach (var provider in providers)
                 {
@@ -107,7 +111,8 @@ namespace Kombos.Services.Lab
                     {
                         var (reply, input, output) = await call(provider, prompts[i], ct);
                         result.Success = !string.IsNullOrWhiteSpace(reply);
-                        result.Reply = reply.Length > 8000 ? reply[..8000] : reply;
+                        var cleaned = Redactor.Clean(reply);
+                        result.Reply = cleaned.Length > 8000 ? cleaned[..8000] : cleaned;
                         result.InputTokens = input;
                         result.OutputTokens = output;
                     }
@@ -115,6 +120,9 @@ namespace Kombos.Services.Lab
                     catch (Exception) { result.Success = false; }   // τα μηνύματα παρόχου δεν αποθηκεύονται
                     result.Milliseconds = watch.ElapsedMilliseconds;
                     results.Add(result);
+                    // Persist or surface each completed call before another provider is contacted.
+                    // A storage failure is not a provider failure; propagate it to stop the batch.
+                    onResult?.Invoke(result);
                 }
             return results;
         }
@@ -149,7 +157,7 @@ namespace Kombos.Services.Lab
 
     internal sealed class EvalStore
     {
-        private const int MaxStored = 500;
+        public const int MaxStored = 500;
         private readonly string _path;
         public EvalStore(string? path = null) => _path = path ?? Path.Combine(AppPaths.Root, "eval-results.json");
         public List<EvalResult> Load() => JsonFile.Load<List<EvalResult>>(_path) ?? new();

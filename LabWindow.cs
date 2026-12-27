@@ -23,6 +23,7 @@ namespace Kombos
         private readonly CancellationTokenSource _closing = new();
         // One workflow transaction per process, including a window reopened during cancellation.
         private static readonly SemaphoreSlim WorkflowGate = new(1, 1);
+        private static readonly SemaphoreSlim EvaluationGate = new(1, 1);
         private static string T(string el, string en, string fr, string de) => L.PickToolText(el, en, fr, de);
         private static string RunsRoot => Path.Combine(AppPaths.Root, "workflow-runs");
 
@@ -97,7 +98,11 @@ namespace Kombos
                 button.IsEnabled = false;      // όχι δεύτερη (χρεώσιμη) εκτέλεση όσο τρέχει η πρώτη
                 try { await click(); }
                 catch (OperationCanceledException) { }
-                catch (Exception ex) { MessageBox.Show(Window.GetWindow(button), ex.Message, L.WindowTitle); }
+                catch (Exception ex)
+                {
+                    if (Window.GetWindow(button) is { IsLoaded: true } owner)
+                        MessageBox.Show(owner, ex.Message, L.WindowTitle);
+                }
                 finally { button.IsEnabled = true; }
             };
             return button;
@@ -557,27 +562,53 @@ namespace Kombos
             var rating = new ComboBox { ItemsSource = new[] { "—", "1", "2", "3", "4", "5" }, Width = 70, Margin = new Thickness(0, 6, 8, 2) };
             AutomationProperties.SetName(rating, T("Ο βαθμός σου", "Your rating", "Votre note", "Ihre Note"));
             var refreshing = false;
+            CancellationTokenSource? activeEvaluation = null;
+            var metrics = new StackPanel();
+            var evaluationStatus = Label("");
+            AutomationProperties.SetLiveSetting(evaluationStatus, AutomationLiveSetting.Polite);
+            var evaluationProgress = new ProgressBar { Height = 6, Minimum = 0, Maximum = 1, Margin = new Thickness(0, 4, 0, 4) };
+            evaluationProgress.SetResourceReference(Control.ForegroundProperty, "InkBrush");
+            AutomationProperties.SetName(evaluationProgress, T("Πρόοδος κλήσεων", "Call progress", "Progression des appels", "Aufruffortschritt"));
+            var cancelEvaluation = Action(T("Ακύρωση αξιολόγησης", "Cancel evaluation", "Annuler l'évaluation", "Bewertung abbrechen"),
+                () => activeEvaluation?.Cancel());
+            cancelEvaluation.IsEnabled = false;
 
             void Show()
             {
                 refreshing = true;
                 var selected = list.SelectedIndex;
-                summary.Text = string.Join("\n", Evaluation.Summarize(results).Select(s =>
+                // Compare only calls from the same latest workload, not unrelated prompt sets.
+                var latest = results.LastOrDefault()?.Workload;
+                var summaries = Evaluation.Summarize(results.Where(r => r.Workload == latest));
+                summary.Text = latest == null ? "" : latest + "\n" + string.Join("\n", summaries.Select(s =>
                     $"{s.Provider}: {s.Succeeded}/{s.Runs} · {s.MedianMilliseconds} ms · {s.Tokens} tokens · " +
                     (s.AverageRating is { } r ? $"★ {r:0.0}" : T("χωρίς βαθμό", "not rated", "non noté", "nicht bewertet"))));
+                metrics.Children.Clear();
+                foreach (var item in summaries)
+                {
+                    metrics.Children.Add(Label($"{item.Provider} — {item.Succeeded}/{item.Runs} " +
+                        T("επιτυχείς κλήσεις", "successful calls", "appels réussis", "erfolgreiche Aufrufe"), true));
+                    var bar = new ProgressBar { Height = 6, Minimum = 0, Maximum = Math.Max(1, item.Runs), Value = item.Succeeded };
+                    bar.SetResourceReference(Control.ForegroundProperty, "InkBrush");
+                    AutomationProperties.SetName(bar, $"{item.Provider}: {item.Succeeded}/{item.Runs}");
+                    metrics.Children.Add(bar);
+                }
                 list.ItemsSource = results.Select(r => $"{r.Workload} #{r.Prompt} · {r.Provider} · {(r.Success ? "ok" : "fail")} · {r.Milliseconds} ms" + (r.Rating > 0 ? $" · ★ {r.Rating}" : "")).ToList();
-                list.SelectedIndex = selected < results.Count ? selected : -1;
+                list.SelectedIndex = selected >= 0 && selected < results.Count ? selected : -1;
+                reply.Text = list.SelectedIndex >= 0 ? results[list.SelectedIndex].Reply : "";
+                rating.SelectedIndex = list.SelectedIndex >= 0 ? results[list.SelectedIndex].Rating : 0;
                 refreshing = false;
             }
             list.SelectionChanged += (_, _) =>
             {
                 var index = list.SelectedIndex;
-                reply.Text = index >= 0 ? results[index].Reply : "";
-                if (!refreshing && index >= 0) { refreshing = true; rating.SelectedIndex = results[index].Rating; refreshing = false; }
+                reply.Text = index >= 0 && index < results.Count ? results[index].Reply : "";
+                if (!refreshing) { refreshing = true; rating.SelectedIndex = index >= 0 && index < results.Count ? results[index].Rating : 0; refreshing = false; }
             };
             rating.SelectionChanged += (_, _) =>
             {
-                if (refreshing || list.SelectedIndex < 0 || rating.SelectedIndex < 0) return;
+                if (refreshing || activeEvaluation != null || list.SelectedIndex < 0 ||
+                    list.SelectedIndex >= results.Count || rating.SelectedIndex < 0) return;
                 results[list.SelectedIndex].Rating = rating.SelectedIndex;
                 store.Save(results);
                 Show();
@@ -586,22 +617,77 @@ namespace Kombos
 
             panel.Children.Add(Row(ActionAsync(T("Εκτέλεση αξιολόγησης", "Run evaluation", "Lancer l'évaluation", "Bewertung starten"), async () =>
             {
-                var lines = prompts.Text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
-                var chosen = checks.Where(c => c.IsChecked == true).Select(c => (string)c.Content).ToList();
-                string? localModel = null;
-                if (chosen.Contains(RoutingRules.Local))
+                if (!EvaluationGate.Wait(0))
                 {
-                    (_, localModel) = await _owner.ResolveLabProvidersAsync("general", _closing.Token);
-                    if (localModel == null) throw new InvalidOperationException(T("Δεν υπάρχει τοπικό μοντέλο.", "No local model is available.", "Aucun modèle local disponible.", "Kein lokales Modell verfügbar."));
+                    evaluationStatus.Text = T("Εκτελείται ήδη αξιολόγηση.", "An evaluation is already running.",
+                        "Une évaluation est déjà en cours.", "Eine Bewertung läuft bereits.");
+                    return;
                 }
-                var added = await Evaluation.RunAsync(DateTime.Now.ToString("yyyy-MM-dd HH:mm"), lines, chosen,
-                    (provider, prompt, ct) => _owner.CallProviderAsync(provider, localModel, prompt, ct),
-                    count => Confirm(T($"Θα γίνουν {count} πραγματικές κλήσεις παρόχων (πιθανή χρέωση). Συνέχεια;", $"{count} real provider calls will be made (they may cost money). Continue?",
-                        $"{count} appels réels seront effectués (éventuellement payants). Continuer ?", $"Es erfolgen {count} echte Anbieteraufrufe (möglicherweise kostenpflichtig). Fortfahren?")), _closing.Token);
-                results.AddRange(added);
-                store.Save(results);
-                Show();
-            })));
+                using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
+                activeEvaluation = cancellation;
+                prompts.IsEnabled = rating.IsEnabled = false;
+                foreach (var check in checks) check.IsEnabled = false;
+                cancelEvaluation.IsEnabled = true;
+                evaluationProgress.Value = 0;
+                evaluationStatus.Text = "";
+                try
+                {
+                    var lines = prompts.Text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+                    var chosen = checks.Where(c => c.IsChecked == true).Select(c => (string)c.Content).ToList();
+                    string? localModel = null;
+                    if (chosen.Contains(RoutingRules.Local))
+                    {
+                        (_, localModel) = await _owner.ResolveLabProvidersAsync("general", cancellation.Token);
+                        cancellation.Token.ThrowIfCancellationRequested();
+                        if (localModel == null) throw new InvalidOperationException(T("Δεν υπάρχει τοπικό μοντέλο.", "No local model is available.", "Aucun modèle local disponible.", "Kein lokales Modell verfügbar."));
+                    }
+                    var workload = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " · " + Guid.NewGuid().ToString("N")[..8];
+                    results = store.Load();
+                    Show();
+                    int completed = 0;
+                    int total = checked(lines.Count * chosen.Count);
+                    evaluationProgress.Maximum = Math.Max(1, total);
+                    await Evaluation.RunAsync(workload, lines, chosen,
+                        (provider, prompt, ct) => _owner.CallProviderAsync(provider, localModel, prompt, ct),
+                        count => Confirm(T($"Θα γίνουν {count} πραγματικές κλήσεις παρόχων (πιθανή χρέωση). Συνέχεια;", $"{count} real provider calls will be made (they may cost money). Continue?",
+                            $"{count} appels réels seront effectués (éventuellement payants). Continuer ?", $"Es erfolgen {count} echte Anbieteraufrufe (möglicherweise kostenpflichtig). Fortfahren?")),
+                        cancellation.Token, onResult: result =>
+                        {
+                            results.Add(result);
+                            if (results.Count > EvalStore.MaxStored) results.RemoveRange(0, results.Count - EvalStore.MaxStored);
+                            // Keep paid/completed responses even when the remaining batch is cancelled.
+                            store.Save(results);
+                            if (!_closing.IsCancellationRequested)
+                            {
+                                evaluationProgress.Value = ++completed;
+                                evaluationStatus.Text = $"{completed} / {total}";
+                                Show();
+                            }
+                        });
+                }
+                catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+                {
+                    if (!_closing.IsCancellationRequested)
+                        evaluationStatus.Text = T("Ακυρώθηκε. Οι καταγεγραμμένες κλήσεις διατηρούνται.",
+                            "Cancelled. Recorded calls are retained.", "Annulé. Les appels enregistrés sont conservés.",
+                            "Abgebrochen. Erfasste Aufrufe bleiben erhalten.");
+                }
+                finally
+                {
+                    activeEvaluation = null;
+                    prompts.IsEnabled = rating.IsEnabled = true;
+                    foreach (var check in checks) check.IsEnabled = true;
+                    cancelEvaluation.IsEnabled = false;
+                    EvaluationGate.Release();
+                }
+            }), cancelEvaluation));
+            panel.Children.Add(evaluationStatus);
+            panel.Children.Add(evaluationProgress);
+            panel.Children.Add(Label(T("Τελευταία αξιολόγηση — επιτυχείς κλήσεις, όχι βαθμός ποιότητας",
+                "Latest evaluation — successful calls, not quality scores",
+                "Dernière évaluation — appels réussis, pas une note de qualité",
+                "Letzte Bewertung — erfolgreiche Aufrufe, keine Qualitätsnote"), true));
+            panel.Children.Add(metrics);
             panel.Children.Add(summary);
             panel.Children.Add(list);
             panel.Children.Add(reply);
@@ -612,10 +698,15 @@ namespace Kombos
                 }),
                 Action(T("Διαγραφή αποτελεσμάτων", "Delete results", "Supprimer les résultats", "Ergebnisse löschen"), () =>
                 {
-                    if (!Confirm(T("Οριστική διαγραφή των αποτελεσμάτων;", "Permanently delete the results?", "Supprimer définitivement les résultats ?", "Ergebnisse endgültig löschen?"))) return;
-                    store.Purge();
-                    results.Clear();
-                    Show();
+                    if (!EvaluationGate.Wait(0)) return;
+                    try
+                    {
+                        if (!Confirm(T("Οριστική διαγραφή των αποτελεσμάτων;", "Permanently delete the results?", "Supprimer définitivement les résultats ?", "Ergebnisse endgültig löschen?"))) return;
+                        store.Purge();
+                        results.Clear();
+                        Show();
+                    }
+                    finally { EvaluationGate.Release(); }
                 })));
             return panel;
         }
