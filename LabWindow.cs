@@ -1112,6 +1112,10 @@ namespace Kombos
                     "Each application has its own token. Revoking the last token does not allow anonymous access.",
                     "Chaque application a son jeton. Révoquer le dernier jeton n’autorise pas l’accès anonyme.",
                     "Jede Anwendung hat ein eigenes Token. Der Widerruf des letzten Tokens erlaubt keinen anonymen Zugriff.")),
+                Label(T("kombos-local: μόνο τοπικά · kombos-auto: απομακρυσμένοι · kombos-local-first: πρώτα τοπικά, μετά απομακρυσμένα μόνο με τα δύο δικαιώματα και ρητή επιλογή (πιθανή χρέωση).",
+                    "kombos-local: local only · kombos-auto: remote · kombos-local-first: local first, then remote only with both grants and explicit route selection (may cost money).",
+                    "kombos-local : local uniquement · kombos-auto : distant · kombos-local-first : local puis distant avec les deux droits et choix explicite (coût possible).",
+                    "kombos-local: nur lokal · kombos-auto: extern · kombos-local-first: zuerst lokal, danach extern nur mit beiden Rechten und ausdrücklicher Auswahl (mögliche Kosten).")),
                 list, Label(T("Όνομα νέας εφαρμογής","New application name","Nom de la nouvelle application","Name der neuen Anwendung")),name,Row(local,remote),
                 Row(Action(T("Προσθήκη και αντιγραφή token","Add and copy token","Ajouter et copier le jeton","Hinzufügen und Token kopieren"),()=>{
                     if(_owner._gatewayClients.Count>=GatewayClientGrant.MaxClients||!GatewayClientGrant.ValidName(name.Text,_owner._gatewayClients))

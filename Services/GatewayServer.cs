@@ -103,7 +103,32 @@ namespace Kombos.Services
             } catch (FormatException) { return false; }
         }
 
+        internal const string LocalFirstRoute="kombos-local-first";
         private static readonly GatewayClientGrant FullAccess = new("", "", true, true);
+
+        // A new hybrid route is never implicitly granted to legacy anonymous
+        // clients. The caller must explicitly select it and have both grants.
+        private bool CanUseLocalFirst(GatewayClientGrant grant)=>
+            grant.AllowLocal&&grant.AllowRemote&&
+            (!string.IsNullOrEmpty(_accessTokenHash)||Clients.Count>0);
+
+        private IEnumerable<(GatewayAgentEntry Agent,bool Local)> Candidates(bool localOnly,bool localFirst,CancellationToken ct)
+        {
+            if(localOnly||localFirst)
+            {
+                ct.ThrowIfCancellationRequested();
+                yield return (new GatewayAgentEntry(LocalGatewayClient.RouteName,"",LocalGatewayClient.Endpoint,_localModel),true);
+                if(localOnly)yield break;
+            }
+            // Iterator: the remote provider snapshot is not even requested if
+            // the local attempt succeeded or the request was cancelled.
+            ct.ThrowIfCancellationRequested();
+            foreach(var agent in _getPriorityAgents())
+            {
+                ct.ThrowIfCancellationRequested();
+                yield return (agent,false);
+            }
+        }
 
         /// <summary>Το δικαίωμα του αιτήματος ή null. Το γενικό token δίνει πλήρη πρόσβαση· χωρίς κανένα token και
         /// κανέναν πελάτη ισχύει η παλιά ανοιχτή loopback λειτουργία μόνο αν δεν απαιτείται εξουσιοδότηση.</summary>
@@ -296,6 +321,8 @@ namespace Kombos.Services
                         models.Add(new { id = "kombos-auto", @object = "model", created = 0, owned_by = "kombos" });
                     if (_localModel != null && grant.AllowLocal)
                         models.Add(new { id = LocalGatewayClient.RouteName, @object = "model", created = 0, owned_by = "local" });
+                    if(configured&&_localModel!=null&&CanUseLocalFirst(grant))
+                        models.Add(new {id=LocalFirstRoute,@object="model",created=0,owned_by="kombos"});
                     ctx.Response.Headers["Cache-Control"] = "no-store";
                     await WriteJsonAsync(ctx, new { @object = "list", data = models });
                     return;
@@ -331,29 +358,31 @@ namespace Kombos.Services
                         return;
                     }
                 }
-                bool localOnly = false;
+                bool localOnly = false, localFirst=false;
                 if (root.TryGetProperty("model", out var requestedModel))
                 {
                     if (requestedModel.ValueKind != JsonValueKind.String ||
-                        requestedModel.GetString() is not ("kombos-auto" or LocalGatewayClient.RouteName))
+                        requestedModel.GetString() is not ("kombos-auto" or LocalGatewayClient.RouteName or LocalFirstRoute))
                     {
                         ctx.Response.StatusCode = 400;
-                        await WriteJsonAsync(ctx, new { error = "Supported routes: kombos-auto and configured kombos-local." });
+                        await WriteJsonAsync(ctx, new { error = "Supported routes: kombos-auto, configured kombos-local and authorized kombos-local-first." });
                         return;
                     }
                     localOnly = requestedModel.GetString() == LocalGatewayClient.RouteName;
-                    if (localOnly && _localModel == null)
-                    {
-                        ctx.Response.StatusCode = 503;
-                        await WriteJsonAsync(ctx, new { error = "Local model is not configured." });
-                        return;
-                    }
+                    localFirst = requestedModel.GetString() == LocalFirstRoute;
                 }
 
-                if (localOnly ? !grant.AllowLocal : !grant.AllowRemote)
+                if (localFirst ? !CanUseLocalFirst(grant) : localOnly ? !grant.AllowLocal : !grant.AllowRemote)
                 {
                     ctx.Response.StatusCode = 403;
                     await WriteJsonAsync(ctx, new { error = "This client is not allowed to use that route." });
+                    return;
+                }
+
+                if((localOnly||localFirst)&&_localModel==null)
+                {
+                    ctx.Response.StatusCode=503;
+                    await WriteJsonAsync(ctx,new {error="Local model is not configured."});
                     return;
                 }
 
@@ -405,22 +434,14 @@ namespace Kombos.Services
 
                 var systemPrompt = systemMessages.Count == 0 ? "You are a helpful assistant." : string.Join("\n\n", systemMessages);
                 ct.ThrowIfCancellationRequested();
-                var agents = localOnly
-                    ? new List<GatewayAgentEntry> { new(LocalGatewayClient.RouteName, "", LocalGatewayClient.Endpoint, _localModel) }
-                    : _getPriorityAgents();
-                ct.ThrowIfCancellationRequested();
-                if (agents.Count == 0)
-                {
-                    ctx.Response.StatusCode = 503;
-                    await WriteJsonAsync(ctx, new { error = "Δεν υπάρχει κανένα agent με αποθηκευμένο κλειδί στο Κόμβος." });
-                    return;
-                }
+                var agents = Candidates(localOnly,localFirst,ct);
 
                 // Aliases of the same provider configuration are not independent fallbacks.
                 // Credentials remain in request-local memory and never enter diagnostics.
                 var attempted = new HashSet<(string? Endpoint, string? Model, string Key)>();
-                foreach (var agent in agents)
+                foreach (var candidate in agents)
                 {
+                    var agent=candidate.Agent;
                     if (!attempted.Add((agent.BaseUrl?.TrimEnd('/'), agent.BaseUrl == null ? null : agent.Model, agent.ApiKey))) continue;
                     ct.ThrowIfCancellationRequested();
                     if (!_attemptBudget.TrySpend(_attemptsPerHour))
@@ -433,7 +454,7 @@ namespace Kombos.Services
                     try
                     {
                         ct.ThrowIfCancellationRequested();
-                        result = localOnly
+                        result = candidate.Local
                             ? await _sendLocal(_localModel!, systemPrompt, history, ct)
                             : await _send(agent,systemPrompt,history,ct);
                         ct.ThrowIfCancellationRequested();
@@ -465,6 +486,12 @@ namespace Kombos.Services
                 }
 
                 ct.ThrowIfCancellationRequested();
+                if(attempted.Count==0)
+                {
+                    ctx.Response.StatusCode=503;
+                    await WriteJsonAsync(ctx,new {error="No configured provider available."});
+                    return;
+                }
                 ctx.Response.StatusCode = 502;
                 await WriteJsonAsync(ctx, new { error = localOnly ? "Local provider failed." : "All configured providers failed." });
             }

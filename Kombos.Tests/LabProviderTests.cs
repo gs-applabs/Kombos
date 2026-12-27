@@ -248,6 +248,47 @@ namespace Kombos.Tests
             Assert.Equal(0,snapshots+calls);
         }
 
+        [Theory]
+        [InlineData("success",true,200,0)]
+        [InlineData("failure",true,200,1)]
+        [InlineData("blank",true,200,1)]
+        [InlineData("failure",false,403,0)]
+        [InlineData("budget",true,429,0)]
+        public async Task ExplicitLocalFirstRouteRequiresBothPermissionsAndUsesRemoteOnlyAfterLocalFailure(
+            string outcome,bool allowRemote,int expectedStatus,int expectedRemoteCalls)
+        {
+            var token=GatewayServer.CreateAccessToken();
+            int localCalls=0,remoteCalls=0,snapshots=0;
+            using var server=new GatewayServer(
+                ()=>{snapshots++;return new List<GatewayAgentEntry>{new("remote-fixture","fixture-key",null,null)};},
+                _=>{},(_,_,_,_)=>{remoteCalls++;return Task.FromResult(new ClaudeResult{ReplyText="remote result"});},
+                TimeSpan.FromSeconds(10),attemptsPerHour:outcome=="budget"?1:0,localModel:"fixture:local",
+                sendLocal:(_,_,_,_)=>{
+                    localCalls++;
+                    if(outcome is "failure" or "budget")throw new IOException("fixture local failure");
+                    return Task.FromResult(new ClaudeResult{ReplyText=outcome=="blank"?" ":"local result"});
+                })
+            {
+                Clients=new[]{new GatewayClientGrant("fixture-client",GatewayServer.HashAccessToken(token),allowRemote,true)}
+            };
+            Assert.True(server.TryStart(28480,out var error),error);
+            using var http=new HttpClient();
+            using var request=new HttpRequestMessage(HttpMethod.Post,"http://127.0.0.1:28480/v1/chat/completions")
+            {
+                Content=new StringContent("{\"model\":\"kombos-local-first\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"stream\":false}",Encoding.UTF8,"application/json")
+            };
+            request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",token);
+            using var response=await http.SendAsync(request);
+            Assert.Equal(expectedStatus,(int)response.StatusCode);
+            Assert.Equal(allowRemote?1:0,localCalls);
+            Assert.Equal(expectedRemoteCalls,remoteCalls);
+            if(outcome=="success"||!allowRemote)Assert.Equal(0,snapshots);
+            var body=await response.Content.ReadAsStringAsync();
+            if(outcome=="success")Assert.Contains("\"model\":\"kombos-local\"",body);
+            if(expectedRemoteCalls==1)Assert.Contains("remote result",body);
+            Assert.DoesNotContain("fixture-key",body);
+        }
+
         [Fact]
         public async Task GatewayClientsGetOnlyTheirOwnRoutes()
         {
@@ -284,6 +325,10 @@ namespace Kombos.Tests
             Assert.Equal(HttpStatusCode.Unauthorized, (await Send(GatewayServer.CreateAccessToken(), "kombos-auto")).Status);
             Assert.Equal(HttpStatusCode.Forbidden, (await Send(localOnly, "kombos-auto")).Status);
             Assert.Equal(HttpStatusCode.Forbidden, (await Send(remoteOnly, "kombos-local")).Status);
+            Assert.Equal(HttpStatusCode.Forbidden,(await Send(localOnly,GatewayServer.LocalFirstRoute)).Status);
+            Assert.Equal(HttpStatusCode.Forbidden,(await Send(remoteOnly,GatewayServer.LocalFirstRoute)).Status);
+            Assert.DoesNotContain(GatewayServer.LocalFirstRoute,(await Send(localOnly,null)).Body);
+            Assert.DoesNotContain(GatewayServer.LocalFirstRoute,(await Send(remoteOnly,null)).Body);
             Assert.DoesNotContain("kombos-auto", (await Send(localOnly, null)).Body);
             Assert.DoesNotContain("kombos-local", (await Send(remoteOnly, null)).Body);
             Assert.Equal(0, remoteCalls + localCalls);
