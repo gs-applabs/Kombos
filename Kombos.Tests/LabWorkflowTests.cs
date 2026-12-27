@@ -291,7 +291,10 @@ namespace Kombos.Tests
             var original = File.ReadAllBytes(Path.Combine(_root, "notes.md"));
             var first = store.Add(_root, "license", citation, "first");
             var second = store.Add(_root, "license", citation, "second");
+            var snapshot=store.Load();
             store.Remove(first.Id);
+            Assert.Contains("first",EvidenceNotebook.ExportMarkdown(snapshot));
+            Assert.DoesNotContain("first",store.ExportMarkdown());
             var remaining = Assert.Single(new EvidenceNotebook(path).Load());
             Assert.Equal(second.Id, remaining.Id);
             Assert.Equal("second", remaining.Note);

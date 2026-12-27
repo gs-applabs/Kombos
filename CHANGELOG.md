@@ -6,6 +6,10 @@ languages (Greek, English, French, German) - is always available inside the app 
 
 ## v5.0.0 — Unpublished development candidate
 
+- Render saved-evidence list and citation text from the same notebook snapshot.
+
+<!-- R5-CONTINUITY {"id":"R5-KOM-WINDOWS-EVIDENCE-SNAPSHOT-20261227","baseline":"2e0cd80fa4c77ec4fead28ccce46f48303d3ae4a","requirements":["KOM-02","CORE-04"],"existing":"Research panel reads notebook twice for list and text, potentially showing different entries after external edits.","delta":"Render both views from one admitted snapshot; keep explicit export reading the latest stored entries. Extend existing selected removal test.","design":"Reuse notebook formatter and current WPF panel.","tests":"Regression authored not executed.","paths":["Services/Lab/Retrieval.cs","LabWindow.cs","Kombos.Tests/LabWorkflowTests.cs"],"preserve":["Stable OPSIS.UI","Linux branch unchanged","No additional queue"],"limitations":"No multi-process locking; native acceptance pending."} -->
+
 - Prevent a null stored routing map from breaking the provider panel.
 
 <!-- R5-CONTINUITY {"id":"R5-KOM-WINDOWS-ROUTING-PANEL-RECOVERY-20261227","baseline":"bb6dd4ff2446dfc54fa7c5f2896faca833eb98f2","requirements":["KOM-03","CORE-04"],"existing":"Route ordering tolerates null Preferred, but existing Windows provider panel dereferences the stored preference map on startup.","delta":"Normalize a null deserialized preference map and guard panel binding; regression verifies existing LocalFirst choice is preserved.","design":"Reuse existing settings loader; no overwrite during reading or provider calls.","tests":"Source anchors checked; regression not executed.","paths":["Services/Lab/Providers.cs","LabWindow.cs","Kombos.Tests/LabProviderTests.cs"],"preserve":["Stable OPSIS.UI","Linux branch unchanged","No extra queue"],"limitations":"Malformed settings recovery behavior otherwise unchanged; native panel acceptance pending."} -->

@@ -433,7 +433,7 @@ namespace Kombos
                 try
                 {
                     var loaded = notebook.Load();
-                    var markdown = notebook.ExportMarkdown();
+                    var markdown = EvidenceNotebook.ExportMarkdown(loaded);
                     entries = loaded;
                     savedEntries.ItemsSource = entries.Select(e => e.Citation.Label + " · " +
                         e.AddedUtc.ToLocalTime().ToString("g")).ToArray();

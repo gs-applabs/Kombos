@@ -204,10 +204,12 @@ namespace Kombos.Services.Lab
 
         public void Purge() { if (System.IO.File.Exists(_path)) System.IO.File.Delete(_path); }
 
-        public string ExportMarkdown()
+        public string ExportMarkdown() => ExportMarkdown(Load());
+
+        internal static string ExportMarkdown(IEnumerable<EvidenceEntry> entries)
         {
             var sb = new StringBuilder("# Evidence notebook\n");
-            foreach (var e in Load())
+            foreach (var e in entries)
             {
                 var state = Retrieval.Verify(e.ProjectRoot, e.Citation);
                 sb.Append($"\n## {e.Citation.Label} [{state}]\n\n");
