@@ -23,3 +23,5 @@ Native Gateway: shared HTTP server, opt-in session-only token, mandatory scoped 
 Gateway session controls now reflect the active port and actual hourly limit when reopened; the revealed session token is cleared from the dialog when it loses activation. Restart remains an explicit stop/start action and creates a new token. This is display privacy, not clipboard revocation.
 
 Local chat continuity: model discovery retains the selected model by exact name; if it disappears the user must select another. New draft text typed while an answer is pending is not cleared by the completed request. Cancelled or closing requests cannot append a late answer.
+
+Conversation recovery: an unreadable primary opens any healthy backup read-only and blocks new sends, preserving both original files. A missing primary can be restored by normal saving when the backup is valid. Repair remains explicit; no automatic deletion or overwrite of corrupt history.

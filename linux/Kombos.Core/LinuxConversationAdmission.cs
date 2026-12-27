@@ -1,0 +1,54 @@
+using System.Text.Json;
+using Kombos.Models;
+
+namespace Kombos.Services;
+
+/// <summary>Strict admission for the existing conversation format. A corrupt primary
+/// is never rotated over the last good backup by the Linux host.</summary>
+internal static class LinuxConversationAdmission
+{
+    internal sealed record Snapshot(List<Conversation> Conversations,bool ReadOnly);
+    private static List<Conversation>? Read(string path)
+    {
+        try
+        {
+            var rows=JsonSerializer.Deserialize<List<Conversation>>(File.ReadAllText(path))
+                ??throw new InvalidDataException("Null conversation catalog.");
+            Validate(rows);return rows;
+        }
+        catch(FileNotFoundException){return null;}
+        catch(DirectoryNotFoundException){return null;}
+    }
+    private static void Validate(List<Conversation> rows)
+    {
+        var ids=new HashSet<string>(StringComparer.Ordinal);
+        foreach(var c in rows)
+            if(c==null||string.IsNullOrWhiteSpace(c.Id)||!ids.Add(c.Id)||c.Title==null||
+                c.History==null||c.History.Any(t=>t==null||t.Role==null||t.Content==null))
+                throw new InvalidDataException("Invalid conversation catalog.");
+    }
+    private static bool Recoverable(Exception ex)=>ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException;
+    internal static Snapshot Load(string path)
+    {
+        try
+        {
+            var primary=Read(path);
+            if(primary!=null)return new(primary,false);
+            var backup=Read(path+".bak");
+            return new(backup??new(),false);
+        }
+        catch(Exception ex) when(Recoverable(ex))
+        {
+            try{return new(Read(path+".bak")??new(),true);}
+            catch(Exception backupError) when(Recoverable(backupError)){return new(new(),true);}
+        }
+    }
+    internal static void Save(string path,List<Conversation> rows)
+    {
+        // Check the existing data again immediately before the normal atomic write.
+        // Never allow a broken primary to replace a healthy backup.
+        if(Load(path).ReadOnly)throw new InvalidDataException("Conversation catalog requires recovery.");
+        Validate(rows);
+        ConversationStore.WriteAtomic(path,ConversationStore.Serialize(rows));
+    }
+}

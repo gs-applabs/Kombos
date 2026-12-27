@@ -22,6 +22,8 @@ namespace Kombos.Linux;
 internal sealed class MainWindow : Window
 {
     private readonly List<Conversation> _conversations;
+    private bool _historyReadOnly;
+    private static string HistoryPath=>Path.Combine(AppPaths.Root,"conversations.json");
     private List<KombosProject> _projects = new();
     private string? _selectedProjectId;
     private bool _projectCatalogUnavailable;
@@ -53,7 +55,9 @@ internal sealed class MainWindow : Window
         }
         catch (Exception ex) { Console.Error.WriteLine("Native icon load: " + ex.GetType().Name); }
         LoadPreferences();
-        _conversations = ConversationStore.Load().Where(c => c != null && c.History != null).ToList();
+        var savedHistory=LinuxConversationAdmission.Load(HistoryPath);
+        _conversations=savedHistory.Conversations;
+        _historyReadOnly=savedHistory.ReadOnly;
         try { _projects = ProjectsListStore.LoadStrict(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         { _projectCatalogUnavailable = true; Console.Error.WriteLine("Project catalog unavailable: " + ex.GetType().Name); }
@@ -189,6 +193,7 @@ internal sealed class MainWindow : Window
             PlaceholderText=T("Μήνυμα στον τοπικό agent","Message the local agent","Message à l’agent local","Nachricht an lokalen Agenten"),
             TextWrapping=TextWrapping.Wrap };
         _send=ActionButton(L.SendButton,()=>_ = SendAsync());
+        _send.IsEnabled=!_historyReadOnly;
         _send.Background=B("ClaudeBrush"); _send.Foreground=Brushes.White;
         _cancel=ActionButton(T("Διακοπή","Stop","Arrêter","Stopp"),()=>_request?.Cancel()); _cancel.IsEnabled=false;
         Add(compose,_input,0); Add(compose,_send,0,1); Add(compose,_cancel,0,2);
@@ -211,7 +216,7 @@ internal sealed class MainWindow : Window
         _tools=new WrapPanel { Orientation=Orientation.Horizontal };
         Add(body,new ScrollViewer { Content=_tools, VerticalScrollBarVisibility=ScrollBarVisibility.Auto },3);
         var footer=new Grid { ColumnDefinitions=new ColumnDefinitions("*,Auto"), ColumnSpacing=8 };
-        _status=Text(T("Έτοιμο · τοπική λειτουργία","Ready · local only","Prêt · local uniquement","Bereit · nur lokal"),12,true);
+        _status=Text(_historyReadOnly?HistoryRecoveryMessage():T("Έτοιμο · τοπική λειτουργία","Ready · local only","Prêt · local uniquement","Bereit · nur lokal"),12,true);
         _usage=Text("0 tokens",12,true);
         Add(footer,_status,0); Add(footer,_usage,0,1); Add(body,footer,4);
         Add(root,body,0,1);
@@ -356,9 +361,10 @@ internal sealed class MainWindow : Window
         }
     }
 
+    private static string HistoryRecoveryMessage()=>T("Το ιστορικό χρειάζεται ανάκτηση. Δεν έγινε αντικατάσταση αρχείων.","History requires recovery. Existing files were not overwritten.","Historique à récupérer. Aucun fichier remplacé.","Verlauf muss wiederhergestellt werden. Keine Dateien überschrieben.");
     private void Busy(bool busy)
     {
-        _busy=busy; _send.IsEnabled=!busy; _cancel.IsEnabled=busy; _model.IsEnabled=!busy;
+        _busy=busy; _send.IsEnabled=!busy&&!_historyReadOnly; _cancel.IsEnabled=busy; _model.IsEnabled=!busy;
     }
     private void UpdateUsage() => _usage.Text=_tokens.ToString("N0")+" tokens";
     private async Task DiscoverAsync()
@@ -384,6 +390,10 @@ internal sealed class MainWindow : Window
     private async Task SendAsync()
     {
         if(_busy)return;
+        if(_historyReadOnly||LinuxConversationAdmission.Load(HistoryPath).ReadOnly)
+        {
+            _historyReadOnly=true;_send.IsEnabled=false;_status.Text=HistoryRecoveryMessage();return;
+        }
         var sentDraft=_input.Text??"";
         var prompt=sentDraft.Trim();
         var model=_model.SelectedItem as string;
@@ -415,7 +425,7 @@ internal sealed class MainWindow : Window
             _tokens+=result.InputTokens+result.OutputTokens;
             _input.Text=LinuxChatContinuity.AfterSend(_input.Text??"",sentDraft);
             RenderChat(); RenderHistory(); UpdateUsage();
-            ConversationStore.WriteAtomic(Path.Combine(AppPaths.Root,"conversations.json"),ConversationStore.Serialize(_conversations));
+            LinuxConversationAdmission.Save(HistoryPath,_conversations);
             _status.Text=T("Ελήφθη τοπική απάντηση","Local response received","Réponse locale reçue","Lokale Antwort erhalten");
         }
         catch(OperationCanceledException){if(!_closing)_status.Text=T("Ακυρώθηκε","Cancelled","Annulé","Abgebrochen");}

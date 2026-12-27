@@ -20,6 +20,32 @@ public sealed class LinuxParityTests
     }
 
     [Fact]
+    public void CorruptConversationPrimaryCannotReplaceHealthyBackup()
+    {
+        var root=Path.Combine(Path.GetTempPath(),"kombos-history-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var path=Path.Combine(root,"conversations.json");
+            var good=new List<Kombos.Models.Conversation>{new(){Title="Recovered"}};
+            LinuxConversationAdmission.Save(path,good);
+            LinuxConversationAdmission.Save(path,good);
+            var backup=File.ReadAllText(path+".bak");
+            File.WriteAllText(path,"{broken");
+            var recovered=LinuxConversationAdmission.Load(path);
+            Assert.True(recovered.ReadOnly);
+            Assert.Equal("Recovered",Assert.Single(recovered.Conversations).Title);
+            Assert.Throws<InvalidDataException>(()=>LinuxConversationAdmission.Save(path,new()));
+            Assert.Equal("{broken",File.ReadAllText(path));
+            Assert.Equal(backup,File.ReadAllText(path+".bak"));
+            File.Delete(path);
+            Assert.False(LinuxConversationAdmission.Load(path).ReadOnly);
+            Assert.Single(LinuxConversationAdmission.Load(path).Conversations);
+        }
+        finally{Directory.Delete(root,true);}
+    }
+
+    [Fact]
     public void ChatRefreshRetainsExplicitModelAndUnsentDraft()
     {
         var models=new[]{"model-a","model-b"};
