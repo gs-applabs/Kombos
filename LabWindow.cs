@@ -571,7 +571,7 @@ namespace Kombos
             var localFirst = new CheckBox { Content = T("Πρώτα το τοπικό μοντέλο, όταν υπάρχει", "Local model first, when available", "Modèle local d'abord, s'il existe", "Lokales Modell zuerst, falls vorhanden"), IsChecked = rules.LocalFirst };
             localFirst.SetResourceReference(Control.ForegroundProperty, "InkBrush");
             var available = _owner.GetGatewayPriorityAgents().Select(a => a.Name).ToList();
-            var taskBoxes = RoutingRules.Tasks.ToDictionary(t => t, t => Box(t, text: string.Join(", ", rules.Preferred.GetValueOrDefault(t) ?? new())));
+            var taskBoxes = RoutingRules.Tasks.ToDictionary(t => t, t => Box(t, text: string.Join(", ", rules.Preferred?.GetValueOrDefault(t) ?? new())));
             var panel = Stack(Label(T("Κανόνες ανά εργασία (ονόματα παρόχων με κόμμα· «local» = τοπικό μοντέλο)", "Rules per task (provider names separated by commas; “local” = local model)", "Règles par tâche (noms séparés par des virgules ; « local » = modèle local)", "Regeln je Aufgabe (Anbieternamen durch Komma; „local“ = lokales Modell)"), true),
                 Label(T("Ρυθμισμένοι: ", "Configured: ", "Configurés : ", "Eingerichtet: ") + (available.Count == 0 ? "—" : string.Join(", ", available))), localFirst);
             var taskNames = new Dictionary<string, string>

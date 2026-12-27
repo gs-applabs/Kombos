@@ -29,6 +29,21 @@ namespace Kombos.Tests
         }
 
         [Fact]
+        public void RoutingLoadsNullPreferenceMapWithoutBreakingProviderPanel()
+        {
+            var path=Path.Combine(Path.GetTempPath(),"kombos-routing-"+Guid.NewGuid().ToString("N")+".json");
+            try
+            {
+                File.WriteAllText(path,"{\"LocalFirst\":false,\"Preferred\":null}");
+                var rules=RoutingRules.Load(path);
+                Assert.False(rules.LocalFirst);
+                Assert.Empty(rules.Preferred);
+                Assert.Equal(new[]{"Claude","local"},rules.Order("general",new[]{"Claude"},true));
+            }
+            finally{File.Delete(path);}
+        }
+
+        [Fact]
         public void RoutingRejectsUnavailableLocalAndHandlesNullStoredPreferences()
         {
             var rules=new RoutingRules{Preferred=null!};

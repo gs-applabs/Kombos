@@ -25,7 +25,12 @@ namespace Kombos.Services.Lab
 
         public static RoutingRules Load(string? path = null)
         {
-            try { return JsonFile.Load<RoutingRules>(path ?? DefaultPath) ?? new RoutingRules(); }
+            try
+            {
+                var rules=JsonFile.Load<RoutingRules>(path ?? DefaultPath) ?? new RoutingRules();
+                rules.Preferred ??= new();
+                return rules;
+            }
             catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { return new RoutingRules(); }
         }
 
