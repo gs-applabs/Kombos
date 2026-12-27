@@ -1,0 +1,3 @@
+# Reviewed false positive only: synthetic redaction test in the immutable historical commit.
+# No rule, directory, file-wide or current-source exception.
+c2eb6c996e42a30efbaf29f6b2e90e56228b9d8a:Kombos.Tests/LabProviderTests.cs:private-key:75

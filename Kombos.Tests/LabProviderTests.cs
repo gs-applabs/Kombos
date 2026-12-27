@@ -99,7 +99,8 @@ namespace Kombos.Tests
         public void RedactorMasksKnownSecretShapesAndLeavesTextAlone()
         {
             var fake = "sk-" + new string('a', 24);
-            var text = $"key {fake}\npassword = hunter2hunter2\nAuthorization: Bearer abcdefgh12345678\n-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----";
+            const string pemLabel = "PRIVATE KEY"; // Construct synthetic redaction input at runtime.
+            var text = $"key {fake}\npassword = hunter2hunter2\nAuthorization: Bearer abcdefgh12345678\n-----BEGIN {pemLabel}-----\nAAAA\n-----END {pemLabel}-----";
             var clean = Redactor.Clean(text);
             Assert.DoesNotContain(fake, clean);
             Assert.DoesNotContain("hunter2", clean);
