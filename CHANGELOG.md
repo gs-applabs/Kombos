@@ -6,6 +6,10 @@ languages (Greek, English, French, German) - is always available inside the app 
 
 ## v5.0.0 — Unpublished development candidate
 
+- Windows: verify actual generated output before write-checkpoint replay; missing or changed outputs block continuation without repeating the side effect.
+
+<!-- R5-CONTINUITY {"id":"R5-KOM-01-WRITE-CHECKPOINT-OUTPUT-ADMISSION-20261227","baseline":"02576c3fa8f81b3da900b1dec45c636acd34a6e8","requirements":["KOM-01","R45-KOM-04"],"existing":["Shared WorkflowEngine already reuses matching write signatures","Existing output folder and no-overwrite write action"],"delta":"Before replaying a write result, verify safe output path, requested filename family and exact current UTF-8 content; missing or changed files block dependent steps without another write or overwrite. Add deterministic changed/missing regression.","paths":["Services/Lab/WorkflowEngine.cs","Kombos.Tests/LabWorkflowTests.cs","CHANGELOG.md"],"preserve":["Provider call accounting","Explicit approval and no overwrite","Existing signature and scope","No new queues"],"design":"Reuse existing engine and failed step display.","tests":"New regression authored not executed.","limitations":"Does not validate backup checkpoints or eliminate filesystem races; native acceptance pending."} -->
+
 - Windows: synchronize the selected evaluation's metrics, actual replies, rating and selected CSV export; retain separate all-results export. Failed-only groups display no successful-call latency.
 
 <!-- R5-CONTINUITY {"id":"R5-KOM-03-SELECTED-EVALUATION-EVIDENCE-20261227","baseline":"af03d601a1bf8ce2ba9cbcbea68c350a3c02c587","requirements":["KOM-03","CORE-04"],"existing":"Workload selector filtered metrics only; replies and rating still showed all workloads.","delta":"Bind metrics and replies to one workload snapshot, retain selection by object identity, separate selected and all CSV export, suppress missing median for failed-only groups.","paths":["LabWindow.cs","CHANGELOG.md"],"tests":"Source anchors checked; native tests not executed.","limitations":"Native WPF acceptance pending; published release unchanged; no additional queue."} -->

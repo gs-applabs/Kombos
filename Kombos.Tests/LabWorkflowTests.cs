@@ -189,6 +189,23 @@ namespace Kombos.Tests
             Assert.Equal(new[] { "ok", "ok", "checkpoint" }, again.Select(r => r.Status));   // ίδια απάντηση: καμία δεύτερη εγγραφή
         }
 
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task ResumeRejectsMissingOrChangedWriteWithoutRepeatingSideEffect(bool delete)
+        {
+            var template=Template("summarize-note");var run=Example(template);
+            var first=await WorkflowEngine.RunAsync(template,run,Context(),false);
+            Assert.All(first,r=>Assert.Equal("ok",r.Status));
+            var path=Path.Combine(_root,Assert.Single(first,r=>r.Kind==StepKind.Write).Output);
+            if(delete)File.Delete(path);else File.WriteAllText(path,"user change");
+            var writes=new List<string>();
+            var resumed=await WorkflowEngine.RunAsync(template,run,Context(writes:writes),false);
+            Assert.Equal("failed",Assert.Single(resumed,r=>r.Kind==StepKind.Write).Status);
+            Assert.Empty(writes);Assert.Equal(1,run.ProviderCalls);
+            if(delete)Assert.False(File.Exists(path));else Assert.Equal("user change",File.ReadAllText(path));
+        }
+
         [Fact]
         public void ResumeRequiresExactDefinitionProjectInputsAndProviderScope()
         {
