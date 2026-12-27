@@ -6,6 +6,10 @@ languages (Greek, English, French, German) - is always available inside the app 
 
 ## v5.0.0 — Unpublished development candidate
 
+- Linux: move saved conversations between local projects or remove project assignment.
+
+<!-- R5-CONTINUITY {"id":"R5-KOM-LINUX-CONVERSATION-REASSIGNMENT-20261227","baseline":"042393a50fe7c4ccbdc73805c3268967943aa939","requirements":["KOM-01","R45-LNX-08"],"existing":"Native projects and filtered history; no move action.","delta":"Add explicit native project reassignment of saved conversations, prepare snapshot without modifying live records, save before visible reassignment, preserve draft/history and stop on failed storage. Add regression.","design":"Reuse existing conversation admission and project catalog, four languages, no cloud or new storage.","tests":"Source and anchors checked; new test authored not run.","paths":["linux/Kombos.Linux/MainWindow.cs","linux/Kombos.Core/LinuxConversationAdmission.cs","linux/Kombos.Core.Tests/LinuxParityTests.cs","linux/README.md"],"preserve":["Windows branch","Local-only Ollama","Existing history and privacy","No extra queue"],"limitations":"Project deletion and cross-process concurrency remain outstanding; native acceptance pending."} -->
+
 - Linux: keep the history recovery or unsaved-reply warning visible in the conversation area.
 
 <!-- R5-CONTINUITY {"id":"R5-KOM-LINUX-HISTORY-PERSISTENT-WARNING-20261227","baseline":"26c324cb16b4edfeaebd82e6571ef2a602115479","requirements":["KOM-01","CORE-04","R45-LNX-08"],"existing":"Failed persistence blocks sending but discovery or navigation may replace status text.","delta":"Render persistent read-only/unsaved warning in chat across navigation, including language/theme rebuild.","design":"Existing native chat and four-language text; no disk recovery or new provider.","tests":"Source anchors reviewed; native test not run.","paths":["linux/Kombos.Linux/MainWindow.cs"],"preserve":["Windows branch","Local-only Ollama","No new queue"],"limitations":"Unsaved replies remain in memory only."} -->

@@ -35,3 +35,5 @@ Comparison dashboard shows recorded successful calls, elapsed time bars, reporte
 Local discovery distinguishes a valid empty Ollama catalog from transport or malformed-response failures, deduplicates model IDs and preserves the previous list explicitly as not newly verified on failure. No remote fallback.
 
 If saving a received local reply fails, the reply remains visible in memory, the user receives an explicit unsaved warning and further sends are blocked for that session. Copy the reply before closing; the previous on-disk files are not deliberately replaced during corruption recovery.
+
+Native project reassignment: explicitly move a saved conversation to another local project or no project. Persist the new snapshot before changing the visible project; existing turns remain unchanged. A failed save does not move the conversation. Project instructions apply to future explicit local sends only.

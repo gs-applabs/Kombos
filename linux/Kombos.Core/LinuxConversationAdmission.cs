@@ -43,6 +43,17 @@ internal static class LinuxConversationAdmission
             catch(Exception backupError) when(Recoverable(backupError)){return new(new(),true);}
         }
     }
+    // Prepare a new snapshot without mutating the live conversation or its history.
+    internal static List<Conversation> MoveToProject(List<Conversation> rows,string conversationId,string? projectId)
+    {
+        Validate(rows);
+        if(!rows.Any(c=>c.Id==conversationId))throw new ArgumentException("Conversation not found.");
+        return rows.Select(c=>c.Id!=conversationId?c:new Conversation
+        {
+            Id=c.Id,Title=c.Title,History=c.History,UpdatedAtUtc=c.UpdatedAtUtc,ProjectId=projectId
+        }).ToList();
+    }
+
     internal static bool TrySave(string path,List<Conversation> rows)
     {
         try{Save(path,rows);return true;}

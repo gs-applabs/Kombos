@@ -166,6 +166,8 @@ internal sealed class MainWindow : Window
         side.Children.Add(ActionButton(T("Σύγκριση AI","Compare AI","Comparer IA","KI-Vergleich"),()=>_ = ShowEvaluationAsync(),true));
         side.Children.Add(new TextBlock { Text=L.ProjectsSectionLabel, Foreground=Brushes.White, Margin=new Thickness(0,10,0,2), TextWrapping=TextWrapping.Wrap });
         side.Children.Add(ActionButton(L.ProjectsNewButton,()=>_ = EditProjectsAsync(),true));
+        side.Children.Add(ActionButton(T("Μετακίνηση συνομιλίας","Move conversation","Déplacer la conversation","Unterhaltung verschieben"),
+            ()=>_ = MoveConversationAsync(),true));
         _projectNav=new StackPanel {Spacing=2}; side.Children.Add(_projectNav);
         side.Children.Add(new TextBlock { Text=L.HistoryTitle, Foreground=Brushes.White, Margin=new Thickness(0,10,0,2), TextWrapping=TextWrapping.Wrap });
         _history = new StackPanel { Spacing=3 };
@@ -270,6 +272,50 @@ internal sealed class MainWindow : Window
         foreach (var c in _conversations.Where(c=>_selectedProjectId==null||c.ProjectId==_selectedProjectId)
             .OrderByDescending(c=>c.UpdatedAtUtc).Take(50))
             _history.Children.Add(ActionButton(c.Title,()=>{ if(_busy)return; _current=c; _input.Text=""; RenderChat(); RenderProjectHeading(); },true));
+    }
+
+    private async Task MoveConversationAsync()
+    {
+        if(_busy||_closing||_historyReadOnly||_projectCatalogUnavailable)return;
+        var current=_conversations.FirstOrDefault(c=>c.Id==_current.Id);
+        if(current==null)
+        {
+            _status.Text=T("Δεν υπάρχει αποθηκευμένη συνομιλία","No saved conversation","Aucune conversation enregistrée","Keine gespeicherte Unterhaltung");return;
+        }
+        var projects=_projects.OrderBy(p=>p.Name,StringComparer.CurrentCultureIgnoreCase).ToList();
+        var w=new Window{Title=T("Μετακίνηση συνομιλίας","Move conversation","Déplacer la conversation","Unterhaltung verschieben"),
+            Width=520,Height=330,MinWidth=380,WindowStartupLocation=WindowStartupLocation.CenterOwner};
+        var panel=new StackPanel{Spacing=10,Margin=new Thickness(18)};
+        var picker=new ComboBox{HorizontalAlignment=HorizontalAlignment.Stretch};
+        var names=new List<string>{T("Χωρίς έργο","No project","Sans projet","Kein Projekt")};
+        names.AddRange(projects.Select(p=>p.Name+" · "+p.Id));
+        picker.ItemsSource=names;
+        picker.SelectedIndex=projects.FindIndex(p=>p.Id==current.ProjectId)+1;
+        panel.Children.Add(Text(current.Title));
+        panel.Children.Add(Text(T("Επιλέξτε έργο. Οι οδηγίες του εφαρμόζονται μόνο σε επόμενες τοπικές αποστολές.",
+            "Choose a project. Its instructions apply only to future local sends.",
+            "Choisissez un projet. Ses instructions ne concernent que les prochains envois locaux.",
+            "Projekt wählen. Seine Anweisungen gelten nur für spätere lokale Anfragen."),13));
+        panel.Children.Add(picker);
+        var status=Text("",12,true);
+        panel.Children.Add(ActionButton(T("Μετακίνηση","Move","Déplacer","Verschieben"),()=>{
+            int index=picker.SelectedIndex;
+            if(index<0||index>projects.Count)return;
+            string? target=index==0?null:projects[index-1].Id;
+            var next=LinuxConversationAdmission.MoveToProject(_conversations,current.Id,target);
+            if(!LinuxConversationAdmission.TrySave(HistoryPath,next))
+            {
+                _historyReadOnly=true;_send.IsEnabled=false;RenderChat();
+                status.Text=HistoryRecoveryMessage();return;
+            }
+            _conversations.Clear();_conversations.AddRange(next);
+            _current=_conversations.Single(c=>c.Id==current.Id);
+            _selectedProjectId=target;
+            RenderProjectNav();RenderHistory();RenderChat();
+            _status.Text=T("Η συνομιλία μετακινήθηκε","Conversation moved","Conversation déplacée","Unterhaltung verschoben");
+            w.Close();
+        }));
+        panel.Children.Add(status);w.Content=new ScrollViewer{Content=panel};await w.ShowDialog(this);
     }
 
     private async Task EditProjectsAsync()

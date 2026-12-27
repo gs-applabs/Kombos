@@ -69,6 +69,22 @@ public sealed class LinuxParityTests
     }
 
     [Fact]
+    public void MoveConversationPreservesOriginalUntilSaveAndRetainsOtherRows()
+    {
+        var first=new Kombos.Models.Conversation{Title="First",ProjectId="old"};
+        var other=new Kombos.Models.Conversation{Title="Other",ProjectId="old"};
+        var rows=new List<Kombos.Models.Conversation>{first,other};
+        var next=LinuxConversationAdmission.MoveToProject(rows,first.Id,"new");
+        Assert.Equal("old",first.ProjectId);
+        Assert.Equal("new",next[0].ProjectId);
+        Assert.Equal(first.Id,next[0].Id);
+        Assert.Equal(first.History,next[0].History);
+        Assert.Same(other,next[1]);
+        Assert.Null(LinuxConversationAdmission.MoveToProject(next,first.Id,null)[0].ProjectId);
+        Assert.Throws<ArgumentException>(()=>LinuxConversationAdmission.MoveToProject(rows,"missing",null));
+    }
+
+    [Fact]
     public void CorruptConversationPrimaryCannotReplaceHealthyBackup()
     {
         var root=Path.Combine(Path.GetTempPath(),"kombos-history-"+Guid.NewGuid().ToString("N"));
