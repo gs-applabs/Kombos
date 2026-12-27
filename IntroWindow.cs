@@ -25,6 +25,7 @@ internal sealed class IntroWindow:Window
     internal static string Folder=>Path.Combine(AppContext.BaseDirectory,"Assets","intro");
     private readonly DispatcherTimer _deadline=new(){Interval=TimeSpan.FromSeconds(22)};
     private readonly DispatcherTimer _fallback=new(){Interval=TimeSpan.FromSeconds(5)};
+    private readonly DispatcherTimer _playbackProbe=new(){Interval=TimeSpan.FromMilliseconds(100)};
     private readonly Grid _root;
     private readonly Image _poster=new(){Stretch=Stretch.Uniform};
     // Created only after the still is on screen: without Windows Media Player (N editions) a MediaElement fails at once.
@@ -33,10 +34,13 @@ internal sealed class IntroWindow:Window
     private bool _closed,_posterOnly;
 
     private readonly bool _reportProcessExit;
-    private void ReportOutcome(int result){if(_reportProcessExit)Environment.ExitCode=result;}
+    internal int Outcome { get; private set; } = Rejected;
+    internal static bool HasPlaybackProgress(TimeSpan position,int width,int height) => position >= TimeSpan.FromMilliseconds(250) && width>0 && height>0;
+    private void ReportOutcome(int result){Outcome=result;if(_reportProcessExit)Environment.ExitCode=result;}
     internal IntroWindow(string? language,bool reportProcessExit=true)
     {
         _reportProcessExit=reportProcessExit;
+        ReportOutcome(Rejected);
         language=language?.ToLowerInvariant();
         string T(string el,string en,string fr,string de)=>language switch{"greek"=>el,"french"=>fr,"german"=>de,_=>en};
         Title=T("Κόμβος","Kombos","Kombos","Kombos")+" · GS App Labs";
@@ -64,8 +68,17 @@ internal sealed class IntroWindow:Window
         PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Escape){e.Handled=true;Finish();}};
         _deadline.Tick+=(_,_)=>Finish();
         _fallback.Tick+=(_,_)=>{_fallback.Stop();if(_posterOnly)Finish();else ShowPosterOnly();};
+        _playbackProbe.Tick+=(_,_)=>{
+            if(_closed||_posterOnly||_media is null){_playbackProbe.Stop();return;}
+            try
+            {
+                if(!HasPlaybackProgress(_media.Position,_media.NaturalVideoWidth,_media.NaturalVideoHeight))return;
+                ReportOutcome(Played);_fallback.Stop();_playbackProbe.Stop();
+            }
+            catch(Exception){ShowPosterOnly();}
+        };
         ContentRendered+=async (_,_)=>{if(_started)return;_started=true;Activate();skip.Focus();await StartAsync();};
-        Closed+=(_,_)=>{_closed=true;_deadline.Stop();_fallback.Stop();_media?.Close();_videoLock?.Dispose();_videoLock=null;};
+        Closed+=(_,_)=>{_closed=true;_deadline.Stop();_fallback.Stop();_playbackProbe.Stop();_media?.Close();_videoLock?.Dispose();_videoLock=null;};
     }
 
     private void UpdateAudio(){if(_media is not null){_media.Volume=_volume.Value;_media.IsMuted=_mute.IsChecked==true;}}
@@ -79,7 +92,7 @@ internal sealed class IntroWindow:Window
     private void ShowPosterOnly()
     {
         if(_closed||_posterOnly)return;
-        _posterOnly=true;ReportOutcome(PosterFallback);_fallback.Stop();_audio.Visibility=Visibility.Collapsed;
+        _posterOnly=true;ReportOutcome(_poster.Source is null?Rejected:PosterFallback);_fallback.Stop();_playbackProbe.Stop();_audio.Visibility=Visibility.Collapsed;
         if(_media is not null){_media.Close();_media.Visibility=Visibility.Collapsed;}
         if(_poster.Source is null){Finish();return;}
         _fallback.Interval=TimeSpan.FromSeconds(3);_fallback.Start();
@@ -149,7 +162,7 @@ internal sealed class IntroWindow:Window
             _fallback.Start(); // bounds the start of the decoder, not the playback
             var media=new MediaElement{LoadedBehavior=MediaState.Manual,UnloadedBehavior=MediaState.Close,Stretch=Stretch.Uniform,Volume=.72,Opacity=0};
             _media=media;UpdateAudio();
-            media.MediaOpened+=(_,_)=>{if(!_closed&&!_posterOnly){ReportOutcome(Played);_fallback.Stop();media.Opacity=1;_audio.Visibility=Visibility.Visible;}};
+            media.MediaOpened+=(_,_)=>{if(!_closed&&!_posterOnly){media.Opacity=1;_audio.Visibility=Visibility.Visible;_playbackProbe.Start();}};
             media.MediaEnded+=(_,_)=>Finish();
             media.MediaFailed+=(_,_)=>ShowPosterOnly();
             _root.Children.Insert(1,media); // under the skip button

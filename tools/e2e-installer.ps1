@@ -18,6 +18,7 @@ param(
     [switch]$AllowSameVersionRepair,
     [switch]$LateStartup,
     [switch]$VerifyRepair,
+    [switch]$VerifyIntroPlayback,
     [switch]$IAmADisposableMachine
 )
 $ErrorActionPreference = 'Stop'
@@ -30,6 +31,7 @@ foreach ($digest in @($ExpectedIntroVideoSha256,$ExpectedIntroPosterSha256)) {
     if ($digest -and $digest -notmatch '^[a-fA-F0-9]{64}$') { throw 'Invalid expected intro asset digest' }
 }
 if ($ExpectedIntroVideoSha256 -and -not $ExpectedExeSha256) { throw 'Intro verification requires exact executable digest' }
+if ($VerifyIntroPlayback -and (!$ExpectedIntroVideoSha256 -or $Scenario -ne 'fresh')) { throw 'Intro playback requires exact installed media and fresh disposable setup' }
 if ($LateStartup -and $Scenario -ne 'fresh') { throw 'Late startup requires a fresh install' }
 if ($VerifyRepair -and ($Scenario -ne 'fresh' -or -not $ExpectedExeSha256)) { throw 'Repair fixture requires a fresh exact candidate on a disposable machine' }
 if ($AllowSameVersionRepair -and -not $ExpectedExeSha256) { throw 'Repair requires exact candidate executable SHA-256' }
@@ -184,6 +186,15 @@ if ($ExpectedIntroVideoSha256) {
         $installed = Join-Path $MachineDir $asset.path
         $matchesDigest = (Test-Path -LiteralPath $installed -PathType Leaf) -and ((Get-FileHash -LiteralPath $installed -Algorithm SHA256).Hash -eq $asset.sha)
         Check $matchesDigest "installed intro asset matches exact candidate: $($asset.path)"
+    }
+}
+if ($VerifyIntroPlayback -and $failures -eq 0) {
+    $intro = Start-Process -FilePath (Join-Path $MachineDir 'Kombos.exe') -ArgumentList '--installer-intro','english' -PassThru
+    if (!$intro.WaitForExit(35000)) {
+        try { $intro.Kill() } catch { }
+        Check $false 'native intro playback process timed out'
+    } else {
+        Check ($intro.ExitCode -eq 0) "native video position advanced; intro exit $($intro.ExitCode) (3=poster fallback, 4=rejected)"
     }
 }
 if ($ExpectedExeSha256) { Check ((Get-FileHash (Join-Path $MachineDir 'Kombos.exe') -Algorithm SHA256).Hash -eq $ExpectedExeSha256) 'installed executable matches exact candidate bytes' }

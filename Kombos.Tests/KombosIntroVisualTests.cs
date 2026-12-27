@@ -8,6 +8,15 @@ namespace Kombos.Tests;
 
 public sealed class KombosIntroVisualTests
 {
+    [Theory]
+    [InlineData(0,1920,1080,false)]
+    [InlineData(249,1920,1080,false)]
+    [InlineData(250,0,1080,false)]
+    [InlineData(250,1920,0,false)]
+    [InlineData(250,1920,1080,true)]
+    public void PlaybackRequiresAdvancingVideoPosition(int milliseconds,int width,int height,bool expected) =>
+        Assert.Equal(expected,IntroWindow.HasPlaybackProgress(TimeSpan.FromMilliseconds(milliseconds),width,height));
+
     [Fact]
     public void ActualIntroControlTreeRendersVerifiedPosterInFourLocales()
     {
