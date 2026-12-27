@@ -152,7 +152,7 @@ namespace Kombos
             AutomationProperties.SetName(picker, T("Πρότυπο", "Template", "Modèle", "Vorlage"));
             var description = Label("");
             var inputs = new StackPanel();
-            var boxes = new Dictionary<string, TextBox>();
+            var boxes = new Dictionary<string, Func<string>>();
             var calls = Box(T("Μέγιστες κλήσεις παρόχου", "Maximum provider calls", "Appels fournisseur maximum", "Maximale Anbieteraufrufe"), text: "3");
             calls.Width = 60;
             var output = Box(T("Αποτέλεσμα", "Result", "Résultat", "Ergebnis"), 14, readOnly: true);
@@ -243,7 +243,29 @@ namespace Kombos
                 foreach (var input in template.Inputs)
                 {
                     inputs.Children.Add(Label(input.Label));
-                    inputs.Children.Add(boxes[input.Key] = Box(input.Label, text: input.Example));
+                    if(input.Type==InputType.ProjectFile)
+                    {
+                        var root=_owner._activeProjectPath;
+                        var index=string.IsNullOrEmpty(root)?null:ProjectMemoryStore.LoadIndex(root);
+                        var files=index?.Files.Select(f=>f.RelativePath).Where(f=>
+                            !string.Equals(f.Replace('\\','/').Split('/')[0],ProjectPaths.OutputFolder,StringComparison.OrdinalIgnoreCase))
+                            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(f=>f,StringComparer.OrdinalIgnoreCase).ToList()??new List<string>();
+                        var file=new ComboBox{ItemsSource=files,IsEditable=true,Text=input.Example,IsTextSearchEnabled=true};
+                        AutomationProperties.SetName(file,input.Label);
+                        file.SetResourceReference(Control.BackgroundProperty,"PaperBrush");
+                        file.SetResourceReference(Control.ForegroundProperty,"InkBrush");
+                        inputs.Children.Add(file);
+                        inputs.Children.Add(Label(T("Επιλέξτε υπάρχον αρχείο από το ευρετήριο του έργου.",
+                            "Choose an existing file from the project index.",
+                            "Choisissez un fichier existant dans l’index du projet.",
+                            "Vorhandene Datei aus dem Projektindex wählen.")));
+                        boxes[input.Key]=()=>file.Text.Trim();
+                    }
+                    else
+                    {
+                        var box=Box(input.Label,text:input.Example);
+                        inputs.Children.Add(box);boxes[input.Key]=()=>box.Text.Trim();
+                    }
                 }
                 output.Clear();
                 DrawGraph(template);
@@ -266,8 +288,9 @@ namespace Kombos
                 var template = templates[picker.SelectedIndex];
                 var (root, files) = Project();
                 if (!int.TryParse(calls.Text, out var cap) || cap is < 0 or > 20) throw new ArgumentException("0-20");
-                var values = boxes.ToDictionary(b => b.Key, b => b.Value.Text.Trim());
-                WorkflowEngine.CheckInputs(template, values);
+                var values = boxes.ToDictionary(b => b.Key, b => b.Value());
+                // Before provider discovery, approval, checkpoint creation or any workflow side effect.
+                WorkflowEngine.CheckProjectInputs(template,values,new WorkflowContext{ProjectRoot=root,ProjectFiles=files});
 
                 var checkpoint = Path.Combine(RunsRoot, $"{template.Id}.v{template.Version}.json");
                 // Preview is always fresh; never reads or mutates a persisted execution checkpoint.

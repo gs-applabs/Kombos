@@ -4,7 +4,13 @@ All notable changes to Kombos, summarized here for GitHub. The full changelog - 
 languages (Greek, English, French, German) - is always available inside the app itself, via the Help panel's
 "Version history" tab.
 
-## v5.0.0 — Unpublished development candidate
+## v5.1.0 — Windows development (next final release target)
+
+- Enforce typed indexed project-file inputs before workflow side effects, with native file selection and actual read/backup scope admission. Synchronize Windows executable, installer, release-check and four-language version help at 5.1.0.
+
+<!-- R5-CONTINUITY {"id":"R5-KOM-510-TYPED-PROJECT-FILE-ADMISSION-20261227","baseline":"b0ec0011710225458f07b753f4259638ec5c3c6d","requirements":["KOM-01","R45-KOM-01","R45-KOM-04"],"existing":["All 15 workflow templates and native graph editor already exist","InputType.ProjectFile previously had no preflight admission and used a generic text field","ProjectPaths already provides traversal and symlink protection; existing project index defines admitted file scope","Published 5.0.0 is a separate release"],"delta":"Set Windows next final target 5.1.0 in assembly, localization, installer, pre-release script and four-language help. Make ProjectFile input an editable indexed file picker with preflight enforcement before side effects; enforce index for actual reads and backup sources, including dynamic references.","paths":["Services/Lab/WorkflowEngine.cs","LabWindow.cs","Kombos.Tests/LabWorkflowTests.cs","Kombos.csproj","Localization/L.cs","installer/Kombos.iss","tools/pre-release-check.ps1","README.md","CHANGELOG.md"],"preserve":["Existing 15 templates, versioned graph editor, scope/checkpoint and approval","Stable OPSIS.UI and R7 media pins","Existing published v5.0.0 and Linux lane","No new provider or extra certification queue"],"design":"Reuse existing WPF controls and the canonical ProjectPaths/index; no second file catalog or workflow engine.","tests":"Two regression methods authored covering missing index admission before side effects, valid dry-run and dynamic read blocking. Version anchors checked, native build and tests not executed.","limitations":"Not a published release or full roadmap completion. Existing path TOCTOU and non-file typed outputs need further reconciliation. Full native and installer certification pending."} -->
+
+### Earlier post-5.0.0 development changes (included in the 5.1.0 source)
 
 - Windows: explicitly relocate a selected citation to a unique exact new line range, preserving the original evidence and refusing ambiguity or changed source.
 

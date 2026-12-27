@@ -124,6 +124,38 @@ namespace Kombos.Tests
         }
 
         [Fact]
+        public async Task ProjectFileInputsFailBeforeAnyProviderApprovalOrCheckpoint()
+        {
+            var template=Template("summarize-note");
+            File.WriteAllText(Path.Combine(_root,"not-indexed.txt"),"private fixture");
+            var run=Example(template);run.Inputs["file"]="not-indexed.txt";
+            int calls=0,writes=0,checkpoints=0;
+            var context=new WorkflowContext{ProjectRoot=_root,ProjectFiles=_files,
+                Ask=(_,_,_)=>{calls++;return Task.FromResult("unexpected");},
+                ApproveWrite=_=>{writes++;return true;},Checkpoint=_=>checkpoints++};
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(()=>WorkflowEngine.RunAsync(template,run,context,false));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(()=>WorkflowEngine.RunAsync(template,run,context,true));
+            Assert.Equal((0,0,0),(calls,writes,checkpoints));
+            Assert.Empty(run.Done);Assert.Empty(run.TemplateId);
+            run.Inputs["file"]="notes.md";
+            Assert.All(await WorkflowEngine.RunAsync(template,run,context,true),r=>Assert.True(r.Status is "ok" or "planned"));
+        }
+
+        [Fact]
+        public async Task DynamicReadCannotBypassProjectIndex()
+        {
+            File.WriteAllText(Path.Combine(_root,"private.txt"),"not admitted");
+            var template=new WorkflowTemplate("scope",1,"Scope","Fixture","general",
+                Array.Empty<WorkflowInput>(),new[]{
+                    new WorkflowStep("read",StepKind.Read,Array.Empty<string>(),new(){{"file","private.txt"}}),
+                    new WorkflowStep("ask",StepKind.Ask,new[]{"read"},new(){{"prompt","{{step.read}}"}})});
+            var prompts=new List<string>();
+            var reports=await WorkflowEngine.RunAsync(template,new WorkflowRun(),Context(prompts:prompts),false);
+            Assert.Equal(new[]{"failed","blocked"},reports.Select(r=>r.Status));
+            Assert.Empty(prompts);
+        }
+
+        [Fact]
         public async Task WritesNeedApprovalAndNeverOverwrite()
         {
             var template = Template("merge-unique");

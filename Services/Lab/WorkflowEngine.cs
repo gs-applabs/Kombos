@@ -142,11 +142,38 @@ namespace Kombos.Services.Lab
             }
         }
 
+        // ProjectFile is an actual admission contract, not just a label.
+        // Match the exact indexed relative file after normalizing separators.
+        internal static string ResolveIndexedFile(WorkflowContext context,string relative)
+        {
+            var path=ProjectPaths.Resolve(context.ProjectRoot,relative);
+            var key=Path.GetRelativePath(context.ProjectRoot,path).Replace('\\','/');
+            var first=key.Split('/')[0];
+            if(string.Equals(first,ProjectPaths.OutputFolder,StringComparison.OrdinalIgnoreCase)||
+                !context.ProjectFiles.Any(file=>string.Equals(file.Replace('\\','/'),key,StringComparison.OrdinalIgnoreCase)))
+                throw new UnauthorizedAccessException("File is outside the selected project index.");
+            var attributes=File.GetAttributes(path);
+            if((attributes&(FileAttributes.Directory|FileAttributes.ReparsePoint))!=0)
+                throw new UnauthorizedAccessException("Expected an indexed regular file.");
+            return path;
+        }
+
+        internal static void CheckProjectInputs(WorkflowTemplate template,IReadOnlyDictionary<string,string> inputs,WorkflowContext context)
+        {
+            CheckInputs(template,inputs);
+            foreach(var input in template.Inputs.Where(i=>i.Type==InputType.ProjectFile))
+            {
+                var path=ResolveIndexedFile(context,inputs[input.Key]);
+                if(new FileInfo(path).Length>Retrieval.MaxFileBytes)
+                    throw new InvalidOperationException("Input file exceeds the supported read limit: "+input.Label);
+            }
+        }
+
         public static async Task<List<StepReport>> RunAsync(WorkflowTemplate template, WorkflowRun run, WorkflowContext context,
             bool dryRun, CancellationToken ct = default)
         {
             var ordered = Order(template);
-            CheckInputs(template, run.Inputs);
+            CheckProjectInputs(template, run.Inputs,context);
             if (run.TemplateId.Length > 0 && (run.TemplateId != template.Id || run.Version != template.Version))
                 throw new InvalidOperationException("The saved run belongs to another template version.");
             if (!dryRun)
@@ -326,7 +353,7 @@ namespace Kombos.Services.Lab
             foreach (var relative in files)
             {
                 ct.ThrowIfCancellationRequested();
-                var source = ProjectPaths.Resolve(context.ProjectRoot, relative);
+                var source = ResolveIndexedFile(context, relative);
                 var destination = ProjectPaths.Resolve(target, relative);
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                 File.Copy(source, destination, overwrite: false);
@@ -339,7 +366,7 @@ namespace Kombos.Services.Lab
 
         private static string ReadProject(WorkflowContext context, string relative)
         {
-            var path = ProjectPaths.Resolve(context.ProjectRoot, relative);
+            var path = ResolveIndexedFile(context, relative);
             if (new FileInfo(path).Length > Retrieval.MaxFileBytes) throw new InvalidOperationException("File too large: " + relative);
             return File.ReadAllText(path);
         }

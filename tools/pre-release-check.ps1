@@ -7,7 +7,7 @@ $out = Join-Path $root 'certification'
 New-Item -ItemType Directory -Force $out | Out-Null
 $actual = (git rev-parse HEAD).Trim()
 if ($LASTEXITCODE -ne 0 -or $actual -ne $env:GITHUB_SHA) { throw 'Unexpected checkout' }
-if (([xml](Get-Content Kombos.csproj -Raw)).Project.PropertyGroup.Version -notcontains '5.0.0') { throw 'Expected source version 5.0.0' }
+if (([xml](Get-Content Kombos.csproj -Raw)).Project.PropertyGroup.Version -notcontains '5.1.0') { throw 'Expected source version 5.1.0' }
 
 # Audit actual project files, including bundled plugin sources. Missing audit data fails.
 $projects = @(Get-ChildItem -Recurse -File -Filter *.csproj | Where-Object { $_.FullName -notmatch '[\\/](obj|bin|publish|certification)[\\/]' })
@@ -50,15 +50,15 @@ if ($LASTEXITCODE -ne 0) { throw 'Gitleaks detected findings or did not complete
 # Build one exact setup, and retain hashes of real payload bytes.
 & (Join-Path $PSScriptRoot 'ci-install-inno.ps1')
 & (Join-Path $PSScriptRoot 'release.ps1')
-$setup = (Resolve-Path 'installer/output/KombosSetup-5.0.0.exe').Path
+$setup = (Resolve-Path 'installer/output/KombosSetup-5.1.0.exe').Path
 $sha = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
 $sidecar = (Get-Content "$setup.sha256" -Raw).Trim()
-if ($sidecar -ne "$sha  KombosSetup-5.0.0.exe") { throw 'Setup checksum sidecar mismatch' }
+if ($sidecar -ne "$sha  KombosSetup-5.1.0.exe") { throw 'Setup checksum sidecar mismatch' }
 $exeHash = (Get-FileHash 'publish/Kombos.exe' -Algorithm SHA256).Hash
 $videoHash = (Get-FileHash 'publish/Assets/intro/intro.mp4' -Algorithm SHA256).Hash
 $posterHash = (Get-FileHash 'publish/Assets/intro/poster-clean.png' -Algorithm SHA256).Hash
 $wpfHash = (Get-FileHash 'publish/Opsis.UI.Wpf.dll' -Algorithm SHA256).Hash
-$receipt = [ordered]@{source=$actual;run=$env:GITHUB_RUN_ID;version='5.0.0';installerSha256=$sha;exeSha256=$exeHash;wpfSha256=$wpfHash;introVideoSha256=$videoHash;introPosterSha256=$posterHash;status='INCOMPLETE';physicalAcceptance='NOT_TESTED'}
+$receipt = [ordered]@{source=$actual;run=$env:GITHUB_RUN_ID;version='5.1.0';installerSha256=$sha;exeSha256=$exeHash;wpfSha256=$wpfHash;introVideoSha256=$videoHash;introPosterSha256=$posterHash;status='INCOMPLETE';physicalAcceptance='NOT_TESTED'}
 $receipt | ConvertTo-Json | Set-Content (Join-Path $out 'release-receipt.json')
 
 # Defender must actually scan the setup; do not mark unavailable scanner as success.
