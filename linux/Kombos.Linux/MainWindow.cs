@@ -23,6 +23,7 @@ internal sealed class MainWindow : Window
 {
     private readonly List<Conversation> _conversations;
     private bool _historyReadOnly;
+    private bool _unsavedReply;
     private static string HistoryPath=>Path.Combine(AppPaths.Root,"conversations.json");
     private List<KombosProject> _projects = new();
     private string? _selectedProjectId;
@@ -326,6 +327,18 @@ internal sealed class MainWindow : Window
     private void RenderChat()
     {
         _chat.Children.Clear();
+        if(_historyReadOnly)
+        {
+            var warning=Text(_unsavedReply
+                ?T("Υπάρχει μη αποθηκευμένη απάντηση στη συνεδρία. Αντιγράψτε την πριν κλείσετε.",
+                    "This session contains an unsaved reply. Copy it before closing.",
+                    "Cette session contient une réponse non enregistrée. Copiez-la avant de fermer.",
+                    "Diese Sitzung enthält eine ungespeicherte Antwort. Vor dem Schließen kopieren.")
+                :HistoryRecoveryMessage(),13);
+            warning.FontWeight=FontWeight.SemiBold;
+            _chat.Children.Add(new Border{BorderBrush=B("LineBrush"),BorderThickness=new Thickness(1),
+                Padding=new Thickness(10),Child=warning});
+        }
         foreach (var turn in _current.History.Where(t=>t!=null))
         {
             var item=new StackPanel { Spacing=4 };
@@ -397,7 +410,7 @@ internal sealed class MainWindow : Window
         if(_busy)return;
         if(_historyReadOnly||LinuxConversationAdmission.Load(HistoryPath).ReadOnly)
         {
-            _historyReadOnly=true;_send.IsEnabled=false;_status.Text=HistoryRecoveryMessage();return;
+            _historyReadOnly=true;_send.IsEnabled=false;_status.Text=HistoryRecoveryMessage();RenderChat();return;
         }
         var sentDraft=_input.Text??"";
         var prompt=sentDraft.Trim();
@@ -433,6 +446,8 @@ internal sealed class MainWindow : Window
             if(!LinuxConversationAdmission.TrySave(HistoryPath,_conversations))
             {
                 _historyReadOnly=true;
+                _unsavedReply=true;
+                RenderChat();
                 _status.Text=T("Η απάντηση εμφανίζεται μόνο στη μνήμη. Η αποθήκευση απέτυχε· αντιγράψτε την πριν κλείσετε. Νέες αποστολές αποκλείστηκαν.",
                     "Reply is in memory only. Save failed; copy it before closing. New sends are blocked.",
                     "Réponse en mémoire uniquement. Échec de sauvegarde ; copiez-la avant de fermer. Nouveaux envois bloqués.",
