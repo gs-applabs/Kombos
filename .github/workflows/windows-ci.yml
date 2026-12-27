@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       release_check:
-        description: 'Full 5.0.0 pre-release acceptance on one disposable runner (no publication)'
+        description: 'Full 5.1.0 pre-release acceptance on one disposable runner (no publication)'
         type: boolean
         default: false
 
@@ -37,12 +37,13 @@ jobs:
           }
       - name: Build
         run: dotnet build Kombos.Tests/Kombos.Tests.csproj -c Release -m:1
-      - name: Tests and R7 render evidence
+      - name: Tests and R7 / workflow editor render evidence
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Force certification | Out-Null
           $env:KOMBOS_R7_RENDER_DIR = Join-Path $PWD 'certification/r7'
+          $env:KOMBOS_WORKFLOW_RENDER_DIR = Join-Path $PWD 'certification/workflow-visuals'
           $env:KOMBOS_R7_RENDER_POSTER = Join-Path $PWD 'Assets/intro/poster-clean.png'
           dotnet test Kombos.Tests/Kombos.Tests.csproj -c Release --no-build -m:1 --logger 'trx;LogFileName=consumer.trx' --results-directory certification
           if ($LASTEXITCODE -ne 0) { throw 'Kombos tests failed' }
@@ -58,7 +59,7 @@ jobs:
           name: kombos-exact-build-evidence
           path: |
             certification/
-            installer/output/KombosSetup-5.0.0.exe
-            installer/output/KombosSetup-5.0.0.exe.sha256
+            installer/output/KombosSetup-5.1.0.exe
+            installer/output/KombosSetup-5.1.0.exe.sha256
           if-no-files-found: warn
           retention-days: 30

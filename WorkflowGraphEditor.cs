@@ -28,10 +28,10 @@ namespace Kombos
         private readonly TextBlock _stepLabel = new(), _status = new(), _references = new(), _outputType = new();
         private static string T(string el, string en, string fr, string de) => L.PickToolText(el, en, fr, de);
 
-        public WorkflowGraphEditor(Window owner, WorkflowTemplate template)
+        public WorkflowGraphEditor(Window? owner, WorkflowTemplate template)
         {
             _draft = WorkflowStore.Parse(WorkflowStore.ToJson(template));
-            Owner = owner;
+            if(owner!=null)Owner = owner;
             Title = T("Γραφικός επεξεργαστής ροής", "Visual workflow editor", "Éditeur visuel de flux", "Visueller Ablaufeditor");
             Width = 1040; Height = 750; MinWidth = 680; MinHeight = 450;
             MaxWidth = SystemParameters.WorkArea.Width;
@@ -41,6 +41,7 @@ namespace Kombos
             SetResourceReference(ForegroundProperty, "InkBrush");
 
             var root = new DockPanel { Margin = new Thickness(12) };
+            root.SetResourceReference(Panel.BackgroundProperty,"PanelBrush");
             var footer = Stack(_status, Row(
                 Action(T("Χρήση επικυρωμένου σχεδίου", "Use validated draft", "Utiliser le brouillon validé", "Validierten Entwurf übernehmen"), Accept),
                 new Button { Content = T("Άκυρο", "Cancel", "Annuler", "Abbrechen"), IsCancel = true, Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(4) }));
@@ -123,6 +124,36 @@ namespace Kombos
 
             ReloadInputs();
             SelectNode(_draft.Steps[0].Id);
+        }
+
+        // Render the actual existing editor, not a mock illustration. This
+        // review path does not show a window, access user data or execute a flow.
+        internal static void CaptureReview(WorkflowTemplate template,string theme,string output,int dpi)
+        {
+            if(theme is not ("Light" or "Dark")||dpi is not (96 or 192))
+                throw new ArgumentOutOfRangeException(nameof(theme));
+            var editor=new WorkflowGraphEditor(null,template);
+            try
+            {
+                editor.Resources.MergedDictionaries.Add(new ResourceDictionary
+                {Source=new Uri("pack://application:,,,/Kombos;component/Themes/"+theme+".xaml",UriKind.Absolute)});
+                var root=(FrameworkElement)editor.Content;
+                root.Width=1000;root.Height=710;
+                root.Measure(new Size(1000,710));root.Arrange(new Rect(0,0,1000,710));root.UpdateLayout();
+                var nodes=editor._canvas.Children.OfType<Button>().ToList();
+                var edges=editor._canvas.Children.OfType<Polyline>().Count();
+                if(nodes.Count!=template.Steps.Count||edges!=template.Steps.Sum(step=>step.After.Length)||
+                    nodes.Any(node=>node.ActualWidth<=0||node.ActualHeight<=0||string.IsNullOrWhiteSpace(AutomationProperties.GetName(node))))
+                    throw new InvalidOperationException("Workflow graph node or dependency layout mismatch.");
+                if(!editor._outputType.Text.Contains(WorkflowEngine.OutputType(template.Steps[0]).ToString(),StringComparison.Ordinal))
+                    throw new InvalidOperationException("Workflow output type missing from inspector.");
+                var bitmap=new System.Windows.Media.Imaging.RenderTargetBitmap(1000*dpi/96,710*dpi/96,dpi,dpi,PixelFormats.Pbgra32);
+                bitmap.Render(root);
+                var encoder=new System.Windows.Media.Imaging.PngBitmapEncoder();
+                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+                using var stream=System.IO.File.Create(output);encoder.Save(stream);
+            }
+            finally{editor.Close();}
         }
 
         private static void NameControl(DependencyObject control, string name) => AutomationProperties.SetName(control, name);
