@@ -425,6 +425,25 @@ namespace Kombos.Tests
         }
 
         [Fact]
+        public void SharedIndexedAdmissionAndSearchExcludeGeneratedOutputWithoutRejectingSimilarNames()
+        {
+            var output=Path.Combine(_root,ProjectPaths.OutputFolder);
+            Directory.CreateDirectory(output);
+            File.WriteAllText(Path.Combine(output,"generated.md"),"license generated");
+            File.WriteAllText(Path.Combine(_root,"unindexed.md"),"license unindexed");
+            File.WriteAllText(Path.Combine(_root,"kombos-output-notes.md"),"license original");
+            var files=new[]{"notes.md","kombos-output-notes.md",ProjectPaths.OutputFolder+"/generated.md"};
+            Assert.Equal(Path.Combine(_root,"notes.md"),ProjectPaths.ResolveIndexedFile(_root,files,"notes.md"));
+            Assert.Throws<UnauthorizedAccessException>(()=>ProjectPaths.ResolveIndexedFile(_root,files,"unindexed.md"));
+            Assert.Throws<UnauthorizedAccessException>(()=>ProjectPaths.ResolveIndexedFile(_root,files,ProjectPaths.OutputFolder+"/generated.md"));
+            Assert.Equal(Path.Combine(_root,"kombos-output-notes.md"),ProjectPaths.ResolveIndexedFile(_root,files,"kombos-output-notes.md"));
+            var coverage=Retrieval.SearchWithCoverage(_root,files,"license");
+            Assert.Equal(2,coverage.IndexedFiles);Assert.Equal(1,coverage.SkippedFiles);
+            Assert.Contains(coverage.Hits,h=>h.Citation.File=="kombos-output-notes.md");
+            Assert.DoesNotContain(coverage.Hits,h=>ProjectPaths.IsOutputPath(h.Citation.File));
+        }
+
+        [Fact]
         public void SearchCoverageReportsSkippedFilesAndDeduplicatesPaths()
         {
             var coverage = Retrieval.SearchWithCoverage(_root,

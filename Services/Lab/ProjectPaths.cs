@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace Kombos.Services.Lab
 {
@@ -30,6 +32,27 @@ namespace Kombos.Services.Lab
                 current = Path.GetDirectoryName(current))
                 RejectLink(current);
             return full;
+        }
+
+        internal static bool IsOutputPath(string relative)
+        {
+            var first=relative.Replace('\\','/').Split('/')[0];
+            return string.Equals(first,OutputFolder,StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Common admission for text imported into conversations and workflows.
+        // Generated output remains available through explicit output actions,
+        // not an implicit re-import through the project index.
+        internal static string ResolveIndexedFile(string root,IEnumerable<string> indexedFiles,string relative)
+        {
+            var path=Resolve(root,relative);
+            var key=Path.GetRelativePath(root,path).Replace('\\','/');
+            if(IsOutputPath(key)||!indexedFiles.Any(file=>string.Equals(file.Replace('\\','/'),key,StringComparison.OrdinalIgnoreCase)))
+                throw new UnauthorizedAccessException("File is outside the selected project index.");
+            var attributes=File.GetAttributes(path);
+            if((attributes&(FileAttributes.Directory|FileAttributes.ReparsePoint))!=0)
+                throw new UnauthorizedAccessException("Expected an indexed regular file.");
+            return path;
         }
 
         // Do not use Exists: a dangling link can report false but still be a reparse point.

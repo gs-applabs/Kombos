@@ -108,7 +108,13 @@ namespace Kombos.Services.Lab
                 if (examined == MaxFiles) { limited = true; break; }
                 examined++;
                 string[]? lines;
-                try { lines = ReadLines(ProjectPaths.Resolve(root, file), ct); }
+                try
+                {
+                    if(ProjectPaths.IsOutputPath(file)){skipped++;continue;}
+                    var path=ProjectPaths.Resolve(root,file);
+                    if(ProjectPaths.IsOutputPath(Path.GetRelativePath(root,path))){skipped++;continue;}
+                    lines=ReadLines(path,ct);
+                }
                 catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or ArgumentException)
                 { skipped++; continue; }
                 if (lines == null) { skipped++; continue; }

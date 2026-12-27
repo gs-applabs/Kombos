@@ -36,7 +36,7 @@ namespace Kombos.Services
         };
         private static readonly string[] ExcludedDirNames =
         {
-            "bin", "obj", "node_modules", ".git", ".vs", "dist", "build", "packages", ".idea"
+            "bin", "obj", "node_modules", ".git", ".vs", "dist", "build", "packages", ".idea", Lab.ProjectPaths.OutputFolder
         };
 
         private static string IndexRoot => Path.Combine(

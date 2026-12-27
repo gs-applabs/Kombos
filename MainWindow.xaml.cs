@@ -3434,7 +3434,12 @@ namespace Kombos
             if (string.IsNullOrEmpty(relativePath)) return L.ReadFileUsage;
 
             string fullPath;
-            try { fullPath = Services.Lab.ProjectPaths.Resolve(root, relativePath); }
+            try
+            {
+                var index=ProjectMemoryStore.LoadIndex(root);
+                if(index==null)return L.NoActiveProject;
+                fullPath=Services.Lab.ProjectPaths.ResolveIndexedFile(root,index.Files.Select(f=>f.RelativePath),relativePath);
+            }
             catch (Exception ex) when (ex is UnauthorizedAccessException or ArgumentException or System.IO.IOException) { return L.ReadFileOutsideProject; }
 
             string content;
@@ -3454,69 +3459,37 @@ namespace Kombos
             return L.ReadFileAdded(relativePath);
         }
 
-        /// <summary>/search (v4.5.0) - τοπική αναζήτηση λέξεων-κλειδιών σε ΟΛΟ το περιεχόμενο του ενεργού
-        /// project ("local RAG-lite" - βλ. roadmap honesty note για γιατί ΟΧΙ embeddings/vector DB: κάθε chunk
-        /// θα χρειαζόταν δική του κλήση API, επαναλαμβανόμενο κόστος). Απλή βαθμολόγηση με συχνότητα όρου
-        /// (case-insensitive) πάνω στα ήδη ευρετηριασμένα αρχεία του ProjectMemoryStore - καμία κλήση AI,
-        /// μηδενικό κόστος tokens μέχρι ο χρήστης να διαλέξει /readfile σε ένα από τα αποτελέσματα.</summary>
+        /// <summary>One local cited retrieval engine shared by chat, Research and workflows.
+        /// Search never sends a provider request or automatically imports a document.</summary>
         private async Task<string> SearchProjectAsync(string query)
         {
-            query = query.Trim();
-            if (string.IsNullOrEmpty(_activeProjectPath)) return L.NoActiveProject;
-            if (string.IsNullOrEmpty(query)) return L.SearchUsage;
+            query=query.Trim();
+            var root=_activeProjectPath;
+            var conversationId=_currentConversationId;
+            if(string.IsNullOrEmpty(root))return L.NoActiveProject;
+            if(string.IsNullOrEmpty(query))return L.SearchUsage;
+            var index=ProjectMemoryStore.LoadIndex(root);
+            if(index==null||index.Files.Count==0)return L.NoActiveProject;
+            if(query.Length>Services.Lab.Retrieval.MaxQueryChars||
+                Services.Lab.Retrieval.Terms(query).Distinct().Count()>Services.Lab.Retrieval.MaxQueryTerms)
+                return L.SearchUsage;
 
-            var root = _activeProjectPath;
-            var conversationId = _currentConversationId;
-            var index = ProjectMemoryStore.LoadIndex(root);
-            if (index == null || index.Files.Count == 0) return L.NoActiveProject;
-
-            var terms = query.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            var scored = new List<(string RelPath, int Score, string Snippet)>();
-
-            int incomplete = 0;
-            foreach (var file in index.Files)
-            {
-                if (conversationId != _currentConversationId || !string.Equals(root, _activeProjectPath, StringComparison.OrdinalIgnoreCase))
-                    return L.ProjectConversationChanged;
-                string content;
-                try
-                {
-                    var path = Services.Lab.ProjectPaths.Resolve(root, file.RelativePath);
-                    var read = await ProjectMemoryStore.ReadBoundedTextAsync(path, ProjectMemoryStore.SearchFileChars);
-                    content = read.Text;
-                    if (read.Truncated) incomplete++;
-                }
-                catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or ArgumentException)
-                { incomplete++; continue; }
-
-                int score = terms.Sum(term => CountOccurrences(content, term));
-                if (score == 0) continue;
-
-                var matchedTerm = terms.FirstOrDefault(term => content.Contains(term, StringComparison.OrdinalIgnoreCase));
-                scored.Add((file.RelativePath, score, ExtractSnippet(content, matchedTerm ?? terms[0])));
-            }
-
-            if (conversationId != _currentConversationId || !string.Equals(root, _activeProjectPath, StringComparison.OrdinalIgnoreCase))
+            // Snapshot the authorized index; never follow the active project into
+            // another conversation while the background search is running.
+            var files=index.Files.Select(f=>f.RelativePath).ToArray();
+            var coverage=await Task.Run(()=>Services.Lab.Retrieval.SearchWithCoverage(root,files,query,5));
+            if(conversationId!=_currentConversationId||!string.Equals(root,_activeProjectPath,StringComparison.OrdinalIgnoreCase))
                 return L.ProjectConversationChanged;
-            var coverage = incomplete > 0 ? "\n" + L.ProjectSearchIncomplete(incomplete) : "";
-            if (scored.Count == 0) return L.SearchNoResults(query) + coverage;
-
-            var sb = new System.Text.StringBuilder();
+            var summary="\n"+L.ProjectPassageCoverage(coverage.IndexedFiles,coverage.ExaminedFiles,files.Length,coverage.SkippedFiles,coverage.LimitReached);
+            if(coverage.Hits.Count==0)return L.SearchNoResults(query)+summary;
+            var sb=new System.Text.StringBuilder();
             sb.AppendLine(L.SearchResultsHeader(query));
-            foreach (var r in scored.OrderByDescending(s => s.Score).Take(5))
-                sb.AppendLine($"- `{r.RelPath}` ({r.Score}) — {r.Snippet}");
+            foreach(var hit in coverage.Hits)
+                sb.AppendLine($"- [{hit.Citation.Label}] — {hit.Citation.Quote}");
             sb.AppendLine();
             sb.Append(L.SearchHint);
-            sb.Append(coverage);
+            sb.Append(summary);
             return sb.ToString();
-        }
-
-        private static int CountOccurrences(string haystack, string needle)
-        {
-            if (needle.Length == 0) return 0;
-            int count = 0, idx = 0;
-            while ((idx = haystack.IndexOf(needle, idx, StringComparison.OrdinalIgnoreCase)) != -1) { count++; idx += needle.Length; }
-            return count;
         }
 
         private static readonly Regex PlainTextMarkdownRegex = new(@"[*_`#]+|~~", RegexOptions.Compiled);
@@ -3524,15 +3497,6 @@ namespace Kombos
         /// <summary>Αφαιρεί τα πιο κοινά markdown σύμβολα για "Αντιγραφή ως απλό κείμενο" - όχι πλήρης markdown
         /// parser, απλός καθαρισμός (ίδιο πνεύμα με SpeechService.StripMarkdownForSpeech).</summary>
         private static string ToPlainText(string markdown) => PlainTextMarkdownRegex.Replace(markdown, "");
-
-        private static string ExtractSnippet(string content, string term)
-        {
-            var idx = content.IndexOf(term, StringComparison.OrdinalIgnoreCase);
-            if (idx < 0) return "";
-            var start = Math.Max(0, idx - 40);
-            var len = Math.Min(120, content.Length - start);
-            return "…" + content.Substring(start, len).Replace("\r", "").Replace("\n", " ").Trim() + "…";
-        }
 
         /// <summary>/image (v4.5.0) - πραγματική δημιουργία εικόνας ΜΕΣΑ στη συνομιλία (OpenAI Images API,
         /// βλ. Services/OpenAiImageClient.cs), χρησιμοποιώντας το ήδη αποθηκευμένο κλειδί ChatGPT - όχι απλή

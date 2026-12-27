@@ -3088,11 +3088,17 @@ namespace Kombos.Localization
         /// καμία κλήση AI για την ίδια την αναζήτηση.</summary>
         public static string SearchUsage => Current switch
         {
-            Lang.EL => "Χρήση: /search <λέξεις-κλειδιά> - ψάχνει ΟΛΟ το περιεχόμενο του ενεργού project τοπικά, μηδενικό κόστος tokens.",
-            Lang.EN => "Usage: /search <keywords> - searches the active project's full content locally, zero token cost.",
-            Lang.FR => "Utilisation : /search <mots-clés> - recherche dans tout le contenu du projet actif localement, coût en tokens nul.",
-            _ => "Verwendung: /search <Stichwörter> - durchsucht den gesamten Inhalt des aktiven Projekts lokal, keine Tokenkosten."
+            Lang.EL => "Χρήση: /search <λέξεις-κλειδιά> - αναζητά αποσπάσματα στο ευρετηριασμένο project τοπικά, μηδενικό κόστος tokens.",
+            Lang.EN => "Usage: /search <keywords> - searches indexed project passages locally, zero token cost.",
+            Lang.FR => "Utilisation : /search <mots-clés> - recherche localement les passages du projet indexé, coût en tokens nul.",
+            _ => "Verwendung: /search <Stichwörter> - durchsucht lokale Textstellen des indexierten Projekts, keine Tokenkosten."
         };
+
+        public static string ProjectPassageCoverage(int indexed,int examined,int total,int skipped,bool limited) =>
+            PickToolText($"Κάλυψη: {indexed}/{total} αρχεία, ελέγχθηκαν {examined}, παραλείφθηκαν {skipped}."+(limited?" Επιτεύχθηκε όριο αναζήτησης.":""),
+                $"Coverage: {indexed}/{total} files, examined {examined}, skipped {skipped}."+(limited?" Search limit reached.":""),
+                $"Couverture : {indexed}/{total} fichiers, {examined} examinés, {skipped} ignorés."+(limited?" Limite de recherche atteinte.":""),
+                $"Abdeckung: {indexed}/{total} Dateien, {examined} geprüft, {skipped} übersprungen."+(limited?" Suchlimit erreicht.":""));
 
         public static string SearchNoResults(string query) => Current switch
         {
@@ -3112,10 +3118,10 @@ namespace Kombos.Localization
 
         public static string SearchHint => Current switch
         {
-            Lang.EL => "Χρησιμοποίησε /readfile <διαδρομή> για να φέρεις ολόκληρο ένα από αυτά τα αρχεία στη συζήτηση.",
-            Lang.EN => "Use /readfile <path> to bring one of these files fully into the conversation.",
-            Lang.FR => "Utilise /readfile <chemin> pour apporter l'un de ces fichiers en entier dans la conversation.",
-            _ => "Verwende /readfile <Pfad>, um eine dieser Dateien vollständig in die Unterhaltung zu holen."
+            Lang.EL => "Χρησιμοποίησε /readfile <διαδρομή> για να εισαγάγεις κείμενο ενός ευρετηριασμένου αρχείου (έως 20.000 χαρακτήρες) στη συζήτηση.",
+            Lang.EN => "Use /readfile <path> to import text from an indexed file (up to 20,000 characters) into the conversation.",
+            Lang.FR => "Utilise /readfile <chemin> pour importer le texte d'un fichier indexé (20 000 caractères maximum) dans la conversation.",
+            _ => "Verwende /readfile <Pfad>, um Text einer indexierten Datei (bis zu 20.000 Zeichen) in die Unterhaltung zu holen."
         };
 
         /// <summary>/image (v4.5.0) - πραγματική δημιουργία εικόνας μέσα στη συνομιλία (OpenAI Images API),

@@ -188,19 +188,8 @@ namespace Kombos.Services.Lab
 
         // ProjectFile is an actual admission contract, not just a label.
         // Match the exact indexed relative file after normalizing separators.
-        internal static string ResolveIndexedFile(WorkflowContext context,string relative)
-        {
-            var path=ProjectPaths.Resolve(context.ProjectRoot,relative);
-            var key=Path.GetRelativePath(context.ProjectRoot,path).Replace('\\','/');
-            var first=key.Split('/')[0];
-            if(string.Equals(first,ProjectPaths.OutputFolder,StringComparison.OrdinalIgnoreCase)||
-                !context.ProjectFiles.Any(file=>string.Equals(file.Replace('\\','/'),key,StringComparison.OrdinalIgnoreCase)))
-                throw new UnauthorizedAccessException("File is outside the selected project index.");
-            var attributes=File.GetAttributes(path);
-            if((attributes&(FileAttributes.Directory|FileAttributes.ReparsePoint))!=0)
-                throw new UnauthorizedAccessException("Expected an indexed regular file.");
-            return path;
-        }
+        internal static string ResolveIndexedFile(WorkflowContext context,string relative)=>
+            ProjectPaths.ResolveIndexedFile(context.ProjectRoot,context.ProjectFiles,relative);
 
         internal static void CheckProjectInputs(WorkflowTemplate template,IReadOnlyDictionary<string,string> inputs,WorkflowContext context)
         {
@@ -535,7 +524,7 @@ namespace Kombos.Services.Lab
             var wanted = extensions.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .Select(e => "." + e.TrimStart('.', '*')).ToList();
             return context.ProjectFiles
-                .Where(f => !f.StartsWith(ProjectPaths.OutputFolder, StringComparison.OrdinalIgnoreCase))
+                .Where(f => !ProjectPaths.IsOutputPath(f))
                 .Where(f => extensions.Trim() == "*" || wanted.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase))
                 .OrderBy(f => f, StringComparer.OrdinalIgnoreCase);
         }
@@ -545,9 +534,13 @@ namespace Kombos.Services.Lab
             switch (kind)
             {
                 case StepKind.Search:
-                    var hits = Retrieval.Search(context.ProjectRoot, Matching(context, "*"), args["query"], 8, ct);
-                    if (hits.Count == 0) throw new InvalidOperationException("No matching passages.");
-                    return string.Join("\n\n", hits.Select(h => $"[{h.Citation.Label}]\n{h.Citation.Quote}"));
+                    var coverage = Retrieval.SearchWithCoverage(context.ProjectRoot, Matching(context, "*"), args["query"], 8, ct);
+                    if (coverage.Hits.Count == 0) throw new InvalidOperationException(
+                        coverage.LimitReached||coverage.SkippedFiles>0?"No matching passages in the searched subset; coverage incomplete.":"No matching passages.");
+                    var passages=string.Join("\n\n",coverage.Hits.Select(h=>$"[{h.Citation.Label}]\n{h.Citation.Quote}"));
+                    if(coverage.LimitReached||coverage.SkippedFiles>0)
+                        passages+="\n\n[Search coverage incomplete: indexed "+coverage.IndexedFiles+", skipped "+coverage.SkippedFiles+", corpus limit "+coverage.LimitReached+".]";
+                    return passages;
                 case StepKind.Read:
                     return ReadProject(context, args["file"]);
                 case StepKind.Inventory:
