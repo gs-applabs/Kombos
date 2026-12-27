@@ -156,6 +156,49 @@ namespace Kombos.Tests
         }
 
         [Fact]
+        public async Task OversizedOutputCannotBecomePartialFileOrProviderInput()
+        {
+            File.WriteAllText(Path.Combine(_root,"notes.md"),new string('x',WorkflowEngine.MaxOutputChars+1));
+            var template=Template("summarize-note");
+            var prompts=new List<string>();var writes=new List<string>();
+            var run=Example(template);
+            var reports=await WorkflowEngine.RunAsync(template,run,Context(prompts:prompts,writes:writes),false);
+            Assert.Equal(new[]{"failed","blocked","blocked"},reports.Select(r=>r.Status));
+            Assert.Empty(prompts);Assert.Empty(writes);Assert.Empty(run.Done);
+            Assert.False(Directory.Exists(Path.Combine(_root,ProjectPaths.OutputFolder)));
+        }
+
+        [Fact]
+        public async Task BackupValidatesWholeFileListBeforeApprovalOrCopy()
+        {
+            File.WriteAllText(Path.Combine(_root,"excluded.txt"),"private");
+            var template=new WorkflowTemplate("scope",1,"Scope","Fixture","general",
+                Array.Empty<WorkflowInput>(),new[]{
+                    new WorkflowStep("backup",StepKind.Backup,Array.Empty<string>(),new(){{"files","notes.md\nexcluded.txt"}})});
+            var writes=new List<string>();
+            foreach(bool dry in new[]{true,false})
+            {
+                var report=Assert.Single(await WorkflowEngine.RunAsync(template,new WorkflowRun(),Context(writes:writes),dry));
+                Assert.Equal("failed",report.Status);
+            }
+            Assert.Empty(writes);
+            Assert.False(Directory.Exists(Path.Combine(_root,ProjectPaths.OutputFolder)));
+        }
+
+        [Fact]
+        public async Task DynamicInventoryCsvCannotBeUsedAsBackupList()
+        {
+            var template=new WorkflowTemplate("scope",1,"Scope","Fixture","general",
+                new[]{new WorkflowInput("mode","Mode",InputType.Text,"yes")},new[]{
+                    new WorkflowStep("inventory",StepKind.Inventory,Array.Empty<string>(),new(){{"extensions","md"},{"details","{{input.mode}}"}}),
+                    new WorkflowStep("backup",StepKind.Backup,new[]{"inventory"},new(){{"files","{{step.inventory}}"}})});
+            var writes=new List<string>();
+            var reports=await WorkflowEngine.RunAsync(template,Example(template),Context(writes:writes),false);
+            Assert.Equal(new[]{"ok","failed"},reports.Select(r=>r.Status));
+            Assert.Empty(writes);
+        }
+
+        [Fact]
         public async Task WritesNeedApprovalAndNeverOverwrite()
         {
             var template = Template("merge-unique");

@@ -25,7 +25,7 @@ namespace Kombos
         private readonly Dictionary<string, TextBox> _values = new();
         private readonly ComboBox _kind = new(), _inputPicker = new(), _inputType = new(), _task = new();
         private readonly TextBox _title = new(), _description = new(), _key = new(), _label = new(), _example = new();
-        private readonly TextBlock _stepLabel = new(), _status = new(), _references = new();
+        private readonly TextBlock _stepLabel = new(), _status = new(), _references = new(), _outputType = new();
         private static string T(string el, string en, string fr, string de) => L.PickToolText(el, en, fr, de);
 
         public WorkflowGraphEditor(Window owner, WorkflowTemplate template)
@@ -108,7 +108,7 @@ namespace Kombos
                 Label(T("Εργασία", "Task", "Tâche", "Aufgabe")), _task,
                 inputPanel,
                 Label(T("Επιλεγμένος κόμβος", "Selected node", "Nœud sélectionné", "Ausgewählter Knoten"), true),
-                _stepLabel, _kind,
+                _stepLabel, _kind, _outputType,
                 Label(T("Εξαρτήσεις", "Dependencies", "Dépendances", "Abhängigkeiten")), _dependencies,
                 Label(T("Ορίσματα και αναφορές", "Arguments and references", "Arguments et références", "Argumente und Verweise")),
                 _references, _arguments,
@@ -180,7 +180,7 @@ namespace Kombos
                     Content = Stack(new TextBlock { Text = step.Id, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis },
                         new TextBlock { Text = step.Kind.ToString(), TextTrimming = TextTrimming.CharacterEllipsis }),
                     BorderThickness = new Thickness(step.Id == _selected ? 3 : 1),
-                    ToolTip = $"{step.Id} · {step.Kind}" };
+                    ToolTip = $"{step.Id} · {step.Kind} → {WorkflowEngine.OutputType(step)}" };
                 node.SetResourceReference(Control.BackgroundProperty, "PanelBrush");
                 node.SetResourceReference(Control.ForegroundProperty, "InkBrush");
                 node.SetResourceReference(Control.BorderBrushProperty, step.Id == _selected ? "InkBrush" : "LineBrush");
@@ -194,6 +194,8 @@ namespace Kombos
         private void BuildArguments(StepKind kind, Dictionary<string, string> values)
         {
             _arguments.Children.Clear(); _values.Clear();
+            _outputType.Text = T("Τύπος εξόδου: ","Output type: ","Type de sortie : ","Ausgabetyp: ")+
+                WorkflowEngine.OutputType(new WorkflowStep("preview",kind,Array.Empty<string>(),values));
             foreach (var key in WorkflowStore.ArgumentKeys(kind))
             {
                 var box = new TextBox { Text = values.GetValueOrDefault(key, ""), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap,
@@ -203,6 +205,9 @@ namespace Kombos
                 box.SetResourceReference(Control.BorderBrushProperty, "LineBrush");
                 NameControl(box, key); _values[key] = box;
                 _arguments.Children.Add(Label(key)); _arguments.Children.Add(box);
+                if(kind==StepKind.Inventory&&key=="details")box.TextChanged+=(_,_)=>
+                    _outputType.Text=T("Τύπος εξόδου: ","Output type: ","Type de sortie : ","Ausgabetyp: ")+
+                        WorkflowEngine.OutputType(new WorkflowStep("preview",kind,Array.Empty<string>(),CurrentValues()));
             }
         }
 

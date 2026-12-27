@@ -18,6 +18,8 @@ namespace Kombos.Services.Lab
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public enum StepKind { Search, Read, Inventory, Filter, Unique, Sort, Compare, Sum, Checklist, Calendar, Compose, Ask, Write, Backup }
 
+    public enum WorkflowOutputType { Text, Citations, FileList, Csv, Lines, Report, Calendar, OutputPath, BackupReceipt, DynamicInventory }
+
     public sealed record WorkflowInput(string Key, string Label, InputType Type, string Example);
 
     public sealed record WorkflowStep(string Id, StepKind Kind, string[] After, Dictionary<string, string> Args);
@@ -96,6 +98,37 @@ namespace Kombos.Services.Lab
         private static readonly Regex Placeholder = new(@"\{\{(input|step)\.([A-Za-z0-9_-]+)\}\}", RegexOptions.Compiled);
         public const int MaxOutputChars = 200_000, MaxPromptChars = 20_000;
 
+        // Derived from the canonical node kind and its arguments, not a second
+        // editable type declaration that could disagree with the engine.
+        public static WorkflowOutputType OutputType(WorkflowStep step)=>step.Kind switch
+        {
+            StepKind.Search=>WorkflowOutputType.Citations,
+            StepKind.Inventory=>step.Args.GetValueOrDefault("details") switch
+            {
+                "yes"=>WorkflowOutputType.Csv,
+                string details when Placeholder.IsMatch(details)=>WorkflowOutputType.DynamicInventory,
+                _=>WorkflowOutputType.FileList
+            },
+            StepKind.Filter or StepKind.Unique or StepKind.Sort=>WorkflowOutputType.Lines,
+            StepKind.Compare or StepKind.Sum=>WorkflowOutputType.Report,
+            StepKind.Calendar=>WorkflowOutputType.Calendar,
+            StepKind.Write=>WorkflowOutputType.OutputPath,
+            StepKind.Backup=>WorkflowOutputType.BackupReceipt,
+            _=>WorkflowOutputType.Text
+        };
+
+        // Plain text/lines can intentionally contain a manually composed file
+        // list and are still admitted against the project index at runtime.
+        // Known structured non-list output may not become backup file names.
+        private static bool CanSupplyBackupList(WorkflowOutputType type)=>type is
+            WorkflowOutputType.FileList or WorkflowOutputType.Lines or WorkflowOutputType.Text or WorkflowOutputType.DynamicInventory;
+
+        internal static void ValidateOutputSize(string output)
+        {
+            if(output.Length>MaxOutputChars)
+                throw new InvalidDataException("Step output exceeds the supported size; no partial output was passed to dependent steps.");
+        }
+
         /// <summary>Σειρά εκτέλεσης· απορρίπτει διπλά ids, άγνωστες εξαρτήσεις, κύκλους και αναφορές εκτός εξαρτήσεων.</summary>
         public static List<WorkflowStep> Order(WorkflowTemplate template)
         {
@@ -122,6 +155,17 @@ namespace Kombos.Services.Lab
                     var name = match.Groups[2].Value;
                     if (match.Groups[1].Value == "input" ? template.Inputs.All(i => i.Key != name) : !step.After.Contains(name))
                         throw new InvalidDataException($"Step {step.Id}: unresolved reference {match.Value}");
+                }
+                if(step.Kind==StepKind.Backup&&step.Args.TryGetValue("files",out var files))
+                {
+                    foreach(Match match in Placeholder.Matches(files))
+                    {
+                        if(match.Groups[1].Value=="step"&&byId.TryGetValue(match.Groups[2].Value,out var source)&&
+                            !CanSupplyBackupList(OutputType(source)))
+                            throw new InvalidDataException($"Step {step.Id}: {source.Id} returns {OutputType(source)}, not a file list.");
+                        if(match.Groups[1].Value=="input"&&template.Inputs.Any(input=>input.Key==match.Groups[2].Value&&input.Type==InputType.Number))
+                            throw new InvalidDataException($"Step {step.Id}: a numeric input is not a file list.");
+                    }
                 }
                 state[step.Id] = true;
                 ordered.Add(step);
@@ -183,6 +227,7 @@ namespace Kombos.Services.Lab
             }
 
             var outputs = new Dictionary<string, string>();
+            var outputTypes = new Dictionary<string,WorkflowOutputType>();
             var blocked = new HashSet<string>();
             var reports = new List<StepReport>();
             var plannedCalls = dryRun ? 0 : run.ProviderCalls;
@@ -221,7 +266,12 @@ namespace Kombos.Services.Lab
                         Report("failed","Saved output is missing or changed. Review it before explicitly starting over.");
                         continue;
                     }
+                    if(saved.Output.Length>MaxOutputChars)
+                    {
+                        blocked.Add(step.Id);Report("failed","Saved output exceeds the supported size. Review before starting over.");continue;
+                    }
                     outputs[step.Id] = saved.Output;
+                    outputTypes[step.Id]=OutputType(step with{Args=args});
                     Report("checkpoint", saved.Output);
                     continue;
                 }
@@ -248,6 +298,15 @@ namespace Kombos.Services.Lab
                     }
                     else if (step.Kind is StepKind.Write or StepKind.Backup)
                     {
+                        if(step.Kind==StepKind.Backup)
+                        {
+                            foreach(Match match in Placeholder.Matches(step.Args["files"]))
+                                if(match.Groups[1].Value=="step"&&outputTypes.TryGetValue(match.Groups[2].Value,out var type)&&!CanSupplyBackupList(type))
+                                    throw new InvalidDataException("Backup requires file names, not "+type+".");
+                            // Validate every source before any approval or copy.
+                            // This also catches a text/line-list containing an excluded path.
+                            BackupFiles(context,args["files"],ct);
+                        }
                         var plan = step.Kind == StepKind.Write
                             ? $"{ProjectPaths.OutputFolder}/{SafeFileName(args["file"])} ({args["content"].Length} characters)"
                             : $"{ProjectPaths.OutputFolder}/backup-* ({Lines(args["files"]).Count} files)";
@@ -261,8 +320,9 @@ namespace Kombos.Services.Lab
                     }
                     else output = Local(context, step.Kind, args, ct);
 
-                    if (output.Length > MaxOutputChars) output = output[..MaxOutputChars];
+                    ValidateOutputSize(output);
                     outputs[step.Id] = output;
+                    outputTypes[step.Id]=OutputType(step with{Args=args});
                     if (!dryRun)
                     {
                         run.Done[step.Id] = new StepRecord { Signature = signature, Output = output };
@@ -344,10 +404,25 @@ namespace Kombos.Services.Lab
             return Path.GetRelativePath(context.ProjectRoot, path);
         }
 
+        private static List<string> BackupFiles(WorkflowContext context,string value,CancellationToken ct)
+        {
+            var files=Lines(value);
+            if(files.Count==0)throw new InvalidOperationException("Nothing to back up.");
+            var distinct=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach(var file in files)
+            {
+                ct.ThrowIfCancellationRequested();
+                var path=ResolveIndexedFile(context,file);
+                if(!distinct.Add(path))throw new InvalidDataException("Duplicate backup source.");
+                if(string.Equals(Path.GetRelativePath(context.ProjectRoot,path),"SHA256SUMS.txt",StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("Backup source conflicts with the generated manifest.");
+            }
+            return files;
+        }
+
         private static string Backup(WorkflowContext context, Dictionary<string, string> args, CancellationToken ct)
         {
-            var files = Lines(args["files"]);
-            if (files.Count == 0) throw new InvalidOperationException("Nothing to back up.");
+            var files = BackupFiles(context,args["files"],ct);
             var target = ProjectPaths.Resolve(context.ProjectRoot, Path.Combine(ProjectPaths.OutputFolder, $"backup-{DateTime.UtcNow:yyyyMMdd-HHmmss-fff}"));
             var manifest = new StringBuilder();
             foreach (var relative in files)

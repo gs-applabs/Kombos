@@ -189,7 +189,7 @@ namespace Kombos
                 int number = 0;
                 foreach (var step in WorkflowEngine.Order(template))
                 {
-                    var heading = Label($"{++number}. {step.Id} · {step.Kind}", true);
+                    var heading = Label($"{++number}. {step.Id} · {step.Kind} → {WorkflowEngine.OutputType(step)}", true);
                     var dependencies = Label(step.After.Length == 0
                         ? T("Αρχικό βήμα", "Entry step", "Étape initiale", "Startschritt")
                         : T("Εξαρτάται από: ", "Depends on: ", "Dépend de : ", "Abhängig von: ") + string.Join(", ", step.After));

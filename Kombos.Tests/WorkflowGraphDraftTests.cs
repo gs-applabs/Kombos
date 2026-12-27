@@ -56,6 +56,19 @@ namespace Kombos.Tests
         }
 
         [Fact]
+        public void TypedOutputsRejectCsvAsBackupListAndRetainAllBuiltInTemplates()
+        {
+            var template=WorkflowTemplates.All.Single(t=>t.Id=="safe-backup");
+            var list=template.Steps.First();
+            Assert.Equal(WorkflowOutputType.FileList,WorkflowEngine.OutputType(list));
+            var csv=list with{Args=new(){{"extensions","*"},{"details","yes"}}};
+            Assert.Equal(WorkflowOutputType.Csv,WorkflowEngine.OutputType(csv));
+            Assert.Throws<InvalidDataException>(()=>WorkflowGraphDraft.SetStep(template,csv));
+            foreach(var builtIn in WorkflowTemplates.All)
+                Assert.Equal(builtIn.Steps.Count,WorkflowEngine.Order(WorkflowStore.Parse(WorkflowStore.ToJson(builtIn))).Count);
+        }
+
+        [Fact]
         public void TypedInputCanBeAddedEditedAndRemoved()
         {
             var template = Example();
