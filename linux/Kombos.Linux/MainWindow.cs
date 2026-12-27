@@ -45,6 +45,10 @@ internal sealed class MainWindow : Window
     private ComboBox _model = null!;
     private readonly LinuxGatewaySession _gateway=new();
     private LinuxTrayService? _tray;
+    private readonly LinuxReplyNotifications _replyNotifications=new();
+    private bool _notifyReplies;
+    private long _replySequence;
+    private readonly CancellationTokenSource _notificationLifetime=new();
     private CancellationTokenSource? _speechRequest;
     private Lang? _speechLanguage;
     private TextBlock _speechStatus=null!;
@@ -70,7 +74,7 @@ internal sealed class MainWindow : Window
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         { _projectCatalogUnavailable = true; Console.Error.WriteLine("Project catalog unavailable: " + ex.GetType().Name); }
         _current = _conversations.FirstOrDefault() ?? new Conversation();
-        Closing += (_, _) => { _closing=true; _request?.Cancel(); _speechRequest?.Cancel(); _gateway.Dispose(); };
+        Closing += (_, _) => { _closing=true; _request?.Cancel(); _speechRequest?.Cancel(); _notificationLifetime.Cancel(); _gateway.Dispose(); };
         Closed += (_,_)=>{_tray?.Dispose();_tray=null;};
         Rebuild();
     }
@@ -124,6 +128,7 @@ internal sealed class MainWindow : Window
     {
         public bool Dark { get; set; }
         public string Language { get; set; } = "EL";
+        public bool NotifyReplies { get; set; }
     }
     private static string PreferencePath => Path.Combine(AppPaths.Root,"linux-appearance.json");
     private void LoadPreferences()
@@ -133,6 +138,7 @@ internal sealed class MainWindow : Window
             var saved=JsonFile.Load<LinuxPreferences>(PreferencePath);
             if(saved==null)return;
             _dark=saved.Dark;
+            _notifyReplies=saved.NotifyReplies;
             if(Enum.TryParse<Lang>(saved.Language,out var lang)&&Enum.IsDefined(lang))L.Current=lang;
         }
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or JsonException)
@@ -140,7 +146,7 @@ internal sealed class MainWindow : Window
     }
     private void SavePreferences()
     {
-        try { JsonFile.Save(PreferencePath,new LinuxPreferences{Dark=_dark,Language=L.Current.ToString()}); }
+        try { JsonFile.Save(PreferencePath,new LinuxPreferences{Dark=_dark,Language=L.Current.ToString(),NotifyReplies=_notifyReplies}); }
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or JsonException)
         { Console.Error.WriteLine("Appearance preferences not saved: "+ex.GetType().Name); }
     }
@@ -214,6 +220,17 @@ internal sealed class MainWindow : Window
         side.Children.Add(ActionButton(L.NewChatButton, () => StartNewConversation(),true));
         side.Children.Add(ActionButton(T("Εμφάνιση","Appearance","Apparence","Darstellung")+" · "+(_dark?"Dark":"Light"), () => { if(_busy)return; _dark = !_dark; SavePreferences(); Rebuild(); },true));
         side.Children.Add(ActionButton(T("Γλώσσα","Language","Langue","Sprache")+" · "+L.Current, () => { if (_busy) return; L.Current = L.Next; SavePreferences(); Rebuild(); },true));
+        var notify=new CheckBox{IsChecked=_notifyReplies,IsEnabled=LinuxReplyNotifications.Available,
+            Content=new TextBlock{Text=T("Ειδοποιήσεις απαντήσεων","Reply notifications","Notifications de réponse","Antwortbenachrichtigungen"),
+                TextWrapping=TextWrapping.Wrap,Foreground=Brushes.White,MaxWidth=128}};
+        ToolTip.SetTip(notify,LinuxReplyNotifications.Available?
+            T("Μόνο στο παρασκήνιο, χωρίς περιεχόμενο απάντησης. Ισχύει η σίγαση του συστήματος.",
+                "Background only, no reply content. Desktop quiet mode applies.",
+                "En arrière-plan, sans contenu de réponse. Mode silencieux du bureau respecté.",
+                "Nur im Hintergrund, ohne Antwortinhalt. Ruhemodus des Desktops gilt."):
+            T("Απαιτείται notify-send","Requires notify-send","Requiert notify-send","notify-send erforderlich"));
+        notify.IsCheckedChanged+=(_,_)=>{_notifyReplies=notify.IsChecked==true;SavePreferences();};
+        side.Children.Add(notify);
         side.Children.Add(ActionButton(L.PromptLibraryTitle, () => _ = ShowPromptsAsync(),true));
         side.Children.Add(ActionButton(T("Εργαστήριο","Lab","Atelier","Werkstatt"), () => _ = ShowLabAsync(),true));
         side.Children.Add(ActionButton(T("Έρευνα","Research","Recherche","Recherche"), () => _ = ShowResearchAsync(),true));
@@ -614,6 +631,7 @@ internal sealed class MainWindow : Window
         }
         Busy(true);
         using var cts=new CancellationTokenSource(TimeSpan.FromSeconds(120)); _request=cts;
+        long notificationSequence=++_replySequence;
         try
         {
             var turn=new ChatTurn {Role="user",Content=prompt};
@@ -647,6 +665,10 @@ internal sealed class MainWindow : Window
                 return;
             }
             _status.Text=T("Ελήφθη και αποθηκεύτηκε τοπική απάντηση","Local response received and saved","Réponse locale reçue et enregistrée","Lokale Antwort erhalten und gespeichert");
+            // Native notification is a single best-effort attempt, independent
+            // of chat persistence. No second toast or sound on failure.
+            _ = _replyNotifications.NotifyAsync(notificationSequence,_notifyReplies,IsActive&&WindowState!=WindowState.Minimized,
+                true,_closing,L.Current,_notificationLifetime.Token);
         }
         catch(OperationCanceledException){if(!_closing)_status.Text=T("Ακυρώθηκε","Cancelled","Annulé","Abgebrochen");}
         catch(Exception){if(!_closing)_status.Text=T("Αποτυχία τοπικής κλήσης","Local request failed","Échec de la requête locale","Lokaler Aufruf fehlgeschlagen");}

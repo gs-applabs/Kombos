@@ -63,6 +63,44 @@ public sealed class LinuxParityTests
         =>Assert.Equal(expected,LinuxTrayPolicy.CanChangeConversationOrExit(busy,unsaved,draft,modal));
 
     [Fact]
+    public void ReplyNotificationAdmitsOnlySavedBackgroundOptInOnce()
+    {
+        var gate=new LinuxReplyNotifications();
+        Assert.False(gate.Admit(1,false,false,true,false));
+        Assert.False(gate.Admit(1,true,true,true,false));
+        Assert.False(gate.Admit(1,true,false,false,false));
+        Assert.False(gate.Admit(1,true,false,true,true));
+        Assert.True(gate.Admit(1,true,false,true,false));
+        Assert.False(gate.Admit(1,true,false,true,false));
+        Assert.True(gate.Admit(2,true,false,true,false));
+        Assert.False(gate.Admit(1,true,false,true,false));
+    }
+
+    [Theory]
+    [InlineData(Lang.EL,"Η απάντησή σας είναι έτοιμη.")]
+    [InlineData(Lang.EN,"Your reply is ready.")]
+    [InlineData(Lang.FR,"Votre réponse est prête.")]
+    [InlineData(Lang.DE,"Ihre Antwort ist bereit.")]
+    public void ReplyNotificationUsesOnlyLocalizedFixedContent(Lang language,string message)
+    {
+        var info=LinuxReplyNotifications.StartInfo(language);
+        Assert.Equal("/usr/bin/notify-send",info.FileName);
+        Assert.False(info.UseShellExecute);
+        Assert.Equal(new[]{"-a","Kombos","-i","kombos","-u","normal","--",language==Lang.EL?"Κόμβος":"Kombos",message},info.ArgumentList);
+    }
+
+    [Fact]
+    public async Task DisabledOrCancelledNotificationsNeverLaunchPlatform()
+    {
+        var gate=new LinuxReplyNotifications();
+        Assert.Equal(LinuxReplyNotifications.Outcome.Skipped,
+            await gate.NotifyAsync(1,false,false,true,false,Lang.EN,default));
+        using var cts=new CancellationTokenSource();cts.Cancel();
+        Assert.Equal(LinuxReplyNotifications.Outcome.Skipped,
+            await gate.NotifyAsync(2,true,false,true,false,Lang.EN,cts.Token));
+    }
+
+    [Fact]
     public void StrictLocalDiscoveryDistinguishesEmptyMalformedAndDuplicateModels()
     {
         Assert.Empty(LocalCapabilities.ParseStrictModels("""{"data":[]}"""));
