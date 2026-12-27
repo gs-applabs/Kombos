@@ -47,8 +47,19 @@ jobs:
             kill -0 "$pid"
             test "$(stat -c %a "$KOMBOS_DATA_DIR")" = 700
           '
+          xvfb-run -a -s '-screen 0 1440x1000x24' bash -euo pipefail -c '
+            dotnet linux/Kombos.Linux/bin/Release/net11.0/Kombos.Linux.dll --workflow-graph-smoke >linux-evidence/graph.log 2>&1 &
+            pid=$!
+            trap "kill $pid 2>/dev/null || true" EXIT
+            window=$(timeout 30 xdotool search --sync --onlyvisible --name "Kombos Workflow Graph Smoke")
+            kill -0 "$pid"
+            sleep 2
+            import -window "$window" linux-evidence/workflow-graph-x11.png
+            test -s linux-evidence/workflow-graph-x11.png
+            kill -0 "$pid"
+          '
           git rev-parse HEAD > linux-evidence/source.txt
-          sha256sum linux-evidence/native-x11.png > linux-evidence/capture.sha256
+          sha256sum linux-evidence/*x11.png > linux-evidence/capture.sha256
       - uses: actions/upload-artifact@v4
         if: always()
         with:

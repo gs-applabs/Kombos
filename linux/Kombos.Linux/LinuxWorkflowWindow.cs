@@ -15,7 +15,8 @@ namespace Kombos.Linux;
 internal sealed class LinuxWorkflowWindow:Window
 {
     private static string T(string el,string en,string fr,string de)=>L.PickToolText(el,en,fr,de);
-    private readonly IReadOnlyList<WorkflowTemplate> _templates=WorkflowTemplates.All;
+    private IReadOnlyList<WorkflowTemplate> _templates=WorkflowTemplates.All;
+    private readonly WorkflowStore _store=new();
     private readonly ComboBox _picker=new(){HorizontalAlignment=HorizontalAlignment.Stretch};
     private readonly StackPanel _fields=new(){Spacing=6},_steps=new(){Spacing=4};
     private readonly Dictionary<string,TextBox> _values=new();
@@ -35,7 +36,8 @@ internal sealed class LinuxWorkflowWindow:Window
         var body=new StackPanel{Spacing=8,Margin=new Thickness(18)};
         _folder.Text=T("Επίλεξε τοπικό φάκελο","Choose a local folder","Choisir un dossier local","Lokalen Ordner auswählen");
         body.Children.Add(_folder);body.Children.Add(Button(T("Φάκελος","Folder","Dossier","Ordner"),ChooseAsync));
-        _picker.ItemsSource=_templates.Select(t=>t.Title).ToList();body.Children.Add(_picker);
+        body.Children.Add(_picker);
+        body.Children.Add(Button(T("Γραφικός επεξεργαστής","Visual editor","Éditeur visuel","Visueller Editor"),EditGraphAsync));
         body.Children.Add(_contract);body.Children.Add(_fields);
         body.Children.Add(new TextBlock{Text=T("Τοπικό μοντέλο: ","Local model: ","Modèle local : ","Lokales Modell: ")+(_model??"—"),TextWrapping=TextWrapping.Wrap});
         body.Children.Add(new TextBlock{Text=T("Όριο κλήσεων","Call limit","Limite d’appels","Aufruflimit")});body.Children.Add(_cap);
@@ -46,7 +48,7 @@ internal sealed class LinuxWorkflowWindow:Window
         var cancel=new Button{Content=T("Διακοπή","Cancel","Annuler","Abbrechen")};cancel.Click+=(_,_)=>_active?.Cancel();controls.Children.Add(cancel);
         body.Children.Add(controls);body.Children.Add(_progress);body.Children.Add(_steps);body.Children.Add(_status);body.Children.Add(_report);
         Content=new ScrollViewer{Content=body};
-        _picker.SelectionChanged+=(_,_)=>BuildInputs();_picker.SelectedIndex=0;
+        _picker.SelectionChanged+=(_,_)=>BuildInputs();ReloadTemplates();
         Closing+=(_,e)=>{if(_active!=null){_active.Cancel();e.Cancel=true;}else _closed=true;};
     }
     private Button Button(string label,Func<Task> action)
@@ -63,6 +65,22 @@ internal sealed class LinuxWorkflowWindow:Window
         var folders=await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions{AllowMultiple=false});
         var path=folders.FirstOrDefault()?.TryGetLocalPath();if(path==null||_closed)return;
         _root=path;_folder.Text=path;
+    }
+    private void ReloadTemplates(string? id=null,int version=0)
+    {
+        _templates=WorkflowTemplates.All.Concat(_store.Load()).ToArray();
+        _picker.ItemsSource=_templates.Select(t=>t.Title+" · v"+t.Version+(WorkflowTemplates.All.Any(b=>b.Id==t.Id)?"":" · "+t.Id)).ToList();
+        _picker.SelectedIndex=Math.Max(0,_templates.ToList().FindIndex(t=>t.Id==id&&t.Version==version));
+    }
+    private async Task EditGraphAsync()
+    {
+        if(_picker.SelectedIndex<0)return;
+        var editor=new LinuxWorkflowGraphWindow(_templates[_picker.SelectedIndex],RequestedThemeVariant==ThemeVariant.Dark);
+        var draft=await editor.ShowDialog<WorkflowTemplate?>(this);
+        if(draft==null||_closed)return;
+        if(!await ConfirmAsync(T("Αποθήκευση επικυρωμένου σχεδίου ως νέα έκδοση;","Save validated draft as a new version?","Enregistrer le brouillon validé comme nouvelle version ?","Validierten Entwurf als neue Version speichern?")))return;
+        var saved=_store.Save(WorkflowStore.ToJson(draft));
+        ReloadTemplates(saved.Id,saved.Version);
     }
     private void BuildInputs()
     {

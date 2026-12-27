@@ -31,7 +31,16 @@ public sealed class DesktopApp : Application
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-            desktop.MainWindow = new MainWindow();
+        {
+            if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&desktop.Args?.Contains("--workflow-graph-smoke")==true)
+            {
+                var graph=new LinuxWorkflowGraphWindow(Kombos.Services.Lab.WorkflowTemplates.All.Single(t=>t.Id=="compare-lists"),false);
+                graph.RunSmoke();
+                graph.Title="Kombos Workflow Graph Smoke";
+                desktop.MainWindow=graph;
+            }
+            else desktop.MainWindow = new MainWindow();
+        }
         base.OnFrameworkInitializationCompleted();
     }
 }

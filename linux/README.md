@@ -15,3 +15,5 @@ Next increment: native project navigation, create/edit, project-filtered history
 Native research workspace: explicitly selected local text scope, BM25 citations, fresh verification, evidence retention, selected deletion, confirmed purge and Markdown export. Hidden/link/special files and generated output excluded; corpus limits retained. No network or provider invocation. Exact new Linux certification pending.
 
 Native workflow window now supports real local execution, dry run, explicit write approval, bounded Ollama calls and resume/new-run state using the existing engine. The file scope is limited to eligible local text; not full Windows backup inventory parity. Checkpoint reuse is tied to definition, inputs, project and local model. Provider interruption and filesystem races are not claimed to be transactional. Exact CI pending.
+
+Native graph editor: existing validated graph draft, true dependency edges, editable steps, typed inputs and versioned custom templates. CI opens the actual editor in a separate X11 smoke session and captures its window. No workflow executes from the editor. Exact new CI pending.

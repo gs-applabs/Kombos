@@ -95,6 +95,28 @@ public sealed class LinuxParityTests
     }
 
     [Fact]
+    public void GraphDraftPersistsAsVersionedCustomTemplateWithoutChangingBuiltin()
+    {
+        var root=Path.Combine(Path.GetTempPath(),"kombos-graph-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var original=WorkflowTemplates.All.Single(t=>t.Id=="compare-lists");
+            var draft=WorkflowGraphDraft.AddStep(original);
+            var store=new WorkflowStore(root);
+            var first=store.Save(WorkflowStore.ToJson(draft));
+            Assert.Equal(original.Id+"-custom",first.Id);
+            var second=store.Save(WorkflowStore.ToJson(first));
+            Assert.Equal(first.Version+1,second.Version);
+            Assert.Equal(2,store.Load().Count);
+            Assert.Equal(4,original.Steps.Count);
+            Assert.Equal(5,second.Steps.Count);
+            Assert.Equal(WorkflowStore.ToJson(second),WorkflowStore.ToJson(store.Load().First()));
+        }
+        finally{Directory.Delete(root,true);}
+    }
+
+    [Fact]
     public void LinuxPathsRejectSymlinksAndBothTraversalSeparators()
     {
         if(!OperatingSystem.IsLinux())return;
