@@ -6,6 +6,10 @@ languages (Greek, English, French, German) - is always available inside the app 
 
 ## v5.0.0 — Unpublished development candidate
 
+- Browse previous evaluation workloads and compare measured latency as well as successful calls.
+
+<!-- R5-CONTINUITY {"id":"R5-KOM-WINDOWS-HISTORICAL-EVAL-DASHBOARD-20261227","baseline":"34ea561892dc174d8078d5cd328e6cfa422e179a","requirements":["KOM-03"],"existing":"Dashboard shows latest workload success bars only, despite stored previous workloads and measured latency.","delta":"Add workload selection, comparable measured median latency bars for successful calls, automatic selection of new workload on completed result, and disable ratings for failures.","design":"Reuse existing native controls and shared Evaluation.Summarize; no invented metrics or additional calls.","tests":"Source reviewed; not compiled or visually accepted.","paths":["LabWindow.cs"],"preserve":["Stable OPSIS.UI","Linux branch unchanged","No extra queue"],"limitations":"Native rendering and actual provider acceptance pending; result list remains all stored calls."} -->
+
 - Render saved-evidence list and citation text from the same notebook snapshot.
 
 <!-- R5-CONTINUITY {"id":"R5-KOM-WINDOWS-EVIDENCE-SNAPSHOT-20261227","baseline":"2e0cd80fa4c77ec4fead28ccce46f48303d3ae4a","requirements":["KOM-02","CORE-04"],"existing":"Research panel reads notebook twice for list and text, potentially showing different entries after external edits.","delta":"Render both views from one admitted snapshot; keep explicit export reading the latest stored entries. Extend existing selected removal test.","design":"Reuse notebook formatter and current WPF panel.","tests":"Regression authored not executed.","paths":["Services/Lab/Retrieval.cs","LabWindow.cs","Kombos.Tests/LabWorkflowTests.cs"],"preserve":["Stable OPSIS.UI","Linux branch unchanged","No additional queue"],"limitations":"No multi-process locking; native acceptance pending."} -->
